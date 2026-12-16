@@ -1,0 +1,39 @@
+---
+// src/components/NoteTable.astro
+// 表格化清单：密集排版，蓝图式信息密度，避免极简大留白。
+import Badges from './Badges.astro';
+import { sectionBySlug } from '../data/sections';
+import type { Note } from '../data/notes';
+interface Props { items: Note[]; startNo?: number }
+const { items, startNo = 1 } = Astro.props;
+---
+<table class="note-table">
+  <thead>
+    <tr>
+      <th>NO.</th>
+      <th>标题 / 角标</th>
+      <th>方向</th>
+      <th>标签</th>
+      <th style="text-align:right">价格</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {items.map((n, i) => {
+      const s = sectionBySlug.get(n.section)!;
+      return (
+        <tr>
+          <td class="no">{String(startNo + i).padStart(2, '0')}</td>
+          <td>
+            <a href={`/notes/${n.id}/`}>{n.title}</a>
+            <div style="margin-top:3px"><Badges badges={n.badges} /></div>
+          </td>
+          <td><a href={`/sections/${s.slug}/`} style={`color:${s.color}`}>{s.name}</a></td>
+          <td>{n.tags.slice(0, 2).map((t) => <span class="tag" style={`color:${s.color}`}>{t}</span>)}</td>
+          <td class="price">¥{n.price.toFixed(2)}</td>
+          <td class="go"><a href={`/notes/${n.id}/`}>试读 →</a></td>
+        </tr>
+      );
+    })}
+  </tbody>
+</table>
