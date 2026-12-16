@@ -1,0 +1,69 @@
+---
+// src/pages/notes/index.astro
+// 全量清单：30 份在售笔记（两条特殊商品按共识排除）。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import NoteTable from '../../components/NoteTable.astro';
+import Badges from '../../components/Badges.astro';
+import { notes } from '../../data/notes';
+import { sections } from '../../data/sections';
+
+const hot = notes.filter((n) => n.badges.some((b) => b.includes('热销')));
+const prices = notes.map((n) => n.price);
+const priceMin = Math.min(...prices);
+const priceMax = Math.max(...prices);
+---
+<BaseLayout title="全部笔记" current="notes">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--ops)"></span>
+    <div>
+      <h1>全部笔记</h1>
+      <div class="code">IDX / NOTES · {notes.length} 条在售 · 按店内在售顺序</div>
+    </div>
+    <div class="desc">只放目录、试读与导读，完整版仍走闲鱼。点方向可进入对应栏目页。</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">FILTER /</span><span class="title">按方向筛选</span>
+      <span class="spacer"></span><span class="stamp">标签自动生成</span>
+    </div>
+    <div class="panel-body tight">
+      <div class="contacts">
+        {sections.map((s) => {
+          const n = notes.filter((x) => x.section === s.slug).length;
+          return (
+            <div class="contact">
+              <div class="label">{s.code}</div>
+              <a href={`/sections/${s.slug}/`} style={`color:${s.color}`}>{s.name} · {n} 份 →</a>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">LIST /</span><span class="title">在售目录</span>
+      <span class="spacer"></span>
+      <span class="stamp">¥{priceMin.toFixed(2)} – ¥{priceMax.toFixed(2)}</span>
+    </div>
+    <div class="panel-body tight"><NoteTable items={notes} /></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">HOT /</span><span class="title">店内热销</span>
+      <span class="spacer"></span><span class="stamp">角标取自闲鱼页面</span>
+    </div>
+    <div class="panel-body">
+      {hot.map((n) => (
+        <div style="display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--line-soft)">
+          <a href={`/notes/${n.id}/`}>{n.title}</a>
+          <span style="margin-left:auto;font-family:var(--mono);color:var(--ink-2)">¥{n.price.toFixed(2)}</span>
+          <Badges badges={n.badges} />
+        </div>
+      ))}
+    </div>
+  </section>
+</BaseLayout>
