@@ -1,0 +1,25 @@
+---
+// src/components/PinnedCards.astro
+// 首页 GitHub 板块：6 个置顶卡片，顺序与 GitHub 主页 Pinned 区块一致，蓝图画法。
+import { pinnedRepos } from '../data/github';
+import { sectionBySlug } from '../data/sections';
+---
+<div class="pinned-grid">
+  {pinnedRepos.map((r, i) => {
+    const s = sectionBySlug.get(r.section)!;
+    return (
+      <a class="pinned-card" href={`/github/${r.name}/`}>
+        <span class="bar" style={`background:${s.color}`}></span>
+        <div class="code">PIN / {String(i + 1).padStart(2, '0')} · {r.type}</div>
+        <div class="name" style={`color:${s.color}`}>{r.name} →</div>
+        <div class="desc">{r.shortDescription || '（无描述）'}</div>
+        <div class="meta">
+          <span><span class="dot" style={`background:${s.color}`}></span>{r.language ?? '未标语言'}</span>
+          <span>★ {r.stargazers_count}</span>
+          <span>{(r.pushed_at ?? '').slice(0, 10)}</span>
+          <span style={`color:${s.color}`}>{s.name}</span>
+        </div>
+      </a>
+    );
+  })}
+</div>
