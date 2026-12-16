@@ -1,0 +1,13 @@
+---
+// src/components/Badges.astro
+// 角标全部来自闲鱼页面实际读取，按类型上色，不新增任何标记。
+interface Props { badges: string[] }
+const { badges } = Astro.props;
+function kind(b: string): string {
+  if (b.includes('热销') || b.includes('想要')) return 'hot';
+  if (b.includes('发布')) return 'fresh';
+  if (b.includes('置顶')) return 'pin';
+  return '';
+}
+---
+{badges.map((b) => <span class:list={['badge', kind(b)]}>{b}</span>)}
