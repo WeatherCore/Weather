@@ -1,0 +1,49 @@
+---
+// src/pages/articles/[slug].astro
+// 原创长文详情页：由 src/content/articles/*.md 自动生成，与笔记详情页共用同一套视觉。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles, type Article } from '../../data/articles';
+import { noteById } from '../../data/notes';
+
+export function getStaticPaths() {
+  return getArticles().map((article) => ({ params: { slug: article.slug }, props: { article } }));
+}
+interface Props { article: Article }
+const { article } = Astro.props;
+const Content = article.Content;
+const related = article.relatedProduct ? noteById.get(article.relatedProduct) : undefined;
+---
+<BaseLayout title={article.title} current="articles">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--air)"></span>
+    <div>
+      <h1 style="font-size:18px">{article.title}</h1>
+      <div class="code">ART / {article.type} · {article.date ?? '未标注日期'}</div>
+    </div>
+    <div class="desc"><a href="/articles/">返回原创长文</a></div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="detail">
+      <div class="detail-main">
+        {article.summary && <div class="guide" style="margin-bottom:14px"><p>{article.summary}</p></div>}
+        <div class="guide">
+          {Content ? <Content /> : <p>正文未能渲染。</p>}
+        </div>
+      </div>
+      <aside class="detail-side">
+        <div class="h2" style="margin-top:0">标签</div>
+        <div style="margin-bottom:14px">
+          {article.tags.length ? article.tags.map((t) => <span class="tag" style="color:var(--air)">{t}</span>) : <span style="font-family:var(--mono);font-size:12px;color:var(--ink-3)">无</span>}
+        </div>
+        {related && (
+          <>
+            <div class="h2">关联笔记</div>
+            <a class="btn secondary" href={`/notes/${related.id}/`}>{related.title} →</a>
+          </>
+        )}
+        <a class="btn secondary" href="/articles/">返回列表</a>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
