@@ -1,0 +1,21 @@
+---
+// src/components/NoteCards.astro
+// 精选 / 最新笔记卡片，用于首页板块 03。
+import { sectionBySlug } from '../data/sections';
+import type { Note } from '../data/notes';
+interface Props { items: Note[] }
+const { items } = Astro.props;
+---
+<div class="cards">
+  {items.map((n, i) => {
+    const s = sectionBySlug.get(n.section)!;
+    return (
+      <a class="card" href={`/notes/${n.id}/`}>
+        <span class="bar" style={`background:${s.color}`}></span>
+        <div class="code">{s.code} / {String(i + 1).padStart(2, '0')}</div>
+        <div class="name">{n.title}</div>
+        <div class="meta" style={`color:${s.color}`}>¥{n.price.toFixed(2)} · {s.name}</div>
+      </a>
+    );
+  })}
+</div>
