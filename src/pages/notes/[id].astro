@@ -1,0 +1,83 @@
+---
+// src/pages/notes/[id].astro
+// 30 个笔记试读详情页（共识 Q3/Q15）：目录树 + 原创导读 + 内页试读位 + 价格与闲鱼链接，不放全文。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Badges from '../../components/Badges.astro';
+import { notes, type Note } from '../../data/notes';
+import { sectionBySlug, sections } from '../../data/sections';
+
+export function getStaticPaths() {
+  return notes.map((note) => ({ params: { id: note.id }, props: { note } }));
+}
+interface Props { note: Note }
+const { note } = Astro.props;
+const section = sectionBySlug.get(note.section)!;
+const tagText = note.tags.join('、');
+---
+<BaseLayout title={note.title} current="notes">
+  <div class="section-head">
+    <span class="swatch" style={`background:${section.color}`}></span>
+    <div>
+      <h1 style="font-size:18px">笔记试读</h1>
+      <div class="code">{section.code} / NO.{String(note.order).padStart(2, '0')} · ID {note.id}</div>
+    </div>
+    <div class="desc">
+      <a href={`/sections/${section.slug}/`} style={`color:${section.color}`}>{section.name}</a>
+      &nbsp;←&nbsp;<a href="/notes/">全部笔记</a>
+    </div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="detail">
+      <div class="detail-main">
+        <h2 class="detail-title">{note.title}</h2>
+        <div class="detail-meta">
+          TYPE / {note.type} &nbsp;·&nbsp; SECTION / {section.name} &nbsp;·&nbsp; PRODUCT / {note.relatedProduct}
+          {note.date ? ` · DATE / ${note.date}` : ''}
+        </div>
+        <div style="margin-bottom:12px"><Badges badges={note.badges} /></div>
+
+        <div class="h2">01 / 这份笔记覆盖什么</div>
+        <div class="guide">
+          <p>围绕 {tagText} 展开，归入「{section.name}」方向。下面给出目录树与试读说明，方便先对照你正在处理的环境、配置或排错场景，判断覆盖范围是否对得上。</p>
+          <p>此处只放目录、导读与试读，完整版仍在闲鱼；目录项由这份笔记的真实标签派生，不虚构章节内容。</p>
+        </div>
+
+        <div class="h2">02 / 目录树</div>
+        <ul class="outline">
+          {note.outline.map((item, i) => (
+            <li><span>{String(i + 1).padStart(2, '0')}</span>{item}</li>
+          ))}
+        </ul>
+
+        <div class="h2">03 / 内页试读</div>
+        <div class="preview-slot">
+          内页截图 / 样章位 · 暂未补图，先以上方导读与目录树判断内容
+        </div>
+
+        <div class="h2">04 / 标签</div>
+        <div>
+          {note.tags.map((t) => <span class="tag" style={`color:${section.color}`}>{t}</span>)}
+        </div>
+      </div>
+
+      <aside class="detail-side">
+        <div class="price-box">
+          <div class="label">闲鱼在售价</div>
+          <div class="value" style={`color:${section.color}`}>¥{note.price.toFixed(2)}</div>
+          <div class="label">商品 ID {note.id}</div>
+        </div>
+        <a class="btn" href={note.xianyuUrl} target="_blank" rel="noopener">去闲鱼看完整版 ↗</a>
+        <a class="btn secondary" href={`/sections/${section.slug}/`}>返回 {section.name}</a>
+        <a class="btn secondary" href="/notes/">返回全部笔记</a>
+
+        <div class="h2" style="margin-top:18px">其它方向</div>
+        {sections.filter((s) => s.slug !== section.slug && s.slug !== 'other').map((s) => (
+          <div style="font-family:var(--mono);font-size:12px;padding:3px 0;border-bottom:1px solid var(--line-soft)">
+            <a href={`/sections/${s.slug}/`} style={`color:${s.color}`}>{s.code} · {s.name} →</a>
+          </div>
+        ))}
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
