@@ -1,0 +1,67 @@
+---
+// src/pages/sections/[slug].astro
+// 6 个方向栏目页：由方向标签自动统计，栏目是呈现层而非内容模型（共识 Q10/Q14）。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import NoteTable from '../../components/NoteTable.astro';
+import { notes } from '../../data/notes';
+import { sections, type Section } from '../../data/sections';
+
+export function getStaticPaths() {
+  return sections.map((section) => ({ params: { slug: section.slug }, props: { section } }));
+}
+interface Props { section: Section }
+const { section } = Astro.props;
+const items = notes.filter((n) => n.section === section.slug);
+const prices = items.map((n) => n.price);
+---
+<BaseLayout title={section.name} current="notes">
+  <div class="section-head">
+    <span class="swatch" style={`background:${section.color}`}></span>
+    <div>
+      <h1>{section.name}</h1>
+      <div class="code">{section.code} / DIRECTION · {items.length} 份笔记</div>
+    </div>
+    <div class="desc">{section.description}</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">SWITCH /</span><span class="title">切换方向</span>
+      <span class="spacer"></span><span class="stamp">标签自动生成</span>
+    </div>
+    <div class="panel-body tight">
+      <div class="contacts">
+        {sections.map((s) => {
+          const n = notes.filter((x) => x.section === s.slug).length;
+          return (
+            <div class="contact" style={s.slug === section.slug ? `background:${s.light}` : ''}>
+              <div class="label">{s.code}</div>
+              <a href={`/sections/${s.slug}/`} style={`color:${s.color}`}>{s.name} · {n} 份 {s.slug === section.slug ? '●' : '→'}</a>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">LIST /</span><span class="title">{section.name} · 在售目录</span>
+      <span class="spacer"></span>
+      <span class="stamp">{prices.length ? `¥${Math.min(...prices).toFixed(2)} – ¥${Math.max(...prices).toFixed(2)}` : '暂无内容'}</span>
+    </div>
+    <div class="panel-body tight">
+      {items.length > 0 ? (
+        <NoteTable items={items} />
+      ) : (
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>扩展位</h3>
+            <p>这个方向目前没有笔记。它是预留的分类，不属于任何既有方向的未来内容可以落在这里——不用改栏目结构，只要给内容打上新标签。</p>
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
