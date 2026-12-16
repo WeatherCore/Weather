@@ -1,0 +1,46 @@
+---
+// src/pages/articles/index.astro
+// 原创长文区（延伸位）：有 .md 就自动列出，没有就显示可见的空态，不放假内容。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles } from '../../data/articles';
+const articles = getArticles();
+---
+<BaseLayout title="原创长文" current="articles">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--air)"></span>
+    <div>
+      <h1>原创长文</h1>
+      <div class="code">IDX / ARTICLES · {articles.length} 篇 · 内容类型不设限</div>
+    </div>
+    <div class="desc">踩坑复盘、学习路线、方法论——与笔记详情页共用一套渲染，不属于任何方向也能发。</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">LIST /</span><span class="title">文章列表</span>
+      <span class="spacer"></span><span class="stamp">type / tags / date / relatedProduct 均可选</span>
+    </div>
+    <div class="panel-body">
+      {articles.length > 0 ? (
+        <div class="cards">
+          {articles.map((a, i) => (
+            <a class="card" href={`/articles/${a.slug}/`}>
+              <span class="bar" style="background:var(--air)"></span>
+              <div class="code">ART / {String(i + 1).padStart(2, '0')}</div>
+              <div class="name">{a.title}</div>
+              <div class="meta">{a.date ?? '未标注日期'} · {a.type}</div>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>延伸位 · 还没有长文</h3>
+            <p>往 <code>src/articles/</code> 放一份 <code>.md</code>（参考同目录 <code>_template.md</code>），frontmatter 写 <code>title</code>，其余字段随意，就会自动出现在这里。内容模型不限制类型，先留口子不放假内容。</p>
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
