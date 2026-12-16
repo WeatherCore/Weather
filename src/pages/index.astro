@@ -1,0 +1,111 @@
+---
+// src/pages/index.astro
+// 身份型首页（共识 Q7/Q17/Q23）：定位句 → 技术版图 → GitHub → 精选·最新 → 原创长文 → 关于与联系。
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BoardGrid from '../components/BoardGrid.astro';
+import NoteCards from '../components/NoteCards.astro';
+import PinnedCards from '../components/PinnedCards.astro';
+import { site } from '../data/site';
+import { notes } from '../data/notes';
+import { sections } from '../data/sections';
+import { getArticles } from '../data/articles';
+import { githubStats } from '../data/github';
+
+const featured = notes.filter((n) => n.badges.length > 0).slice(0, 6);
+const articles = getArticles();
+const priceList = notes.map((n) => n.price);
+---
+<BaseLayout current="home">
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">01 /</span><span class="title">身份与定位</span>
+      <span class="spacer"></span>
+      <span class="stamp">PUBLIC · SINGLE AUTHOR</span>
+    </div>
+    <div class="identity">
+      <div class="identity-main">
+        <h1>{site.name}</h1>
+        <p>{site.intro}</p>
+        <div class="identity-line">{site.tagline} &nbsp;/&nbsp; {site.location} &nbsp;/&nbsp; 公开单人作者</div>
+      </div>
+      <div class="identity-side">
+        <div class="metric"><div class="metric-label">NOTES IN STOCK</div><div class="metric-value">{notes.length} <small>份</small></div></div>
+        <div class="metric"><div class="metric-label">DIRECTIONS</div><div class="metric-value">{sections.length} <small>个</small></div></div>
+        <div class="metric"><div class="metric-label">PRICE RANGE</div><div class="metric-value">¥{Math.min(...priceList).toFixed(2)}<small> – </small>{Math.max(...priceList).toFixed(2)}</div></div>
+        <div class="metric"><div class="metric-label">ARTICLES</div><div class="metric-value">{articles.length} <small>篇</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">02 /</span><span class="title">技术版图</span>
+      <span class="spacer"></span>
+      <span class="stamp">由方向标签自动生成</span>
+    </div>
+    <BoardGrid />
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">03 /</span><span class="title">GitHub 仓库</span>
+      <span class="kicker">{githubStats.pinnedCount} 置顶 · {githubStats.displayCount} 合规 · {githubStats.skillCount} skill</span>
+      <span class="spacer"></span>
+      <a class="stamp" href="/github/" style="color:var(--ops);border-color:var(--ops)">更多仓库 →</a>
+    </div>
+    <PinnedCards />
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">04 /</span><span class="title">精选 · 最新笔记</span>
+      <span class="spacer"></span>
+      <a class="stamp" href="/notes/">查看全部 {notes.length} 份 →</a>
+    </div>
+    <NoteCards items={featured} />
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">05 /</span><span class="title">原创长文</span>
+      <span class="spacer"></span>
+      <span class="stamp">延伸位 · 内容类型不设限</span>
+    </div>
+    <div class="panel-body">
+      {articles.length > 0 ? (
+        <div class="cards">
+          {articles.slice(0, 6).map((a, i) => (
+            <a class="card" href={`/articles/${a.slug}/`}>
+              <span class="bar" style="background:#534ab7"></span>
+              <div class="code">ART / {String(i + 1).padStart(2, '0')}</div>
+              <div class="name">{a.title}</div>
+              <div class="meta">{a.date ?? '未标注日期'} · {a.type}</div>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>这个板块留给踩坑复盘与学习路线</h3>
+            <p>内容模型不限制类型：往 <code>src/articles/</code> 放一份 <code>.md</code>，frontmatter 写 title / type / tags / date，就会自动进入这里和文章页。目前还没有长文，所以先留一个可见的口子，不放占位假内容。</p>
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">06 /</span><span class="title">关于与联系</span>
+      <span class="spacer"></span>
+      <span class="stamp">轻互动 · 无评论无后台</span>
+    </div>
+    <div class="contacts">
+      <div class="contact"><div class="label">GITHUB</div><a href={site.links.github} target="_blank" rel="noopener">{site.links.github} ↗</a></div>
+      <div class="contact"><div class="label">闲鱼店铺</div><a href={site.links.xianyuShop} target="_blank" rel="noopener">湖之利耶尼亚 ↗</a></div>
+      <div class="contact"><div class="label">邮箱</div>{site.links.email ? <a href={`mailto:${site.links.email}`}>{site.links.email}</a> : <span style="color:var(--ink-3)">mincuo869969@163.com</span>}</div>
+      <div class="contact"><div class="label">状态</div><span>{site.tagline}</span></div>
+    </div>
+  </section>
+</BaseLayout>
