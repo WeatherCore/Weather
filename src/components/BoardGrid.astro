@@ -1,0 +1,20 @@
+---
+// src/components/BoardGrid.astro
+// 技术版图：6 个方向由方向标签自动统计，彩色分区 + 网格边框，是全站视觉主体。
+import { sections } from '../data/sections';
+import { notes } from '../data/notes';
+---
+<div class="board">
+  {sections.map((s, i) => {
+    const n = notes.filter((note) => note.section === s.slug).length;
+    return (
+      <a class="board-cell" href={`/sections/${s.slug}/`}>
+        <span class="bar" style={`background:${s.color}`}></span>
+        <div class="code">{s.code} / {String(i + 1).padStart(2, '0')}</div>
+        <div class="name">{s.name}</div>
+        <div class="desc">{s.description}</div>
+        <span class="count" style={`color:${s.color};background:${s.light}`}>{n} 份</span>
+      </a>
+    );
+  })}
+</div>
