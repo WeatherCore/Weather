@@ -1,0 +1,52 @@
+---
+// src/pages/about.astro
+// 关于与联系：身份型首页板块 05 的独立页，轻互动外链，无评论无后台。
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { site } from '../data/site';
+import { notes } from '../data/notes';
+import { sections } from '../data/sections';
+---
+<BaseLayout title="关于" current="about">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--lng)"></span>
+    <div>
+      <h1>关于</h1>
+      <div class="code">IDX / ABOUT · 公开 · 单人作者</div>
+    </div>
+    <div class="desc">{site.tagline}</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head"><span class="idx">01 /</span><span class="title">这个站是什么</span></div>
+    <div class="panel-body">
+      <div class="guide">
+        <p>{site.intro}</p>
+        <p>内容只放目录、试读与导读，完整版在闲鱼。作者只有一个人，不开放投稿与评论；以后可能加随笔、项目复盘、教程，所以内容模型不限制类型。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><span class="idx">02 /</span><span class="title">站点数据</span><span class="spacer"></span><span class="stamp">来自实际读取的店铺数据</span></div>
+    <div class="panel-body tight">
+      <div class="contacts">
+        <div class="contact"><div class="label">在售笔记</div><span style="font-size:18px;font-family:var(--mono)">{notes.length} 份</span></div>
+        <div class="contact"><div class="label">技术方向</div><span style="font-size:18px;font-family:var(--mono)">{sections.length} 个</span></div>
+        <div class="contact"><div class="label">价格区间</div><span style="font-size:18px;font-family:var(--mono)">¥0.99 – ¥14.99</span></div>
+        <div class="contact"><div class="label">所在地</div><span style="font-size:18px">{site.location}</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><span class="idx">03 /</span><span class="title">联系方式</span><span class="spacer"></span><span class="stamp">轻互动</span></div>
+    <div class="panel-body tight">
+      <div class="contacts">
+        <div class="contact"><div class="label">GITHUB</div><a href={site.links.github} target="_blank" rel="noopener">{site.links.github} ↗</a></div>
+        <div class="contact"><div class="label">闲鱼店铺</div><a href={site.links.xianyuShop} target="_blank" rel="noopener">湖之利耶尼亚 ↗</a></div>
+        <div class="contact"><div class="label">邮箱</div>{site.links.email ? <a href={`mailto:${site.links.email}`}>{site.links.email}</a> : <span style="color:var(--ink-3)">未填写</span>}</div>
+        <div class="contact"><div class="label">状态</div><span>{site.tagline}</span></div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
