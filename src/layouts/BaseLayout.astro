@@ -1,0 +1,69 @@
+---
+// src/layouts/BaseLayout.astro
+// 全站骨架：彩色比例条 + 顶栏 + 内容 + 页脚。比例条按 6 个方向的真实笔记数分配宽度。
+import '../styles/global.css';
+import { site } from '../data/site';
+import { sections } from '../data/sections';
+import { notes } from '../data/notes';
+
+interface Props {
+  title?: string;
+  current?: string;
+}
+const { title, current } = Astro.props;
+const pageTitle = title ? `${title} · ${site.name}` : site.name;
+
+const nav = [
+  { href: '/', label: '首页', key: 'home' },
+  { href: '/github/', label: '更多仓库', key: 'github' },
+  { href: '/notes/', label: '全部笔记', key: 'notes' },
+  { href: '/articles/', label: '原创长文', key: 'articles' },
+  { href: '/about/', label: '关于', key: 'about' },
+];
+
+const total = notes.length || 1;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={`${site.name} · 实战笔记目录、试读与学习版图`} />
+    <title>{pageTitle}</title>
+  </head>
+  <body>
+    <div class="ratio-bar" aria-hidden="true">
+      {sections.map((s) => {
+        const n = notes.filter((note) => note.section === s.slug).length;
+        return <span style={`width:${(n / total) * 100}%;background:${s.color}`} />;
+      })}
+    </div>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <span class="brand-name">{site.name}</span>
+          <span class="brand-tag">{site.tagline}</span>
+        </a>
+        <span class="brand-idx">IDX / 001</span>
+        <nav class="nav">
+          {nav.map((item) => (
+            <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>{item.label}</a>
+          ))}
+          <a href={site.links.xianyuShop} target="_blank" rel="noopener">闲鱼 ↗</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="frame">
+      <slot />
+    </main>
+
+    <footer class="foot">
+      <span>{site.name} · {site.location}</span>
+      <span>纯静态站点 / 内容目录与试读，完整版在闲鱼</span>
+      <span class="spacer"></span>
+      <span>共 {notes.length} 份在售笔记 · {sections.length} 个方向</span>
+    </footer>
+  </body>
+</html>
