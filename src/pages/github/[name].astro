@@ -1,0 +1,86 @@
+---
+// src/pages/github/[name].astro
+// 42 个合规仓库的站内详情页（共识 Q35=B/Q36=A/Q37=A）：
+// 完整 description + README 渲染 + 元信息 + 「去 GitHub ↗」，不必先跳 GitHub 才能看内容。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { allRepos, type DisplayRepo } from '../../data/github';
+import { sectionBySlug } from '../../data/sections';
+import { getReadme, renderReadme } from '../../data/readme';
+
+export function getStaticPaths() {
+  return allRepos.map((repo) => ({ params: { name: repo.name }, props: { repo } }));
+}
+interface Props { repo: DisplayRepo }
+const { repo } = Astro.props;
+const section = sectionBySlug.get(repo.section)!;
+const raw = getReadme(repo.name);
+const html = raw && raw.trim() ? renderReadme(repo.name, raw) : null;
+const lines = raw ? raw.split('\n').length : 0;
+---
+<BaseLayout title={repo.name} current="github">
+  <div class="section-head">
+    <span class="swatch" style={`background:${section.color}`}></span>
+    <div>
+      <h1 style="font-family:var(--mono);font-size:20px">{repo.name}</h1>
+      <div class="code">{section.code} / {repo.type.toUpperCase()} · {repo.language ?? '未标语言'} · ★ {repo.stargazers_count}</div>
+    </div>
+    <div class="desc">
+      <a href="/github/">← 更多仓库</a> &nbsp;/&nbsp;
+      <a href={repo.html_url} target="_blank" rel="noopener" style={`color:${section.color}`}>去 GitHub ↗</a>
+    </div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="detail">
+      <div class="detail-main">
+        <div class="readme-lead">
+          <div class="kicker">DESCRIPTION / 仓库描述</div>
+          <p>{repo.description ?? '该仓库未填写 description。'}</p>
+        </div>
+
+        <div class="h2">README · {lines} 行 · 原样搬运，站内相对链接已改写为 GitHub 绝对链接</div>
+        {html ? (
+          <div class="readme-body" set:html={html} />
+        ) : (
+          <div class="empty">
+            <div class="empty-mark">!</div>
+            <div>
+              <h3>这个仓库没有可展示的 README</h3>
+              <p>构建时从 raw 域名抓取失败或该仓库不存在 README，先留空态，不放占位内容。网络恢复后重新构建会自动补上；也可以直接去 GitHub 查看。</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <aside class="detail-side">
+        <div class="price-box">
+          <div class="label">{section.code} · {section.name}</div>
+          <div class="value" style={`color:${section.color};font-size:20px`}>{repo.type}</div>
+          <div class="label">仓库类型标签</div>
+        </div>
+        <div class="btn-row">
+          <a class="btn secondary" href={repo.html_url} target="_blank" rel="noopener">去 star 一下 ↗</a>
+          <a class="btn" href={`${repo.html_url}/fork`} target="_blank" rel="noopener">去 fork！↗</a>
+        </div>
+
+        <div class="h2" style="margin-top:18px">仓库元信息</div>
+        <div class="repo-meta">
+          <div><span>语言</span>{repo.language ?? '—'}</div>
+          <div><span>STAR</span>{repo.stargazers_count}</div>
+          <div><span>FORK</span>{repo.forks_count}</div>
+          <div><span>许可证</span>{repo.license ?? '—'}</div>
+          <div><span>最近 PUSH</span>{(repo.pushed_at ?? '—').slice(0, 10)}</div>
+          <div><span>创建于</span>{(repo.created_at ?? '—').slice(0, 10)}</div>
+          <div><span>体积</span>{repo.size} KB</div>
+          <div><span>方向</span>{section.name}</div>
+        </div>
+        {repo.topics.length > 0 && (
+          <>
+            <div class="h2">TOPICS</div>
+            <div>{repo.topics.map((t) => <span class="tag" style={`color:${section.color}`}>{t}</span>)}</div>
+          </>
+        )}
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
