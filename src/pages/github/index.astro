@@ -1,0 +1,80 @@
+---
+// src/pages/github/index.astro
+// 「更多仓库」落点：按 6 方向分区的全量合规仓库仪表盘表格（共识 Q22/Q25/Q29/Q31）。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import RepoTable from '../../components/RepoTable.astro';
+import { sections } from '../../data/sections';
+import { reposBySection, githubStats, githubMeta } from '../../data/github';
+import { readmeCount } from '../../data/readme';
+
+const cached = String(githubMeta?.cachedAt ?? '').slice(0, 16).replace('T', ' ');
+const errors = (githubMeta?.lastErrors ?? []) as string[];
+---
+<BaseLayout title="更多仓库" current="github">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--ops)"></span>
+    <div>
+      <h1>更多仓库</h1>
+      <div class="code">IDX / GITHUB · {githubStats.displayCount} 个合规仓库 · 6 个方向</div>
+    </div>
+    <div class="desc">按语言映射到技术版图的 6 个色标；项目与 skill 合并一类，只用 type 标签区分。</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">DATA /</span><span class="title">数据状态</span>
+      <span class="spacer"></span>
+      <span class="stamp">缓存于 {cached || '未知'}</span>
+    </div>
+    <div class="panel-body tight">
+      <div class="contacts">
+        <div class="contact"><div class="label">原始仓库</div><span style="font-size:18px;font-family:var(--mono)">{githubStats.totalRaw}</span></div>
+        <div class="contact"><div class="label">展示仓库</div><span style="font-size:18px;font-family:var(--mono)">{githubStats.displayCount}</span></div>
+        <div class="contact"><div class="label">SKILL 标签</div><span style="font-size:18px;font-family:var(--mono)">{githubStats.skillCount}</span></div>
+        <div class="contact"><div class="label">置顶</div><span style="font-size:18px;font-family:var(--mono)">{githubStats.pinnedCount}</span></div>
+        <div class="contact"><div class="label">README 已搬运</div><span style="font-size:18px;font-family:var(--mono)">{readmeCount}/{githubStats.displayCount}</span></div>
+      </div>
+      {errors.length > 0 && (
+        <div class="empty" style="border-top:1px solid var(--line-soft)">
+          <div class="empty-mark">!</div>
+          <div>
+            <h3>本次刷新未取到新数据，沿用上一次真实读取的缓存</h3>
+            <p>{errors.join('；')}。数据仍是真实的，不是占位内容；网络恢复后重新构建即会刷新。</p>
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">LIST /</span><span class="title">按方向分区</span>
+      <span class="spacer"></span><span class="stamp">仪表盘表格 · 名称 / 语言 / star / fork / 时间 / 许可证 / 类型</span>
+    </div>
+    <div class="panel-body tight">
+      {sections.map((s) => {
+        const items = reposBySection.get(s.slug) ?? [];
+        return (
+          <div class="repo-group">
+            <div class="repo-group-head">
+              <span class="swatch" style={`background:${s.color}`}></span>
+              <span style={`color:${s.color};font-weight:500`}>{s.code} · {s.name}</span>
+              <span class="count">{items.length} 个仓库</span>
+            </div>
+            {items.length > 0 ? (
+              <RepoTable items={items} />
+            ) : (
+              <div class="empty" style="padding:12px 16px">
+                <div class="empty-mark">+</div>
+                <div>
+                  <h3>扩展位</h3>
+                  <p>这个方向暂时没有合规仓库，不属于任何既有方向的新内容会落在这里。</p>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  </section>
+</BaseLayout>
