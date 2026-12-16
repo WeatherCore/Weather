@@ -1,0 +1,16 @@
+{
+  "name": "huzhi-liyeniya-blog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prebuild": "node scripts/fetch-github.mjs",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "^5.18.2",
+    "marked": "^18.4.2"
+  }
+}
