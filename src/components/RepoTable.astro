@@ -1,0 +1,40 @@
+---
+// src/components/RepoTable.astro
+// 仪表盘表格行（共识 Q25=C）：名称 / 语言 / star / fork / 更新时间 / 许可证 / 类型。
+// 「是否 fork」列在 Q26 排除 fork 后改为显示 type 标签（project / skill），Q27 要求用标签区分。
+import type { DisplayRepo } from '../data/github';
+interface Props { items: DisplayRepo[] }
+const { items } = Astro.props;
+---
+<table class="note-table">
+  <thead>
+    <tr>
+      <th>NO.</th>
+      <th>仓库</th>
+      <th>语言</th>
+      <th style="text-align:right">STAR</th>
+      <th style="text-align:right">FORK</th>
+      <th>最近 PUSH</th>
+      <th>许可证</th>
+      <th>类型</th>
+    </tr>
+  </thead>
+  <tbody>
+    {items.map((r, i) => (
+      <tr>
+        <td class="no">{String(i + 1).padStart(2, '0')}</td>
+        <td>
+          <a href={`/github/${r.name}/`}>{r.name} →</a>
+          <a href={r.html_url} target="_blank" rel="noopener" style="font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-left:8px">GitHub ↗</a>
+          {r.shortDescription && <div style="font-size:12px;color:var(--ink-3);margin-top:2px">{r.shortDescription}</div>}
+        </td>
+        <td style="font-family:var(--mono);font-size:12px">{r.language ?? '—'}</td>
+        <td class="price">★ {r.stargazers_count}</td>
+        <td class="price">{r.forks_count}</td>
+        <td style="font-family:var(--mono);font-size:12px">{(r.pushed_at ?? '—').slice(0, 10)}</td>
+        <td style="font-family:var(--mono);font-size:12px">{r.license ?? '—'}</td>
+        <td><span class="tag" style="color:var(--air)">{r.type}</span></td>
+      </tr>
+    ))}
+  </tbody>
+</table>
