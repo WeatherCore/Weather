@@ -1,0 +1,97 @@
+---
+// src/components/CommandPalette.astro
+// 视觉签名之一：轻量命令行浮层 + 随机漫游（共识 Q43=B）。
+// 纯前端，名单来自站内真实数据；不做发光/霓虹/跟随动画。
+import { notes } from '../data/notes';
+import { allRepos } from '../data/github';
+
+const items = [
+  ...notes.map((n) => ({ name: n.title, url: `/notes/${n.id}/`, kind: 'note' })),
+  ...allRepos.map((r) => ({ name: r.name, url: `/github/${r.name}/`, kind: 'repo' })),
+];
+---
+<div class="cmd-backdrop" id="cmd-backdrop">
+  <div class="cmd-panel">
+    <div class="cmd-head">
+      <span>TERMINAL / 湖之利耶尼亚</span>
+      <span class="spacer"></span>
+      <button id="cmd-close" type="button">ESC</button>
+    </div>
+    <div class="cmd-out" id="cmd-out">输入 help 查看命令。↑ 可重复上一条命令。</div>
+    <div class="cmd-bar">
+      <span class="prompt">$</span>
+      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="help / ls notes / ls repos / open <名称> / random" />
+    </div>
+  </div>
+</div>
+
+<script define:vars={{ items }}>
+  const backdrop = document.getElementById('cmd-backdrop');
+  const out = document.getElementById('cmd-out');
+  const input = document.getElementById('cmd-input');
+  const close = document.getElementById('cmd-close');
+  const openBtn = document.getElementById('cmd-open');
+  const roamBtn = document.getElementById('cmd-roam');
+  let history = [];
+  let hi = 0;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
+  }
+  function print(html) { out.innerHTML = html; }
+  function toggle(on) {
+    backdrop.classList.toggle('open', on);
+    if (on) input.focus();
+  }
+  function go(url) { window.location.href = url; }
+  function random() { go(items[Math.floor(Math.random() * items.length)].url); }
+
+  function listing(kind) {
+    const list = items.filter((x) => kind === 'all' || x.kind === kind);
+    return list.slice(0, 40).map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join('<br>') +
+      (list.length > 40 ? `<br>… 共 ${list.length} 条，只列前 40` : `<br>— ${list.length} 条`);
+  }
+
+  function run(raw) {
+    const line = raw.trim();
+    if (!line) return;
+    history.push(line); hi = history.length;
+    const [cmd, ...rest] = line.split(/\s+/);
+    const arg = rest.join(' ');
+    switch (cmd.toLowerCase()) {
+      case 'help':
+        print('命令：<br>help — 本帮助<br>ls notes — 列出 30 份笔记<br>ls repos — 列出 42 个仓库<br>ls — 列出全部<br>open &lt;名称&gt; — 模糊匹配并打开<br>random — 随机漫游');
+        break;
+      case 'ls':
+        if (arg === 'notes') print(listing('note'));
+        else if (arg === 'repos') print(listing('repo'));
+        else if (arg === '') print(listing('all'));
+        else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos`);
+        break;
+      case 'open': {
+        if (!arg) { print('open: 需要名称，例如 open Code-Probe'); break; }
+        const q = arg.toLowerCase();
+        const hit = items.find((x) => x.name.toLowerCase() === q) || items.find((x) => x.name.toLowerCase().includes(q));
+        if (hit) go(hit.url);
+        else print(`open: 没有匹配「${esc(arg)}」的条目`);
+        break;
+      }
+      case 'random': random(); break;
+      default: print(`未知命令「${esc(cmd)}」。输入 help 查看可用命令。`);
+    }
+  }
+
+  openBtn?.addEventListener('click', () => toggle(true));
+  close?.addEventListener('click', () => toggle(false));
+  backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) toggle(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') toggle(false);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); toggle(true); }
+  });
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { run(input.value); input.value = ''; }
+    if (e.key === 'ArrowUp' && hi > 0) { hi--; input.value = history[hi]; }
+    if (e.key === 'ArrowDown' && hi < history.length - 1) { hi++; input.value = history[hi]; }
+  });
+  roamBtn?.addEventListener('click', random);
+</script>
