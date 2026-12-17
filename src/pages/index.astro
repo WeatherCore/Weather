@@ -1,8 +1,8 @@
 ---
 // src/pages/index.astro
-// 身份型首页（共识 Q7/Q17/Q23）：定位句 → 技术版图 → GitHub → 精选·最新 → 原创长文 → 关于与联系。
+// 身份型首页（共识 Q7/Q17/Q23，板块 02/03 顺序按用户要求对调）：定位句 → GitHub → 技术版图 → 精选·最新 → 原创长文 → 关于与联系。
 import BaseLayout from '../layouts/BaseLayout.astro';
-import BoardGrid from '../components/BoardGrid.astro';
+import MatrixBoard from '../components/MatrixBoard.astro';
 import NoteCards from '../components/NoteCards.astro';
 import PinnedCards from '../components/PinnedCards.astro';
 import { site } from '../data/site';
@@ -39,21 +39,21 @@ const priceList = notes.map((n) => n.price);
 
   <section class="panel">
     <div class="panel-head">
-      <span class="idx">02 /</span><span class="title">技术版图</span>
-      <span class="spacer"></span>
-      <span class="stamp">由方向标签自动生成</span>
-    </div>
-    <BoardGrid />
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
-      <span class="idx">03 /</span><span class="title">GitHub 仓库</span>
+      <span class="idx">02 /</span><span class="title">GitHub 仓库</span>
       <span class="kicker">{githubStats.pinnedCount} 置顶 · {githubStats.displayCount} 合规 · {githubStats.skillCount} skill</span>
       <span class="spacer"></span>
       <a class="stamp" href="/github/" style="color:var(--ops);border-color:var(--ops)">更多仓库 →</a>
     </div>
     <PinnedCards />
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">03 /</span><span class="title">技术版图</span>
+      <span class="spacer"></span>
+      <span class="stamp">可钻矩阵 · 点方向格直接筛选，不跳页</span>
+    </div>
+    <MatrixBoard />
   </section>
 
   <section class="panel">
