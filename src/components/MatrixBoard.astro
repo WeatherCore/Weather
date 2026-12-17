@@ -1,0 +1,119 @@
+---
+// src/components/MatrixBoard.astro
+// 可钻矩阵（共识 Q42=A）：首页板块 03 的 6 个方向格变筛选器，加类型/star 按钮，
+// 点了在当前页过滤列表、不跳页。笔记与仓库分两栏各自展示，不混合关联（Q24）。
+import { sections } from '../data/sections';
+import { notes } from '../data/notes';
+import { allRepos } from '../data/github';
+---
+<div class="matrix" id="matrix">
+  <div class="board">
+    {sections.map((s, i) => {
+      const n = notes.filter((x) => x.section === s.slug).length + allRepos.filter((x) => x.section === s.slug).length;
+      return (
+        <button class="board-cell matrix-cell" data-section={s.slug} type="button">
+          <span class="bar" style={`background:${s.color}`}></span>
+          <div class="code">{s.code} / {String(i + 1).padStart(2, '0')}</div>
+          <div class="name">{s.name}</div>
+          <div class="desc">{s.description}</div>
+          <span class="count" style={`color:${s.color};background:${s.light}`}>{n} 条</span>
+        </button>
+      );
+    })}
+  </div>
+
+  <div class="matrix-filters">
+    <span class="kicker">筛选</span>
+    <button class="matrix-btn on" data-section="all" type="button">全部方向</button>
+    <button class="matrix-btn on" data-type="all" type="button">全部类型</button>
+    <button class="matrix-btn" data-type="note" type="button">笔记</button>
+    <button class="matrix-btn" data-type="project" type="button">项目</button>
+    <button class="matrix-btn" data-type="skill" type="button">skill</button>
+    <button class="matrix-btn" data-star="1" type="button">★ 1+</button>
+  </div>
+
+  <div class="matrix-results">
+    <div class="matrix-col">
+      <div class="matrix-col-head">笔记 · <span id="m-note-count">0</span></div>
+      <div id="m-notes">
+        {notes.map((n) => {
+          const s = sections.find((x) => x.slug === n.section)!;
+          return (
+            <a class="matrix-row" href={`/notes/${n.id}/`} data-section={n.section} data-type="note" data-star="0">
+              <span class="bar" style={`background:${s.color}`}></span>{n.title}
+              <span class="meta">¥{n.price.toFixed(2)}</span>
+            </a>
+          );
+        })}
+      </div>
+      <div class="matrix-empty" id="m-notes-empty" hidden>该筛选下没有笔记</div>
+    </div>
+    <div class="matrix-col">
+      <div class="matrix-col-head">仓库 · <span id="m-repo-count">0</span></div>
+      <div id="m-repos">
+        {allRepos.map((r) => {
+          const s = sections.find((x) => x.slug === r.section)!;
+          return (
+            <a class="matrix-row" href={`/github/${r.name}/`} data-section={r.section} data-type={r.type} data-star={String(r.stargazers_count)}>
+              <span class="bar" style={`background:${s.color}`}></span>{r.name}
+              <span class="meta">{r.type} · ★{r.stargazers_count}</span>
+            </a>
+          );
+        })}
+      </div>
+      <div class="matrix-empty" id="m-repos-empty" hidden>该筛选下没有仓库</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const root = document.getElementById('matrix');
+  if (root) {
+    let section = 'all';
+    let type = 'all';
+    let starOnly = false;
+
+    function apply() {
+      let nc = 0, rc = 0;
+      root!.querySelectorAll<HTMLElement>('.matrix-row').forEach((el) => {
+        const ok =
+          (section === 'all' || el.dataset.section === section) &&
+          (type === 'all' || el.dataset.type === type) &&
+          (!starOnly || Number(el.dataset.star) > 0);
+        el.style.display = ok ? '' : 'none';
+        if (ok) (el.parentElement?.id === 'm-notes') ? nc++ : rc++;
+      });
+      const set = (id: string, v: number) => { const e = document.getElementById(id); if (e) e.textContent = String(v); };
+      set('m-note-count', nc); set('m-repo-count', rc);
+      const ne = document.getElementById('m-notes-empty'); if (ne) ne.hidden = nc > 0;
+      const re = document.getElementById('m-repos-empty'); if (re) re.hidden = rc > 0;
+      root!.querySelectorAll<HTMLElement>('.matrix-cell').forEach((c) => {
+        c.style.outline = c.dataset.section === section ? '2px solid var(--ops)' : '';
+      });
+    }
+
+    root.querySelectorAll<HTMLElement>('.matrix-cell').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        section = section === cell.dataset.section ? 'all' : (cell.dataset.section ?? 'all');
+        root!.querySelectorAll<HTMLElement>('[data-section="all"]').forEach((b) => b.classList.toggle('on', section === 'all'));
+        apply();
+      });
+    });
+    root.querySelectorAll<HTMLElement>('.matrix-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.section) {
+          section = 'all';
+          root!.querySelectorAll<HTMLElement>('[data-section="all"]').forEach((b) => b.classList.add('on'));
+        } else if (btn.dataset.type) {
+          type = btn.dataset.type;
+          root!.querySelectorAll<HTMLElement>('[data-type]').forEach((b) => b.classList.toggle('on', b === btn));
+        } else if (btn.dataset.star) {
+          starOnly = !starOnly;
+          btn.classList.toggle('on', starOnly);
+        }
+        apply();
+      });
+    });
+    apply();
+  }
+</script>
