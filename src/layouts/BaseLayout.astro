@@ -2,6 +2,7 @@
 // src/layouts/BaseLayout.astro
 // 全站骨架：彩色比例条 + 顶栏 + 内容 + 页脚。比例条按 6 个方向的真实笔记数分配宽度。
 import '../styles/global.css';
+import CommandPalette from '../components/CommandPalette.astro';
 import { site } from '../data/site';
 import { sections } from '../data/sections';
 import { notes } from '../data/notes';
@@ -15,8 +16,10 @@ const pageTitle = title ? `${title} · ${site.name}` : site.name;
 
 const nav = [
   { href: '/', label: '首页', key: 'home' },
+  { href: '/timeline/', label: '时间线', key: 'timeline' },
   { href: '/github/', label: '更多仓库', key: 'github' },
   { href: '/notes/', label: '全部笔记', key: 'notes' },
+  { href: '/search/', label: '检索', key: 'search' },
   { href: '/articles/', label: '原创长文', key: 'articles' },
   { href: '/about/', label: '关于', key: 'about' },
 ];
@@ -28,6 +31,11 @@ const total = notes.length || 1;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 站点图标「蓝图切片」：矢量源 public/favicon.svg，各尺寸 PNG / ICO 同在 public/ -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="description" content={`${site.name} · 实战笔记目录、试读与学习版图`} />
     <title>{pageTitle}</title>
   </head>
@@ -51,6 +59,8 @@ const total = notes.length || 1;
             <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>{item.label}</a>
           ))}
           <a href={site.links.xianyuShop} target="_blank" rel="noopener">闲鱼 ↗</a>
+          <button class="nav-icon" id="cmd-open" type="button" title="命令行 (Ctrl+K)">⌘</button>
+          <button class="nav-icon" id="cmd-roam" type="button" title="随机漫游">↝</button>
         </nav>
       </div>
     </header>
@@ -60,10 +70,18 @@ const total = notes.length || 1;
     </main>
 
     <footer class="foot">
-      <span>{site.name} · {site.location}</span>
-      <span>纯静态站点 / 内容目录与试读，完整版在闲鱼</span>
-      <span class="spacer"></span>
-      <span>共 {notes.length} 份在售笔记 · {sections.length} 个方向</span>
+      <span>技术实战笔记索引 · 开源仓库档案 · 原创长文，一个人的公开学习现场。</span>
     </footer>
+
+    <CommandPalette />
+    <script is:inline>
+      // 视觉签名：蓝图刻度随鼠标做 ±2px 的轻微响应，不做发光/跟随动画（Q16 禁区）。
+      document.addEventListener('mousemove', function (e) {
+        var x = (e.clientX / window.innerWidth - 0.5) * 4;
+        var y = (e.clientY / window.innerHeight - 0.5) * 4;
+        document.body.style.setProperty('--grid-x', x.toFixed(1) + 'px');
+        document.body.style.setProperty('--grid-y', y.toFixed(1) + 'px');
+      });
+    </script>
   </body>
 </html>
