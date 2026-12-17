@@ -1,0 +1,124 @@
+---
+// src/pages/timeline/index.astro
+// 时间机器（共识 Q40=A）：42 个合规仓库的真实 pushed_at / created_at 按月分组。
+// 30 条笔记没有绝对日期，只用角标做「近期上架」相对标记区，不编造日期。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { allRepos } from '../../data/github';
+import { notes } from '../../data/notes';
+import { sectionBySlug } from '../../data/sections';
+
+type Event = {
+  date: string;
+  kind: 'PUSH' | 'CREATE';
+  name: string;
+  section: typeof allRepos[number]['section'];
+  type: string;
+  url: string;
+};
+
+const events: Event[] = allRepos.flatMap((r) => [
+  { date: r.pushed_at ?? '', kind: 'PUSH' as const, name: r.name, section: r.section, type: r.type, url: `/github/${r.name}/` },
+  { date: r.created_at ?? '', kind: 'CREATE' as const, name: r.name, section: r.section, type: r.type, url: `/github/${r.name}/` },
+]).filter((e) => e.date).sort((a, b) => b.date.localeCompare(a.date));
+
+const months = new Map<string, Event[]>();
+for (const e of events) {
+  const ym = e.date.slice(0, 7);
+  const list = months.get(ym) ?? [];
+  list.push(e);
+  months.set(ym, list);
+}
+
+const freshBadges = ['24小时内发布', '48小时内发布', '一周内发布'];
+const recentNotes = notes.filter((n) => n.badges.some((b) => freshBadges.includes(b)));
+const span = events.length
+  ? `${events[events.length - 1].date.slice(0, 10)} → ${events[0].date.slice(0, 10)}`
+  : '—';
+---
+<BaseLayout title="时间线" current="timeline">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--ops)"></span>
+    <div>
+      <h1>时间机器</h1>
+      <div class="code">IDX / TIMELINE · {events.length} 个真实时间戳 · {months.size} 个月份</div>
+    </div>
+    <div class="desc">按仓库真实的 push / 创建时间排的刻度尺，看某个月在折腾什么；笔记只有相对角标，不编日期。</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">DATA /</span><span class="title">时间跨度</span>
+      <span class="spacer"></span><span class="stamp">{span}</span>
+    </div>
+    <div class="panel-body tight">
+      <div class="contacts">
+        <div class="contact"><div class="label">仓库</div><span style="font-size:18px;font-family:var(--mono)">{allRepos.length}</span></div>
+        <div class="contact"><div class="label">时间戳</div><span style="font-size:18px;font-family:var(--mono)">{events.length}</span></div>
+        <div class="contact"><div class="label">月份</div><span style="font-size:18px;font-family:var(--mono)">{months.size}</span></div>
+        <div class="contact"><div class="label">数据来源</div><span style="font-size:12px;font-family:var(--mono)">GitHub API · pushed_at / created_at</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">AXIS /</span><span class="title">按月份排的刻度尺</span>
+      <span class="spacer"></span><span class="stamp">近 → 远</span>
+    </div>
+    <div class="panel-body tight">
+      <div class="timeline">
+        {[...months.entries()].map(([ym, list]) => (
+          <div class="tl-month">
+            <div class="tl-label">
+              <div class="ym">{ym}</div>
+              <div class="cnt">{list.length} 个事件</div>
+            </div>
+            <div>
+              <div class="tl-ruler"></div>
+              <div class="tl-items">
+                {list.map((e) => {
+                  const s = sectionBySlug.get(e.section)!;
+                  return (
+                    <a class="tl-item" href={e.url}>
+                      <span class="swatch" style={`background:${s.color}`}></span>
+                      <span class="date">{e.date.slice(0, 10)}</span>
+                      <span class="kind" style={`color:${s.color}`}>{e.kind}</span>
+                      <span class="name">{e.name}</span>
+                      <span class="tl-note">{s.name} · {e.type}</span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">NOTES /</span><span class="title">近期上架（相对标记）</span>
+      <span class="spacer"></span><span class="stamp">角标取自闲鱼页面，无绝对日期</span>
+    </div>
+    <div class="panel-body tight">
+      <table class="note-table">
+        <thead><tr><th>NO.</th><th>笔记</th><th>发布时效角标</th><th style="text-align:right">价格</th></tr></thead>
+        <tbody>
+          {recentNotes.map((n, i) => {
+            const s = sectionBySlug.get(n.section)!;
+            const badge = n.badges.find((b) => freshBadges.includes(b))!;
+            return (
+              <tr>
+                <td class="no">{String(i + 1).padStart(2, '0')}</td>
+                <td><a href={`/notes/${n.id}/`}>{n.title}</a></td>
+                <td><span class="badge fresh" style={`color:${s.color};background:${s.light};border-color:${s.color}`}>{badge}</span></td>
+                <td class="price">¥{n.price.toFixed(2)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</BaseLayout>
