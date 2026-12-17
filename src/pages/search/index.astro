@@ -1,0 +1,120 @@
+---
+// src/pages/search/index.astro
+// 全站检索台（共识 Q41=A）：懒加载构建时生成的 /search-index.json，纯前端过滤与高亮。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { githubStats } from '../../data/github';
+import { notes } from '../../data/notes';
+import { readmeCount } from '../../data/readme';
+---
+<BaseLayout title="检索台" current="search">
+  <div class="section-head">
+    <span class="swatch" style="background:var(--air)"></span>
+    <div>
+      <h1>全站检索台</h1>
+      <div class="code">IDX / SEARCH · 纯前端索引 · 无后端</div>
+    </div>
+    <div class="desc">38 份 README 全文、{githubStats.totalRaw} 条仓库描述、{notes.length} 份笔记的标题与标签，一个输入框全搜。</div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">QUERY /</span><span class="title">输入关键词</span>
+      <span class="spacer"></span><span class="stamp">README 全文 · {readmeCount} 份</span>
+    </div>
+    <div class="panel-body">
+      <div class="search-bar">
+        <span class="search-prompt">$</span>
+        <input id="search-input" class="search-input" type="text" placeholder="例如：Milvus、Lua 脚本、ThreadLocal、LangGraph…" autocomplete="off" spellcheck="false" />
+        <span id="search-status" class="search-status">索引按需加载</span>
+      </div>
+      <div class="search-hint">支持标题、标签、目录、仓库描述与 README 全文。首次输入时加载索引，之后即时过滤。</div>
+      <div id="search-results" class="search-results">
+        <div class="empty">
+          <div class="empty-mark">/</div>
+          <div>
+            <h3>等待关键词</h3>
+            <p>输入后按来源分组显示命中结果，README 里命中的段落会给出上下文片段。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const input = document.getElementById('search-input') as HTMLInputElement;
+  const status = document.getElementById('search-status') as HTMLElement;
+  const results = document.getElementById('search-results') as HTMLElement;
+  let index: any = null;
+
+  function esc(s: string): string {
+    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
+  }
+  function hl(s: string, q: string): string {
+    if (!q) return esc(s);
+    const i = s.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return esc(s);
+    return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length));
+  }
+  function snippet(text: string, q: string): string {
+    const i = text.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return '';
+    const start = Math.max(0, i - 55);
+    return (start > 0 ? '…' : '') + text.slice(start, i + 130).replace(/\n/g, ' ').replace(/[#*`>\[\]]/g, '') + '…';
+  }
+
+  async function load() {
+    if (index) return index;
+    status.textContent = '索引加载中…';
+    try {
+      const res = await fetch('/search-index.json');
+      index = await res.json();
+      status.textContent = `索引就绪 · ${index.notes.length} 笔记 / ${index.repos.length} 仓库`;
+    } catch (e) {
+      status.textContent = '索引加载失败';
+      index = { notes: [], repos: [] };
+    }
+    return index;
+  }
+
+  function row(item: any, q: string): string {
+    const snip = item.readme ? snippet(item.readme, q) : '';
+    const desc = item.description ? snippet(item.description, q) : '';
+    const meta = item.kind === 'repo'
+      ? `${item.type} · ${item.language ?? '未标语言'} · ★ ${item.star}`
+      : `¥${item.price.toFixed(2)} · ${item.tags.slice(0, 3).join(' / ')}`;
+    return `<a class="search-row" href="${item.url}">
+      <span class="search-kind">${item.kind === 'repo' ? 'REPO' : 'NOTE'}</span>
+      <span class="search-main">
+        <span class="search-title">${hl(item.title, q)}</span>
+        <span class="search-meta">${esc(item.sectionName)} · ${esc(meta)}</span>
+        ${desc && !snip ? `<span class="search-snippet">${hl(desc, q)}</span>` : ''}
+        ${snip ? `<span class="search-snippet">README → ${hl(snip, q)}</span>` : ''}
+      </span>
+      <span class="search-go">→</span>
+    </a>`;
+  }
+
+  function render() {
+    const q = input.value.trim();
+    if (!q) {
+      results.innerHTML = '<div class="empty"><div class="empty-mark">/</div><div><h3>等待关键词</h3><p>输入后按来源分组显示命中结果，README 里命中的段落会给出上下文片段。</p></div></div>';
+      return;
+    }
+    const all = [...(index?.notes ?? []), ...(index?.repos ?? [])];
+    const hits = all.filter((x: any) => x.text.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
+    if (!hits.length) {
+      results.innerHTML = `<div class="empty"><div class="empty-mark">0</div><div><h3>没有命中</h3><p>索引里没有包含「${esc(q)}」的内容，换个关键词试试。</p></div></div>`;
+      return;
+    }
+    const notesHtml = hits.filter((x: any) => x.kind === 'note');
+    const reposHtml = hits.filter((x: any) => x.kind === 'repo');
+    const group = (title: string, items: any[]) => items.length
+      ? `<div class="search-group"><div class="search-group-head">${title} · ${items.length}</div>${items.map((x) => row(x, q)).join('')}</div>`
+      : '';
+    results.innerHTML = group('笔记', notesHtml) + group('仓库', reposHtml);
+  }
+
+  input.addEventListener('focus', async () => { await load(); });
+  input.addEventListener('input', async () => { await load(); render(); });
+</script>
