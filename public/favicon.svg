@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- 湖之利耶尼亚 · 站点图标「蓝图切片」（A 案定稿）
+       把整站缩成一枚蓝图面板：8px 墨框 + 顶部六色比例条（按在售笔记数 6/4/5/7/8 分配）
+       + 32px 细网格 + 左上/右下角标刻度 + 墨色圆月与两条品牌蓝水纹。
+       颜色全部取自 src/styles/global.css 与 src/data/sections.ts，无渐变、无圆角。 -->
+  <rect width="256" height="256" fill="#FFFFFF"/>
+  <path d="M32 60V246M64 60V246M96 60V246M128 60V246M160 60V246M192 60V246M224 60V246M8 92H246M8 124H246M8 156H246M8 188H246M8 220H246" fill="none" stroke="#D6DFEB" stroke-width="2"/>
+  <rect x="8" y="8" width="48" height="48" fill="#A32D2D"/>
+  <rect x="56" y="8" width="32" height="48" fill="#534AB7"/>
+  <rect x="88" y="8" width="40" height="48" fill="#185FA5"/>
+  <rect x="128" y="8" width="56" height="48" fill="#854F0B"/>
+  <rect x="184" y="8" width="64" height="48" fill="#0F6E56"/>
+  <rect x="8" y="56" width="240" height="4" fill="#1A2634"/>
+  <path d="M24 96V72H48" fill="none" stroke="#1A2634" stroke-width="4"/>
+  <path d="M208 236H232V212" fill="none" stroke="#1A2634" stroke-width="4"/>
+  <circle cx="128" cy="114" r="40" fill="#1A2634"/>
+  <rect x="56" y="178" width="144" height="16" fill="#185FA5"/>
+  <rect x="88" y="210" width="80" height="16" fill="#185FA5"/>
+  <rect x="4" y="4" width="248" height="248" fill="none" stroke="#1A2634" stroke-width="8"/>
+</svg>
