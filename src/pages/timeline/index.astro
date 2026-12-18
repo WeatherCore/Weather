@@ -1,25 +1,44 @@
 ---
 // src/pages/timeline/index.astro
-// 时间机器（共识 Q40=A）：42 个合规仓库的真实 pushed_at / created_at 按月分组。
-// 30 条笔记没有绝对日期，只用角标做「近期上架」相对标记区，不编造日期。
+// 时间机器（共识 Q40=A）：42 个合规仓库的真实 pushed_at / created_at + 原创长文的发布日期，
+// 按月分组。30 条笔记没有绝对日期，只用角标做「近期上架」相对标记区，不编造日期。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { allRepos } from '../../data/github';
 import { notes } from '../../data/notes';
 import { sectionBySlug } from '../../data/sections';
+import { getArticles, trackLabel } from '../../data/articles';
 
 type Event = {
   date: string;
-  kind: 'PUSH' | 'CREATE';
+  kind: 'PUSH' | 'CREATE' | '长文';
   name: string;
-  section: typeof allRepos[number]['section'];
+  sectionName: string;
+  color: string;
   type: string;
   url: string;
 };
 
-const events: Event[] = allRepos.flatMap((r) => [
-  { date: r.pushed_at ?? '', kind: 'PUSH' as const, name: r.name, section: r.section, type: r.type, url: `/github/${r.name}/` },
-  { date: r.created_at ?? '', kind: 'CREATE' as const, name: r.name, section: r.section, type: r.type, url: `/github/${r.name}/` },
-]).filter((e) => e.date).sort((a, b) => b.date.localeCompare(a.date));
+const repoEvents: Event[] = allRepos.flatMap((r) => {
+  const s = sectionBySlug.get(r.section);
+  return [
+    { date: r.pushed_at ?? '', kind: 'PUSH' as const, name: r.name, sectionName: s?.name ?? r.section, color: s?.color ?? '#5f5e5a', type: r.type, url: `/github/${r.name}/` },
+    { date: r.created_at ?? '', kind: 'CREATE' as const, name: r.name, sectionName: s?.name ?? r.section, color: s?.color ?? '#5f5e5a', type: r.type, url: `/github/${r.name}/` },
+  ];
+});
+const articleEvents: Event[] = getArticles()
+  .filter((a) => a.date)
+  .map((a) => ({
+    date: a.date!,
+    kind: '长文' as const,
+    name: a.title,
+    sectionName: `原创长文 · ${trackLabel[a.track]}轨`,
+    color: a.track === 'tech' ? '#185fa5' : '#534ab7',
+    type: a.type,
+    url: `/articles/${a.slug}/`,
+  }));
+const events: Event[] = [...repoEvents, ...articleEvents]
+  .filter((e) => e.date)
+  .sort((a, b) => b.date.localeCompare(a.date));
 
 const months = new Map<string, Event[]>();
 for (const e of events) {
@@ -35,14 +54,14 @@ const span = events.length
   ? `${events[events.length - 1].date.slice(0, 10)} → ${events[0].date.slice(0, 10)}`
   : '—';
 ---
-<BaseLayout title="时间线" current="timeline">
+<BaseLayout title="时间线" current="timeline" ogImage="/og/timeline.png" description="按仓库的真实 push / 创建时间与长文发布日期排的刻度尺。">
   <div class="section-head">
     <span class="swatch" style="background:var(--ops)"></span>
     <div>
       <h1>时间机器</h1>
       <div class="code">IDX / TIMELINE · {events.length} 个真实时间戳 · {months.size} 个月份</div>
     </div>
-    <div class="desc">按仓库真实的 push / 创建时间排的刻度尺，看某个月在折腾什么；笔记只有相对角标，不编日期。</div>
+    <div class="desc">按仓库真实的 push / 创建时间与长文发布日期排的刻度尺，看某个月在折腾什么；笔记只有相对角标，不编日期。</div>
   </div>
 
   <section class="panel" style="margin-top:12px">
@@ -55,7 +74,7 @@ const span = events.length
         <div class="contact"><div class="label">仓库</div><span style="font-size:18px;font-family:var(--mono)">{allRepos.length}</span></div>
         <div class="contact"><div class="label">时间戳</div><span style="font-size:18px;font-family:var(--mono)">{events.length}</span></div>
         <div class="contact"><div class="label">月份</div><span style="font-size:18px;font-family:var(--mono)">{months.size}</span></div>
-        <div class="contact"><div class="label">数据来源</div><span style="font-size:12px;font-family:var(--mono)">GitHub API · pushed_at / created_at</span></div>
+        <div class="contact"><div class="label">数据来源</div><span style="font-size:12px;font-family:var(--mono)">GitHub · pushed_at / created_at / 长文 date</span></div>
       </div>
     </div>
   </section>
@@ -77,14 +96,13 @@ const span = events.length
               <div class="tl-ruler"></div>
               <div class="tl-items">
                 {list.map((e) => {
-                  const s = sectionBySlug.get(e.section)!;
                   return (
                     <a class="tl-item" href={e.url}>
-                      <span class="swatch" style={`background:${s.color}`}></span>
+                      <span class="swatch" style={`background:${e.color}`}></span>
                       <span class="date">{e.date.slice(0, 10)}</span>
-                      <span class="kind" style={`color:${s.color}`}>{e.kind}</span>
+                      <span class="kind" style={`color:${e.color}`}>{e.kind}</span>
                       <span class="name">{e.name}</span>
-                      <span class="tl-note">{s.name} · {e.type}</span>
+                      <span class="tl-note">{e.sectionName} · {e.type}</span>
                     </a>
                   );
                 })}
@@ -102,23 +120,25 @@ const span = events.length
       <span class="spacer"></span><span class="stamp">角标取自闲鱼页面，无绝对日期</span>
     </div>
     <div class="panel-body tight">
-      <table class="note-table">
-        <thead><tr><th>NO.</th><th>笔记</th><th>发布时效角标</th><th style="text-align:right">价格</th></tr></thead>
-        <tbody>
-          {recentNotes.map((n, i) => {
-            const s = sectionBySlug.get(n.section)!;
-            const badge = n.badges.find((b) => freshBadges.includes(b))!;
-            return (
-              <tr>
-                <td class="no">{String(i + 1).padStart(2, '0')}</td>
-                <td><a href={`/notes/${n.id}/`}>{n.title}</a></td>
-                <td><span class="badge fresh" style={`color:${s.color};background:${s.light};border-color:${s.color}`}>{badge}</span></td>
-                <td class="price">¥{n.price.toFixed(2)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="note-table">
+          <thead><tr><th>NO.</th><th>笔记</th><th>发布时效角标</th><th style="text-align:right">价格</th></tr></thead>
+          <tbody>
+            {recentNotes.map((n, i) => {
+              const s = sectionBySlug.get(n.section)!;
+              const badge = n.badges.find((b) => freshBadges.includes(b))!;
+              return (
+                <tr>
+                  <td class="no">{String(i + 1).padStart(2, '0')}</td>
+                  <td><a href={`/notes/${n.id}/`}>{n.title}</a></td>
+                  <td><span class="badge fresh" style={`color:${s.color};background:${s.light};border-color:${s.color}`}>{badge}</span></td>
+                  <td class="price">¥{n.price.toFixed(2)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 </BaseLayout>
