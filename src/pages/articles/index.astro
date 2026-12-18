@@ -2,10 +2,10 @@
 // src/pages/articles/index.astro
 // 原创长文区（延伸位）：有 .md 就自动列出，没有就显示可见的空态，不放假内容。
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { getArticles } from '../../data/articles';
+import { getArticles, trackLabel } from '../../data/articles';
 const articles = getArticles();
 ---
-<BaseLayout title="原创长文" current="articles">
+<BaseLayout title="原创长文" description="湖之利耶尼亚的原创长文：技术轨与叙事轨，踩坑复盘、学习路线、游戏与写作随笔。" current="articles" ogImage="/og/articles.png">
   <div class="section-head">
     <span class="swatch" style="background:var(--air)"></span>
     <div>
@@ -28,7 +28,7 @@ const articles = getArticles();
               <span class="bar" style="background:var(--air)"></span>
               <div class="code">ART / {String(i + 1).padStart(2, '0')}</div>
               <div class="name">{a.title}</div>
-              <div class="meta">{a.date ?? '未标注日期'} · {a.type}</div>
+              <div class="meta">{a.date ?? '未标注日期'} · {a.type} · {trackLabel[a.track]}轨</div>
             </a>
           ))}
         </div>
