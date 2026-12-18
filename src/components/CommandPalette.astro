@@ -4,29 +4,34 @@
 // 纯前端，名单来自站内真实数据；不做发光/霓虹/跟随动画。
 import { notes } from '../data/notes';
 import { allRepos } from '../data/github';
+import { getArticles } from '../data/articles';
 
+const articles = getArticles();
 const items = [
   ...notes.map((n) => ({ name: n.title, url: `/notes/${n.id}/`, kind: 'note' })),
   ...allRepos.map((r) => ({ name: r.name, url: `/github/${r.name}/`, kind: 'repo' })),
+  ...articles.map((a) => ({ name: a.title, url: `/articles/${a.slug}/`, kind: 'article' })),
 ];
+const counts = { note: notes.length, repo: allRepos.length, article: articles.length };
 ---
-<div class="cmd-backdrop" id="cmd-backdrop">
-  <div class="cmd-panel">
+<div class="cmd-backdrop" id="cmd-backdrop" aria-hidden="true">
+  <div class="cmd-panel" role="dialog" aria-modal="true" aria-labelledby="cmd-title">
     <div class="cmd-head">
-      <span>TERMINAL / 湖之利耶尼亚</span>
+      <span id="cmd-title">TERMINAL / 湖之利耶尼亚</span>
       <span class="spacer"></span>
-      <button id="cmd-close" type="button">ESC</button>
+      <button id="cmd-close" type="button" aria-label="关闭命令行">ESC</button>
     </div>
-    <div class="cmd-out" id="cmd-out">输入 help 查看命令。↑ 可重复上一条命令。</div>
+    <div class="cmd-out" id="cmd-out" role="status" aria-live="polite">输入 help 查看命令。↑ 可重复上一条命令。</div>
     <div class="cmd-bar">
-      <span class="prompt">$</span>
-      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="help / ls notes / ls repos / open <名称> / random" />
+      <span class="prompt" aria-hidden="true">$</span>
+      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" aria-label="命令行输入" placeholder="help / ls notes / ls articles / open <名称> / random" />
     </div>
   </div>
 </div>
 
-<script define:vars={{ items }}>
+<script define:vars={{ items, counts }}>
   const backdrop = document.getElementById('cmd-backdrop');
+  const panel = backdrop?.querySelector('.cmd-panel');
   const out = document.getElementById('cmd-out');
   const input = document.getElementById('cmd-input');
   const close = document.getElementById('cmd-close');
@@ -34,23 +39,51 @@ const items = [
   const roamBtn = document.getElementById('cmd-roam');
   let history = [];
   let hi = 0;
+  let lastFocus = null;
 
   function esc(s) {
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
   }
-  function print(html) { out.innerHTML = html; }
-  function toggle(on) {
+  function print(html) { if (out) out.innerHTML = html; }
+  function isOpen() { return !!backdrop?.classList.contains('open'); }
+  function toggle(on, opener) {
+    if (!backdrop) return;
+    const opening = !!on && !isOpen();
+    if (opening) lastFocus = opener || document.activeElement;
     backdrop.classList.toggle('open', on);
-    if (on) input.focus();
+    backdrop.setAttribute('aria-hidden', on ? 'false' : 'true');
+    if (on) {
+      input?.focus();
+    } else {
+      if (input) input.value = '';
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+      lastFocus = null;
+    }
   }
   function go(url) { window.location.href = url; }
-  function random() { go(items[Math.floor(Math.random() * items.length)].url); }
+  function random() {
+    if (!items.length) return;
+    go(items[Math.floor(Math.random() * items.length)].url);
+  }
 
   function listing(kind) {
     const list = items.filter((x) => kind === 'all' || x.kind === kind);
-    return list.slice(0, 40).map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join('<br>') +
-      (list.length > 40 ? `<br>… 共 ${list.length} 条，只列前 40` : `<br>— ${list.length} 条`);
+    const shown = list.slice(0, 40).map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join('<br>');
+    const tail = list.length > 40 ? `<br>… 共 ${list.length} 条，只列前 40` : `<br>— ${list.length} 条`;
+    return shown + tail;
   }
+
+  const help = [
+    '命令：<br>',
+    'help — 本帮助<br>',
+    `ls notes — 列出 ${counts.note} 份笔记<br>`,
+    `ls repos — 列出 ${counts.repo} 个仓库<br>`,
+    `ls articles — 列出 ${counts.article} 篇长文<br>`,
+    'ls — 列出全部<br>',
+    'open &lt;名称&gt; — 模糊匹配并打开<br>',
+    'random — 随机漫游<br>',
+    'voice — 打开语音实验室',
+  ].join('');
 
   function run(raw) {
     const line = raw.trim();
@@ -60,13 +93,14 @@ const items = [
     const arg = rest.join(' ');
     switch (cmd.toLowerCase()) {
       case 'help':
-        print('命令：<br>help — 本帮助<br>ls notes — 列出 30 份笔记<br>ls repos — 列出 42 个仓库<br>ls — 列出全部<br>open &lt;名称&gt; — 模糊匹配并打开<br>random — 随机漫游');
+        print(help);
         break;
       case 'ls':
         if (arg === 'notes') print(listing('note'));
         else if (arg === 'repos') print(listing('repo'));
+        else if (arg === 'articles') print(listing('article'));
         else if (arg === '') print(listing('all'));
-        else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos`);
+        else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos / articles`);
         break;
       case 'open': {
         if (!arg) { print('open: 需要名称，例如 open Code-Probe'); break; }
@@ -77,16 +111,29 @@ const items = [
         break;
       }
       case 'random': random(); break;
+      case 'voice': go('/voice/'); break;
       default: print(`未知命令「${esc(cmd)}」。输入 help 查看可用命令。`);
     }
   }
 
-  openBtn?.addEventListener('click', () => toggle(true));
+  openBtn?.addEventListener('click', () => toggle(true, openBtn));
   close?.addEventListener('click', () => toggle(false));
   backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) toggle(false); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') toggle(false);
+    if (e.key === 'Escape' && isOpen()) { e.preventDefault(); toggle(false); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); toggle(true); }
+  });
+  // 对话框焦点陷阱：Tab 只在面板内循环，不把焦点丢到背后页面。
+  panel?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(
+      panel.querySelectorAll('a[href], button, input, [tabindex]:not([tabindex="-1"])')
+    ).filter((el) => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   input?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { run(input.value); input.value = ''; }
