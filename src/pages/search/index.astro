@@ -1,19 +1,28 @@
 ---
 // src/pages/search/index.astro
-// 全站检索台（共识 Q41=A）：懒加载构建时生成的 /search-index.json，纯前端过滤与高亮。
+// 全站检索台：懒加载构建时生成的 /search-index.json，纯前端过滤与高亮。
+// 覆盖笔记、仓库与原创长文；支持按类型与轨道筛选。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { githubStats } from '../../data/github';
 import { notes } from '../../data/notes';
 import { readmeCount } from '../../data/readme';
+import { getArticles } from '../../data/articles';
+
+const articles = getArticles();
 ---
-<BaseLayout title="检索台" current="search">
+<BaseLayout
+  title="全站检索台"
+  description="全站检索：笔记、GitHub 仓库、README 全文与原创长文，一个输入框全搜。"
+  current="search"
+  ogImage="/og/search.png"
+>
   <div class="section-head">
     <span class="swatch" style="background:var(--air)"></span>
     <div>
       <h1>全站检索台</h1>
       <div class="code">IDX / SEARCH · 纯前端索引 · 无后端</div>
     </div>
-    <div class="desc">38 份 README 全文、{githubStats.totalRaw} 条仓库描述、{notes.length} 份笔记的标题与标签，一个输入框全搜。</div>
+    <div class="desc">{readmeCount} 份 README 全文、{githubStats.displayCount} 个仓库描述、{notes.length} 份笔记与 {articles.length} 篇长文，一个输入框全搜。</div>
   </div>
 
   <section class="panel" style="margin-top:12px">
@@ -24,16 +33,29 @@ import { readmeCount } from '../../data/readme';
     <div class="panel-body">
       <div class="search-bar">
         <span class="search-prompt">$</span>
-        <input id="search-input" class="search-input" type="text" placeholder="例如：Milvus、Lua 脚本、ThreadLocal、LangGraph…" autocomplete="off" spellcheck="false" />
-        <span id="search-status" class="search-status">索引按需加载</span>
+        <input id="search-input" class="search-input" type="text" placeholder="例如：Milvus、Lua 脚本、ThreadLocal、艾尔登法环…" autocomplete="off" spellcheck="false" aria-label="搜索全站内容" />
+        <span id="search-status" class="search-status" aria-live="polite">索引按需加载</span>
       </div>
-      <div class="search-hint">支持标题、标签、目录、仓库描述与 README 全文。首次输入时加载索引，之后即时过滤。</div>
+      <div class="search-hint">支持标题、标签、目录、仓库描述、README 全文与原创长文。首次输入时加载索引，之后即时过滤。</div>
+
+      <div class="search-filters" id="search-filters" role="group" aria-label="筛选检索结果">
+        <span class="kicker">类型</span>
+        <button class="matrix-btn on" data-kind="all" type="button" aria-pressed="true">全部</button>
+        <button class="matrix-btn" data-kind="note" type="button" aria-pressed="false">笔记</button>
+        <button class="matrix-btn" data-kind="repo" type="button" aria-pressed="false">仓库</button>
+        <button class="matrix-btn" data-kind="article" type="button" aria-pressed="false">长文</button>
+        <span class="kicker search-track-label">轨道</span>
+        <button class="matrix-btn on" data-track="all" type="button" aria-pressed="true">全部</button>
+        <button class="matrix-btn" data-track="tech" type="button" aria-pressed="false">技术</button>
+        <button class="matrix-btn" data-track="narrative" type="button" aria-pressed="false">叙事</button>
+      </div>
+
       <div id="search-results" class="search-results">
         <div class="empty">
           <div class="empty-mark">/</div>
           <div>
             <h3>等待关键词</h3>
-            <p>输入后按来源分组显示命中结果，README 里命中的段落会给出上下文片段。</p>
+            <p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p>
           </div>
         </div>
       </div>
@@ -45,51 +67,80 @@ import { readmeCount } from '../../data/readme';
   const input = document.getElementById('search-input') as HTMLInputElement;
   const status = document.getElementById('search-status') as HTMLElement;
   const results = document.getElementById('search-results') as HTMLElement;
+  const filters = document.getElementById('search-filters') as HTMLElement;
   let index: any = null;
+  let kind = 'all';
+  let track = 'all';
+  let loading: Promise<any> | null = null;
+
+  const EMPTY_HTML = '<div class="empty"><div class="empty-mark">/</div><div><h3>等待关键词</h3><p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p></div></div>';
 
   function esc(s: string): string {
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
   }
   function hl(s: string, q: string): string {
     if (!q) return esc(s);
-    const i = s.toLowerCase().indexOf(q.toLowerCase());
-    if (i < 0) return esc(s);
-    return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length));
+    const lower = s.toLowerCase();
+    const ql = q.toLowerCase();
+    let out = '';
+    let from = 0;
+    let at = lower.indexOf(ql, from);
+    while (at >= 0) {
+      out += esc(s.slice(from, at)) + '<mark>' + esc(s.slice(at, at + q.length)) + '</mark>';
+      from = at + q.length;
+      at = lower.indexOf(ql, from);
+    }
+    return out + esc(s.slice(from));
   }
   function snippet(text: string, q: string): string {
+    if (!text) return '';
     const i = text.toLowerCase().indexOf(q.toLowerCase());
     if (i < 0) return '';
     const start = Math.max(0, i - 55);
-    return (start > 0 ? '…' : '') + text.slice(start, i + 130).replace(/\n/g, ' ').replace(/[#*`>\[\]]/g, '') + '…';
+    const end = Math.min(text.length, i + 140);
+    return (start > 0 ? '…' : '') + text.slice(start, end).replace(/\s+/g, ' ') + (end < text.length ? '…' : '');
   }
 
   async function load() {
     if (index) return index;
+    if (loading) return loading;
     status.textContent = '索引加载中…';
-    try {
-      const res = await fetch('/search-index.json');
-      index = await res.json();
-      status.textContent = `索引就绪 · ${index.notes.length} 笔记 / ${index.repos.length} 仓库`;
-    } catch (e) {
-      status.textContent = '索引加载失败';
-      index = { notes: [], repos: [] };
-    }
-    return index;
+    loading = fetch('/search-index.json')
+      .then((res) => {
+        if (!res.ok) throw new Error('bad status');
+        return res.json();
+      })
+      .then((data) => {
+        index = data;
+        const total = data.notes.length + data.repos.length + (data.articles?.length ?? 0);
+        status.textContent = `索引就绪 · ${data.notes.length} 笔记 / ${data.repos.length} 仓库 / ${data.articles?.length ?? 0} 长文 · 共 ${total} 条`;
+        return index;
+      })
+      .catch(() => {
+        status.textContent = '索引加载失败';
+        index = { notes: [], repos: [], articles: [] };
+        return index;
+      })
+      .finally(() => { loading = null; });
+    return loading;
+  }
+
+  function metaOf(item: any): string {
+    if (item.kind === 'repo') return `${item.sectionName} · ${item.type} · ${item.language ?? '未标语言'} · ★ ${item.star}`;
+    if (item.kind === 'article') return `${item.sectionName} · ${item.type} · ${item.trackName}轨${item.date ? ` · ${item.date}` : ''}`;
+    return `${item.sectionName} · ¥${item.price.toFixed(2)} · ${item.tags.slice(0, 3).join(' / ')}`;
   }
 
   function row(item: any, q: string): string {
-    const snip = item.readme ? snippet(item.readme, q) : '';
-    const desc = item.description ? snippet(item.description, q) : '';
-    const meta = item.kind === 'repo'
-      ? `${item.type} · ${item.language ?? '未标语言'} · ★ ${item.star}`
-      : `¥${item.price.toFixed(2)} · ${item.tags.slice(0, 3).join(' / ')}`;
+    const kindLabel = item.kind === 'repo' ? 'REPO' : item.kind === 'article' ? 'ART' : 'NOTE';
+    const lead = item.kind === 'article' ? (item.summary ?? '') : (item.description ?? '');
+    const snip = snippet(item.plain ?? item.readme ?? '', q) || (lead ? snippet(lead, q) : '');
     return `<a class="search-row" href="${item.url}">
-      <span class="search-kind">${item.kind === 'repo' ? 'REPO' : 'NOTE'}</span>
+      <span class="search-kind search-kind-${item.kind}">${kindLabel}</span>
       <span class="search-main">
         <span class="search-title">${hl(item.title, q)}</span>
-        <span class="search-meta">${esc(item.sectionName)} · ${esc(meta)}</span>
-        ${desc && !snip ? `<span class="search-snippet">${hl(desc, q)}</span>` : ''}
-        ${snip ? `<span class="search-snippet">README → ${hl(snip, q)}</span>` : ''}
+        <span class="search-meta">${esc(metaOf(item))}</span>
+        ${snip ? `<span class="search-snippet">${hl(snip, q)}</span>` : ''}
       </span>
       <span class="search-go">→</span>
     </a>`;
@@ -98,23 +149,81 @@ import { readmeCount } from '../../data/readme';
   function render() {
     const q = input.value.trim();
     if (!q) {
-      results.innerHTML = '<div class="empty"><div class="empty-mark">/</div><div><h3>等待关键词</h3><p>输入后按来源分组显示命中结果，README 里命中的段落会给出上下文片段。</p></div></div>';
+      results.innerHTML = EMPTY_HTML;
       return;
     }
-    const all = [...(index?.notes ?? []), ...(index?.repos ?? [])];
-    const hits = all.filter((x: any) => x.text.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
+    const all = [
+      ...(index?.notes ?? []),
+      ...(index?.repos ?? []),
+      ...(index?.articles ?? []),
+    ];
+    const ql = q.toLowerCase();
+    const pool = all.filter((x: any) =>
+      (kind === 'all' || x.kind === kind) && (track === 'all' || x.track === track));
+    const hits = pool.filter((x: any) => String(x.text ?? '').toLowerCase().includes(ql)).slice(0, 90);
     if (!hits.length) {
-      results.innerHTML = `<div class="empty"><div class="empty-mark">0</div><div><h3>没有命中</h3><p>索引里没有包含「${esc(q)}」的内容，换个关键词试试。</p></div></div>`;
+      const filteredHint = kind !== 'all' || track !== 'all' ? '试试放宽类型 / 轨道筛选。' : '';
+      results.innerHTML = `<div class="empty"><div class="empty-mark">0</div><div><h3>没有命中</h3><p>索引里没有包含「${esc(q)}」的内容，换个关键词试试。${filteredHint}</p></div></div>`;
       return;
     }
-    const notesHtml = hits.filter((x: any) => x.kind === 'note');
-    const reposHtml = hits.filter((x: any) => x.kind === 'repo');
-    const group = (title: string, items: any[]) => items.length
-      ? `<div class="search-group"><div class="search-group-head">${title} · ${items.length}</div>${items.map((x) => row(x, q)).join('')}</div>`
-      : '';
-    results.innerHTML = group('笔记', notesHtml) + group('仓库', reposHtml);
+    const groups: Array<[string, 'note' | 'repo' | 'article']> = [
+      ['笔记', 'note'],
+      ['仓库', 'repo'],
+      ['原创长文', 'article'],
+    ];
+    const html = groups
+      .map(([title, k]) => {
+        const list = hits.filter((x: any) => x.kind === k);
+        if (!list.length) return '';
+        return `<div class="search-group"><div class="search-group-head">${title} · ${list.length}</div>${list.map((x: any) => row(x, q)).join('')}</div>`;
+      })
+      .join('');
+    results.innerHTML = html;
   }
 
-  input.addEventListener('focus', async () => { await load(); });
-  input.addEventListener('input', async () => { await load(); render(); });
+  function syncPressed(): void {
+    filters.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach((b) => {
+      const on = b.dataset.kind === kind;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    filters.querySelectorAll<HTMLButtonElement>('button[data-track]').forEach((b) => {
+      const on = b.dataset.track === track;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function writeUrl(): void {
+    const url = new URL(window.location.href);
+    const q = input.value.trim();
+    if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+    if (kind !== 'all') url.searchParams.set('kind', kind); else url.searchParams.delete('kind');
+    if (track !== 'all') url.searchParams.set('track', track); else url.searchParams.delete('track');
+    history.replaceState(null, '', url.toString());
+  }
+
+  filters.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('button');
+    if (!btn) return;
+    if (btn.dataset.kind) kind = btn.dataset.kind;
+    if (btn.dataset.track) track = btn.dataset.track;
+    syncPressed();
+    writeUrl();
+    if (index) render();
+  });
+
+  input.addEventListener('focus', () => { load().then(() => render()); });
+  input.addEventListener('input', () => {
+    writeUrl();
+    load().then(() => render());
+  });
+
+  // 支持 /search/?q=...&kind=...&track=... 分享链接
+  const initial = new URLSearchParams(window.location.search);
+  if (initial.get('q')) input.value = initial.get('q')!;
+  if (initial.get('kind')) kind = initial.get('kind')!;
+  if (initial.get('track')) track = initial.get('track')!;
+  syncPressed();
+  if (input.value.trim()) load().then(() => render());
 </script>
