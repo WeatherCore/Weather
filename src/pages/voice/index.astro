@@ -1,0 +1,211 @@
+---
+// src/pages/voice/index.astro
+// 语音实验室：预生成的文章语音版（静态 mp3）+ 任意文字的服务端合成朗读（edge-tts / Xiaoxiao）。
+// 文字会上传到语音服务；音频以 Blob 存在浏览器内存，5 分钟后自动失效，服务端不落盘。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles } from '../../data/articles';
+import audioManifest from '../../data/audio.json';
+import { ttsApi, ttsMaxChars as maxChars } from '../../data/voice';
+
+const articles = getArticles();
+const manifest = audioManifest as Record<string, string>;
+const audioArticles = articles.filter((a) => manifest[a.slug]);
+---
+<BaseLayout
+  title="语音实验室"
+  description="听文章：原创长文的语音版；输入任意文字由服务端合成 Xiaoxiao 语音，5 分钟后失效，可自行下载。"
+  current="voice"
+  ogImage="/og/voice.png"
+>
+  <div class="section-head">
+    <span class="swatch" style="background:var(--air)"></span>
+    <div>
+      <h1>语音实验室</h1>
+      <div class="code">IDX / VOICE · 服务端合成 · 5 分钟失效</div>
+    </div>
+    <div class="desc">{audioArticles.length} 篇长文有预生成语音版；任意文字由服务端合成「晓晓」语音，音频只留在你的浏览器里，5 分钟后失效。</div>
+  </div>
+
+  {audioArticles.length > 0 && (
+    <section class="panel" style="margin-top:12px">
+      <div class="panel-head">
+        <span class="idx">AUDIO /</span><span class="title">已生成语音版的文章</span>
+        <span class="spacer"></span><span class="stamp">静态 mp3 · 可直接播放</span>
+      </div>
+      <div class="panel-body">
+        <div class="voice-audio-list">
+          {audioArticles.map((a) => (
+            <div class="voice-audio-row">
+              <div class="voice-audio-info">
+                <a class="voice-audio-title" href={`/articles/${a.slug}/`}>{a.title}</a>
+                <span class="voice-audio-meta">{a.date ?? '未标注日期'} · {a.type} · 约 {a.minutes} 分钟</span>
+              </div>
+              <audio controls preload="none" src={manifest[a.slug]} aria-label={`《${a.title}》语音版`}>
+                你的浏览器不支持音频播放。
+              </audio>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">TEXT /</span><span class="title">输入文字，本机朗读</span>
+      <span class="spacer"></span><span class="stamp">服务端合成 · 本机播放 · 5 分钟失效</span>
+    </div>
+    <div class="panel-body">
+      <div class="voice-lab">
+        <label class="voice-label" for="voice-text">文字（最多 {maxChars} 字）</label>
+        <textarea id="voice-text" class="voice-textarea" rows="9" maxlength={maxChars} placeholder="把想听的内容贴进来，例如一段笔记、一篇短文，或你正在复习的知识点…" spellcheck="false"></textarea>
+
+        <div class="voice-controls">
+          <span class="voice-control"><span class="voice-control-label">音色</span><span class="kicker">晓晓 Xiaoxiao（固定）</span></span>
+          <span id="voice-count" class="kicker">0 字</span>
+        </div>
+
+        <div class="voice-actions">
+          <button id="voice-play" class="btn" type="button">▶ 合成并朗读</button>
+          <button id="voice-stop" class="btn secondary" type="button" disabled>■ 停止</button>
+          <button id="voice-clear" class="btn secondary" type="button">清空</button>
+          <a id="voice-download" class="btn secondary" role="button" aria-disabled="true" style="pointer-events:none;opacity:.45">⬇ 下载 mp3</a>
+        </div>
+
+        <audio id="voice-audio" controls preload="none" style="width:100%;margin-top:12px"></audio>
+        <p id="voice-expire" class="kicker" style="margin-top:8px">音频尚未生成</p>
+        <p id="voice-status" class="voice-status" role="status" aria-live="polite">输入文字后点「合成并朗读」。文字会上传到语音服务生成音频；音频 5 分钟后失效。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">NOTE /</span><span class="title">说明</span>
+      <span class="spacer"></span><span class="stamp">不录音 · 5 分钟失效 · 可下载</span>
+    </div>
+    <div class="panel-body">
+      <div class="guide">
+        <p>任意文字朗读改为<b>服务端合成</b>：文字会提交到语音服务，由 <code>edge-tts</code> 用固定的「晓晓 Xiaoxiao」音色生成 mp3 再传回浏览器播放。音频只存在浏览器内存里，<b>5 分钟后自动失效</b>，服务端不保存文件。</p>
+        <p>点「下载 mp3」后文件会保存到你自己的设备；<b>已下载的文件我们无法远程删除</b>，请自行保管。合成通常需要 5–20 秒，单次最多 {maxChars} 字，请勿提交过长或敏感内容。</p>
+        <p>已预生成的文章语音版仍是静态 mp3，可在上面的列表或各篇文章页内播放，不经过上述服务。</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline define:vars={{ ttsApi, maxChars }}>
+  (function () {
+    var api = ttsApi || '/api/tts';
+    var TTL = 5 * 60 * 1000;
+    var textArea = document.getElementById('voice-text');
+    var count = document.getElementById('voice-count');
+    var playBtn = document.getElementById('voice-play');
+    var stopBtn = document.getElementById('voice-stop');
+    var clearBtn = document.getElementById('voice-clear');
+    var audio = document.getElementById('voice-audio');
+    var download = document.getElementById('voice-download');
+    var expire = document.getElementById('voice-expire');
+    var status = document.getElementById('voice-status');
+    if (!textArea) return;
+
+    var objectUrl = null;
+    var expireTimer = null;
+    var tickTimer = null;
+    var busy = false;
+
+    function setStatus(s) { if (status) status.textContent = s; }
+    function updateCount() {
+      if (count) count.textContent = (textArea.value || '').length + ' / ' + maxChars + ' 字';
+    }
+    function setBusy(v) {
+      busy = v;
+      if (playBtn) {
+        playBtn.disabled = v;
+        playBtn.textContent = v ? '⏳ 合成中…' : '▶ 合成并朗读';
+      }
+      if (stopBtn) stopBtn.disabled = !objectUrl;
+    }
+    function clearAudio(msg) {
+      if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+      if (audio) { try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch (e) {} }
+      if (download) {
+        download.removeAttribute('href');
+        download.style.pointerEvents = 'none';
+        download.style.opacity = '.45';
+        download.setAttribute('aria-disabled', 'true');
+      }
+      if (expireTimer) { clearTimeout(expireTimer); expireTimer = null; }
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      if (expire) expire.textContent = '音频尚未生成';
+      if (msg) setStatus(msg);
+      setBusy(false);
+    }
+    function startExpiry() {
+      var deadline = Date.now() + TTL;
+      if (expireTimer) clearTimeout(expireTimer);
+      if (tickTimer) clearInterval(tickTimer);
+      expireTimer = setTimeout(function () { clearAudio('音频已过期，请重新合成。'); }, TTL);
+      tickTimer = setInterval(function () {
+        var left = deadline - Date.now();
+        if (left <= 0) { if (tickTimer) clearInterval(tickTimer); return; }
+        var m = Math.floor(left / 60000);
+        var s = Math.floor((left % 60000) / 1000);
+        if (expire) expire.textContent = '音频将在 ' + m + ' 分 ' + (s < 10 ? '0' : '') + s + ' 秒后失效';
+      }, 1000);
+      if (expire) expire.textContent = '音频将在 5 分 00 秒后失效';
+    }
+    function synth() {
+      if (busy) return;
+      var text = (textArea.value || '').trim();
+      if (!text) { setStatus('还没有文字。先输入或粘贴一段内容。'); textArea.focus(); return; }
+      if (text.length > maxChars) { setStatus('文字过长，最多 ' + maxChars + ' 字。'); return; }
+      clearAudio();
+      setBusy(true);
+      setStatus('正在合成，请稍候…（约 5–20 秒）');
+      fetch(api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ text: text })
+      }).then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (e) {
+            throw new Error(e.error || ('请求失败（' + r.status + '）'));
+          });
+        }
+        return r.blob();
+      }).then(function (blob) {
+        if (!blob || !blob.size) throw new Error('返回的音频为空');
+        objectUrl = URL.createObjectURL(blob);
+        if (audio) { audio.src = objectUrl; audio.play().catch(function () {}); }
+        if (download) {
+          download.href = objectUrl;
+          download.download = '朗读-' + new Date().toISOString().replace(/[:.]/g, '-') + '.mp3';
+          download.style.pointerEvents = '';
+          download.style.opacity = '';
+          download.removeAttribute('aria-disabled');
+        }
+        startExpiry();
+        setStatus('合成完成，正在播放。可在音频控件里暂停/重播，或点「下载 mp3」保存。');
+        setBusy(false);
+      }).catch(function (err) {
+        setStatus('合成失败：' + (err && err.message ? err.message : '请稍后重试'));
+        setBusy(false);
+      });
+    }
+
+    textArea.addEventListener('input', updateCount);
+    if (playBtn) playBtn.addEventListener('click', synth);
+    if (stopBtn) stopBtn.addEventListener('click', function () { clearAudio('已停止。'); });
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      clearAudio('已清空。');
+      textArea.value = '';
+      updateCount();
+      textArea.focus();
+    });
+    if (audio) audio.addEventListener('error', function () { setStatus('音频播放失败，请重新合成。'); });
+    window.addEventListener('pagehide', function () { if (objectUrl) URL.revokeObjectURL(objectUrl); });
+    updateCount();
+    setStatus('输入文字后点「合成并朗读」。文字会上传到语音服务生成音频；音频 5 分钟后失效。');
+  })();
+</script>
