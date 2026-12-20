@@ -1,49 +1,187 @@
 ---
 // src/pages/articles/[slug].astro
-// 原创长文详情页：由 src/content/articles/*.md 自动生成，与笔记详情页共用同一套视觉。
+// 原创长文详情页：由 src/articles/*.md 自动生成，采用独立的阅读版式。
+// 保留：轨道标识、阅读时长、目录、语音版 / 浏览器朗读、上一篇 / 下一篇。
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { getArticles, type Article } from '../../data/articles';
+import Toc from '../../components/Toc.astro';
+import { getArticles, trackLabel, type Article } from '../../data/articles';
 import { noteById } from '../../data/notes';
+import audioManifest from '../../data/audio.json';
 
 export function getStaticPaths() {
-  return getArticles().map((article) => ({ params: { slug: article.slug }, props: { article } }));
+  const all = getArticles();
+  return all.map((article, i) => ({
+    params: { slug: article.slug },
+    props: { article, newer: all[i - 1], older: all[i + 1], issueNo: i + 1 },
+  }));
 }
-interface Props { article: Article }
-const { article } = Astro.props;
+interface Props { article: Article; newer?: Article; older?: Article; issueNo: number }
+const { article, newer, older, issueNo } = Astro.props;
 const Content = article.Content;
 const related = article.relatedProduct ? noteById.get(article.relatedProduct) : undefined;
+const audio = (audioManifest as Record<string, string>)[article.slug];
+const accent = article.track === 'tech' ? 'var(--ops)' : 'var(--air)';
+const tint = article.track === 'tech' ? 'var(--ops-l)' : 'var(--air-l)';
+const issue = String(issueNo).padStart(2, '0');
+const glyph = [...article.title].find((ch) => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch)) ?? '文';
 ---
-<BaseLayout title={article.title} current="articles">
-  <div class="section-head">
-    <span class="swatch" style="background:var(--air)"></span>
-    <div>
-      <h1 style="font-size:18px">{article.title}</h1>
-      <div class="code">ART / {article.type} · {article.date ?? '未标注日期'}</div>
-    </div>
-    <div class="desc"><a href="/articles/">返回原创长文</a></div>
-  </div>
-
-  <section class="panel" style="margin-top:12px">
-    <div class="detail">
-      <div class="detail-main">
-        {article.summary && <div class="guide" style="margin-bottom:14px"><p>{article.summary}</p></div>}
-        <div class="guide">
-          {Content ? <Content /> : <p>正文未能渲染。</p>}
+<BaseLayout
+  title={article.title}
+  description={article.summary ?? `${article.title} · 湖之利耶尼亚原创长文`}
+  current="articles"
+  ogImage={`/og/article-${article.slug}.png`}
+  ogType="article"
+>
+  <div class="essay" style={`--accent:${accent};--tint:${tint}`}>
+    <header class="essay-hero">
+      <div class="essay-hero-main">
+        <div class="essay-hero-top">
+          <span class="essay-hero-code">ART / {issue}</span>
+          <span class="essay-hero-meta">
+            {article.type} · {trackLabel[article.track]}轨{article.date ? ` · ${article.date}` : ''} · 约 {article.minutes} 分钟
+          </span>
+          <a class="essay-back" href="/articles/">← 全部长文</a>
+        </div>
+        <h1 class="essay-title">{article.title}</h1>
+        {article.summary && <p class="essay-lede">{article.summary}</p>}
+        <div class="essay-hero-foot">
+          {article.tags.length > 0 && (
+            <div class="essay-tags">
+              {article.tags.map((tag) => <span class="tag essay-tag">{tag}</span>)}
+            </div>
+          )}
+          <span class="essay-voice-chip">{audio ? '语音版已就绪' : '支持浏览器朗读'}</span>
         </div>
       </div>
-      <aside class="detail-side">
-        <div class="h2" style="margin-top:0">标签</div>
-        <div style="margin-bottom:14px">
-          {article.tags.length ? article.tags.map((t) => <span class="tag" style="color:var(--air)">{t}</span>) : <span style="font-family:var(--mono);font-size:12px;color:var(--ink-3)">无</span>}
-        </div>
-        {related && (
-          <>
-            <div class="h2">关联笔记</div>
-            <a class="btn secondary" href={`/notes/${related.id}/`}>{related.title} →</a>
-          </>
-        )}
-        <a class="btn secondary" href="/articles/">返回列表</a>
+      <aside class="essay-plate" aria-hidden="true">
+        <span class="essay-plate-top">NOTE / {issue}</span>
+        <span class="essay-plate-glyph">{glyph}</span>
+        <span class="essay-plate-bottom">{article.type}<br />{trackLabel[article.track]}轨</span>
       </aside>
-    </div>
-  </section>
+    </header>
+
+    <section class="panel essay-read" aria-label="文章正文">
+      <div class="essay-layout">
+        <div class="essay-main">
+          <div class="toc-mobile"><Toc items={article.headings} label="本文目录" collapsible /></div>
+
+          <section class="essay-listen" id="article-listen" aria-labelledby="essay-listen-title">
+            <div class="essay-listen-head">
+              <span class="essay-listen-label" id="essay-listen-title">VOICE / 听这篇</span>
+              <span class="essay-listen-note">
+                {audio ? '预生成语音版可直接播放；也可以用浏览器语音朗读全文。' : '这篇还没有预生成语音版，可以先用浏览器语音朗读。'}
+              </span>
+            </div>
+            <div class="essay-listen-actions">
+              {audio && (
+                <audio controls preload="none" src={audio} aria-label={`《${article.title}》语音版`}>
+                  你的浏览器不支持音频播放，可改用下方的浏览器朗读。
+                </audio>
+              )}
+              <button class="essay-listen-btn" id="read-article-btn" type="button" aria-pressed="false">▶ 浏览器语音朗读</button>
+            </div>
+          </section>
+
+          <article class="article-body essay-body" id="article-body">
+            {Content ? <Content /> : <p>正文未能渲染。</p>}
+          </article>
+
+          <nav class="article-nav essay-nav" aria-label="前后文章">
+            {older ? (
+              <a class="article-nav-link prev" href={`/articles/${older.slug}/`}>
+                <span class="article-nav-dir">← 更早一篇</span>
+                <span class="article-nav-title">{older.title}</span>
+              </a>
+            ) : <span></span>}
+            {newer ? (
+              <a class="article-nav-link next" href={`/articles/${newer.slug}/`}>
+                <span class="article-nav-dir">更新一篇 →</span>
+                <span class="article-nav-title">{newer.title}</span>
+              </a>
+            ) : <span></span>}
+          </nav>
+        </div>
+
+        <aside class="essay-side" aria-label="文章信息与操作">
+          <div class="essay-side-inner">
+            <Toc items={article.headings} label="本文目录" class="toc-side" />
+
+            <div class="essay-side-block">
+              <div class="essay-side-title">本文信息</div>
+              <dl class="essay-facts">
+                <div><dt>类型</dt><dd>{article.type}</dd></div>
+                <div><dt>轨道</dt><dd><span class="tag essay-tag">{trackLabel[article.track]}轨</span></dd></div>
+                {article.date && <div><dt>日期</dt><dd>{article.date}</dd></div>}
+                <div><dt>阅读</dt><dd>约 {article.minutes} 分钟</dd></div>
+                <div><dt>语音</dt><dd>{audio ? '预生成语音版' : '浏览器朗读'}</dd></div>
+              </dl>
+            </div>
+
+            {article.tags.length > 0 && (
+              <div class="essay-side-block">
+                <div class="essay-side-title">标签</div>
+                <div class="essay-tags">
+                  {article.tags.map((tag) => <span class="tag essay-tag">{tag}</span>)}
+                </div>
+              </div>
+            )}
+
+            {related && (
+              <div class="essay-side-block">
+                <div class="essay-side-title">关联笔记</div>
+                <a class="btn secondary" href={`/notes/${related.id}/`}>{related.title} →</a>
+              </div>
+            )}
+
+            <div class="essay-side-actions">
+              <a class="btn secondary" href="/articles/">← 返回列表</a>
+              <a class="btn secondary" href="/voice/">打开语音实验室</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
 </BaseLayout>
+
+<script is:inline>
+  (function () {
+    var btn = document.getElementById('read-article-btn');
+    var target = document.getElementById('article-body');
+    if (!btn || !target) return;
+    var synth = window.speechSynthesis;
+    var speaking = false;
+    var READ_LABEL = '▶ 浏览器语音朗读';
+    function reset() {
+      speaking = false;
+      btn.textContent = READ_LABEL;
+      btn.setAttribute('aria-pressed', 'false');
+    }
+    function stop() {
+      if (synth) synth.cancel();
+      reset();
+    }
+    btn.addEventListener('click', function () {
+      if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+        btn.textContent = '当前浏览器不支持语音朗读';
+        return;
+      }
+      if (speaking) { stop(); return; }
+      var text = (target.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      synth.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      u.rate = 1;
+      u.pitch = 1;
+      var voices = synth.getVoices().filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf('zh') === 0; });
+      if (voices.length) u.voice = voices.find(function (v) { return /xiaoxiao|yunxi|huihui|yaoyao|xiaoyi/i.test(v.name); }) || voices[0];
+      u.onend = reset;
+      u.onerror = reset;
+      speaking = true;
+      btn.textContent = '■ 停止朗读';
+      btn.setAttribute('aria-pressed', 'true');
+      synth.speak(u);
+    });
+  })();
+</script>
