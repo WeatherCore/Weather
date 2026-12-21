@@ -3,9 +3,12 @@
 // 42 个合规仓库的站内详情页（共识 Q35=B/Q36=A/Q37=A）：
 // 完整 description + README 渲染 + 元信息 + 「去 GitHub ↗」，不必先跳 GitHub 才能看内容。
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import Toc from '../../components/Toc.astro';
 import { allRepos, type DisplayRepo } from '../../data/github';
 import { sectionBySlug } from '../../data/sections';
 import { getReadme, renderReadme } from '../../data/readme';
+import { projectCases } from '../../data/projects';
+import ShelfActions from '../../components/ShelfActions.astro';
 
 export function getStaticPaths() {
   return allRepos.map((repo) => ({ params: { name: repo.name }, props: { repo } }));
@@ -14,10 +17,19 @@ interface Props { repo: DisplayRepo }
 const { repo } = Astro.props;
 const section = sectionBySlug.get(repo.section)!;
 const raw = getReadme(repo.name);
-const html = raw && raw.trim() ? renderReadme(repo.name, raw) : null;
+const rendered = raw && raw.trim() ? renderReadme(repo.name, raw) : null;
+const html = rendered?.html ?? null;
+const toc = rendered?.toc ?? [];
 const lines = raw ? raw.split('\n').length : 0;
+const caseStudy = projectCases.find((c) => c.repo === repo.name);
 ---
-<BaseLayout title={repo.name} current="github">
+<BaseLayout
+  title={repo.name}
+  description={repo.shortDescription ?? repo.description ?? `${repo.name} · GitHub 仓库 README 站内阅读`}
+  current="github"
+  ogImage={`/og/repo-${repo.name}.png`}
+  ogType="article"
+>
   <div class="section-head">
     <span class="swatch" style={`background:${section.color}`}></span>
     <div>
@@ -30,6 +42,25 @@ const lines = raw ? raw.split('\n').length : 0;
     </div>
   </div>
 
+  {caseStudy && (
+    <section class="panel" style="margin-top:12px">
+      <div class="panel-head">
+        <span class="idx">CASE /</span><span class="title">这个项目有案例解读</span>
+        <span class="spacer"></span><span class="stamp">问题 → 做法 → 可核对的事实</span>
+      </div>
+      <div class="panel-body">
+        <div class="repo-case-link">
+          <p class="kicker">{caseStudy.tagline}</p>
+          <p class="repo-case-problem">{caseStudy.problem}</p>
+          <div class="btn-row">
+            <a class="btn" href={`/projects/#case-${repo.name}`}>读完整案例 →</a>
+            <a class="btn secondary" href="/projects/">全部案例</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  )}
+
   <section class="panel" style="margin-top:12px">
     <div class="detail">
       <div class="detail-main">
@@ -37,6 +68,8 @@ const lines = raw ? raw.split('\n').length : 0;
           <div class="kicker">DESCRIPTION / 仓库描述</div>
           <p>{repo.description ?? '该仓库未填写 description。'}</p>
         </div>
+
+        <div class="toc-mobile"><Toc items={toc} label="README 目录" collapsible /></div>
 
         <div class="h2">README · {lines} 行 · 原样搬运，站内相对链接已改写为 GitHub 绝对链接</div>
         {html ? (
@@ -53,6 +86,7 @@ const lines = raw ? raw.split('\n').length : 0;
       </div>
 
       <aside class="detail-side">
+        <Toc items={toc} label="README 目录" class="toc-side" />
         <div class="price-box">
           <div class="label">{section.code} · {section.name}</div>
           <div class="value" style={`color:${section.color};font-size:20px`}>{repo.type}</div>
@@ -62,6 +96,13 @@ const lines = raw ? raw.split('\n').length : 0;
           <a class="btn secondary" href={repo.html_url} target="_blank" rel="noopener">去 star 一下 ↗</a>
           <a class="btn" href={`${repo.html_url}/fork`} target="_blank" rel="noopener">去 fork！↗</a>
         </div>
+        <ShelfActions
+          kind="repo"
+          id={repo.name}
+          title={repo.name}
+          url={`/github/${repo.name}/`}
+          meta={`${section.name} · ${repo.type}`}
+        />
 
         <div class="h2" style="margin-top:18px">仓库元信息</div>
         <div class="repo-meta">
