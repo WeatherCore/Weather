@@ -1,0 +1,625 @@
+---
+// src/pages/sql/index.astro
+// SQL 练习室：站内 SQL 50 题库（来自 CSDN 镜像）。浏览器内用 sql.js（SQLite WASM）运行查询，
+// 结果只在本地与参考查询比对；15 道可练、2 道只读，另外保留全部 17 篇 CSDN 题解入口。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  sqlExercises,
+  buildSetupSql,
+  sql50PlanTotal,
+  sql50PlanUrl,
+  sqlCategoryLabels,
+  sqlDifficultyLabels,
+  type SqlCategory,
+} from '../../data/sql-practice';
+import { dailyIndexForDateKey, shanghaiDateKey } from '../../data/daily';
+
+const exercises = sqlExercises
+  .map((exercise) => ({ ...exercise, setupSql: buildSetupSql(exercise) }))
+  .sort((a, b) => a.planOrder - b.planOrder);
+const runnable = exercises.filter((exercise) => exercise.mode === 'run');
+const readonlyCount = exercises.length - runnable.length;
+const categoryOrder: SqlCategory[] = ['joins', 'aggregation', 'advanced', 'subqueries', 'string'];
+const groups = categoryOrder
+  .map((key) => ({
+    key,
+    label: sqlCategoryLabels[key],
+    items: exercises.filter((exercise) => exercise.category === key),
+  }))
+  .filter((group) => group.items.length > 0);
+const shortTitle = (title: string) => title.replace(/^\d+\.\s*/, '');
+const pad = (value: number) => String(value).padStart(2, '0');
+const todayKey = shanghaiDateKey();
+const todayExercise = runnable[dailyIndexForDateKey(todayKey, runnable.length)] ?? runnable[0];
+const clientData = JSON.stringify(
+  exercises.map((exercise) => ({
+    slug: exercise.slug,
+    setupSql: exercise.setupSql,
+    referenceSql: exercise.referenceSql ?? '',
+    mode: exercise.mode,
+  })),
+).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="SQL 练习室"
+  description="站内 SQL 50 题库：收录 CSDN 镜像的 17 篇题解，其中 15 道可在浏览器里直接运行 SQLite 判题；含每日一练、分类进度与只读题解。"
+  current="csdn"
+  ogImage="/og/sql.png"
+>
+  <div class="sql-lab">
+    <header class={`sql-hero${todayExercise ? '' : ' is-solo'}`}>
+      <div class="sql-hero-main">
+        <p class="sql-eyebrow">
+          <span class="sql-eyebrow-code">IDX / SQL BANK</span>
+          <span class="sql-eyebrow-rule" aria-hidden="true"></span>
+          <span>LOCAL SQLITE WORKBENCH</span>
+        </p>
+        <div class="sql-title-row">
+          <span class="sql-title-mark" aria-hidden="true"></span>
+          <h1>SQL 练习室</h1>
+        </div>
+        <p class="sql-tagline">看会 SQL，不如亲手跑一遍。</p>
+        <p class="sql-intro">
+          按 CSDN 镜像整理的 SQL 50 站内题库：在浏览器里建表、写查询、本地判题；不提交 SQL，也不需要登录。
+        </p>
+
+        <dl class="sql-metrics" aria-label="SQL 练习室概览">
+          <div class="sql-metric">
+            <dt>题库收录</dt>
+            <dd>{exercises.length}<span class="sql-metric-total"> / {sql50PlanTotal}</span></dd>
+          </div>
+          <div class="sql-metric">
+            <dt>可运行</dt>
+            <dd>{pad(runnable.length)}</dd>
+          </div>
+          <div class="sql-metric">
+            <dt>只读题解</dt>
+            <dd>{pad(readonlyCount)}</dd>
+          </div>
+        </dl>
+
+        <div class="sql-hero-foot">
+          <span class="sql-foot-item">
+            <span class="sql-foot-label">引擎</span>sql.js · SQLite WASM
+          </span>
+          <span class="sql-foot-item">
+            <span class="sql-foot-label">隐私</span>SQL 只在浏览器里执行
+          </span>
+          <a
+            class="sql-hero-link"
+            href={sql50PlanUrl}
+            target="_blank"
+            rel="noopener"
+            aria-label="打开 LeetCode 的 SQL 50 原题单（新窗口）"
+          >
+            LeetCode 原题单 <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+
+      {todayExercise && (
+        <aside class="sql-daily" aria-label="今日一练">
+          <div class="sql-daily-top">
+            <span class="sql-daily-code">DAILY / {todayKey}</span>
+            <span class="sql-daily-tag">每日一练</span>
+          </div>
+          <div class="sql-daily-meta">
+            {sqlCategoryLabels[todayExercise.category]} · {sqlDifficultyLabels[todayExercise.difficulty]}
+          </div>
+          <h2 class="sql-daily-title">
+            <a href={`/sql/?ex=${todayExercise.slug}`} title={todayExercise.title}>{todayExercise.title}</a>
+          </h2>
+          <div class="sql-daily-foot">
+            <span class="sql-daily-note">按北京时间每日轮换</span>
+            <span class="sql-daily-cta" aria-hidden="true">去练这道 <span>→</span></span>
+          </div>
+        </aside>
+      )}
+    </header>
+
+    <section class="panel sql-board" aria-labelledby="sql-board-title">
+      <header class="sql-board-head">
+        <div class="sql-board-heading">
+          <span class="sql-board-code">BANK /</span>
+          <h2 class="sql-board-title" id="sql-board-title">SQL 50 题库</h2>
+        </div>
+        <span class="sql-board-kicker">sql.js WASM · 本地判题</span>
+        <span class="sql-board-spacer" aria-hidden="true"></span>
+        <a class="sql-board-link" href="/csdn/">← 回到刷题</a>
+      </header>
+
+      <div class="sql-board-body">
+        <noscript>
+          <div class="notice">运行 SQL 需要启用 JavaScript 来加载 SQLite 引擎；题目与样例数据仍可直接阅读。</div>
+        </noscript>
+
+        <div class="sql-layout">
+          <aside class="sql-nav" aria-label="SQL 50 题库列表">
+            <div class="sql-nav-top">
+              <div class="sql-nav-head">
+                <span class="sql-nav-code">SQL 50 BANK</span>
+                <span class="sql-nav-progress" id="sql-progress-text">已完成 0 / {runnable.length}</span>
+              </div>
+              <div class="sql-progressbar" aria-hidden="true"><span id="sql-progress-fill"></span></div>
+            </div>
+            {groups.map((group) => (
+              <div class="sql-nav-group">
+                <div class="sql-nav-group-head"><span>{group.label}</span><span>{group.items.length}</span></div>
+                {group.items.map((exercise) => (
+                  <button
+                    class="sql-nav-item"
+                    type="button"
+                    data-slug={exercise.slug}
+                    data-mode={exercise.mode}
+                    aria-controls={`sql-pan-${exercise.slug}`}
+                    aria-pressed="false"
+                  >
+                    <span class="sql-nav-order">{exercise.planOrder}</span>
+                    <span class="sql-nav-text">
+                      <span class="sql-nav-title">{shortTitle(exercise.title)}</span>
+                      <span class="sql-nav-meta">{sqlDifficultyLabels[exercise.difficulty]} · {exercise.mode === 'run' ? '可练' : '只读'}</span>
+                    </span>
+                    <span class="sql-nav-done" aria-hidden="true">✓</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </aside>
+
+          <div class="sql-main">
+            <div class="sql-picker-wrap">
+              <label class="sql-label" for="sql-picker">选择题</label>
+              <select id="sql-picker" class="sql-picker" aria-label="选择题">
+                {groups.map((group) => (
+                  <optgroup label={group.label}>
+                    {group.items.map((exercise) => (
+                      <option value={exercise.slug}>{exercise.title}{exercise.mode === 'run' ? '' : '（只读）'}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <div class="sql-progress-text-mobile" id="sql-progress-text-mobile">已完成 0 / {runnable.length}</div>
+            </div>
+
+            <div class="sql-hint-line">
+              <span class="sql-hint-line-label">NOTE /</span>
+              <span>SQLite 与 MySQL 有少量语法差异（例如没有 IF()，可用 CASE WHEN）。列名可以不同，只比较结果值；结果行顺序不作为对错依据（需要排序的题请在题面看要求）。草稿保存在本机浏览器。</span>
+            </div>
+
+            {exercises.map((exercise, index) => {
+              const next = exercises[index + 1];
+              const isRun = exercise.mode === 'run';
+              return (
+                <section
+                  class="sql-exercise"
+                  id={`sql-pan-${exercise.slug}`}
+                  data-slug={exercise.slug}
+                  data-mode={exercise.mode}
+                  aria-labelledby={`sql-title-${exercise.slug}`}
+                  hidden={index !== 0}
+                >
+                  <header class="sql-ex-head">
+                    <div class="sql-ex-heading">
+                      <div class="sql-ex-code">SQL 50 #{exercise.planOrder} · {sqlCategoryLabels[exercise.category]} · {sqlDifficultyLabels[exercise.difficulty]}</div>
+                      <h2 class="sql-ex-title" id={`sql-title-${exercise.slug}`}>{exercise.title}</h2>
+                      {exercise.sourceNote && <p class="sql-ex-note">{exercise.sourceNote}</p>}
+                    </div>
+                    <div class="sql-ex-head-actions">
+                      <span class={`sql-mode sql-mode-${exercise.mode}`}>{isRun ? '可运行' : '只读题解'}</span>
+                      {next && <button class="btn secondary sql-next" type="button" data-next={next.slug}>下一题 →</button>}
+                    </div>
+                  </header>
+
+                  <div class="sql-workbench">
+                    <div class="sql-problem">
+                      <section class="sql-block">
+                        <div class="sql-block-head">
+                          <span class="sql-block-no">01</span>
+                          <h3 class="sql-block-title">题目</h3>
+                        </div>
+                        <p class="sql-prompt">{exercise.prompt}</p>
+                        <div class="sql-hint"><span class="sql-hint-label">提示 /</span> {exercise.hint}</div>
+                      </section>
+
+                      {exercise.tables.length > 0 && (
+                        <section class="sql-block sql-block-data">
+                          <div class="sql-block-head">
+                            <span class="sql-block-no">02</span>
+                            <h3 class="sql-block-title">样例数据</h3>
+                          </div>
+                          {exercise.tables.map((table) => (
+                            <div class="sql-table-block">
+                              <div class="code">TABLE / {table.name}</div>
+                              <div class="table-scroll">
+                                <table class="sql-table">
+                                  <thead>
+                                    <tr>{table.columns.map((column) => <th scope="col">{column.name}</th>)}</tr>
+                                  </thead>
+                                  <tbody>
+                                    {table.rows.map((row) => (
+                                      <tr>{row.map((value) => <td>{value === null ? 'NULL' : String(value)}</td>)}</tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          ))}
+                        </section>
+                      )}
+                    </div>
+
+                    <div class="sql-solve">
+                      {isRun ? (
+                        <section class="sql-console">
+                          <div class="sql-console-head">
+                            <div class="sql-block-head">
+                              <span class="sql-block-no">03</span>
+                              <h3 class="sql-block-title">写 SQL</h3>
+                            </div>
+                            <span class="sql-console-badge">SQLite · 本地执行</span>
+                          </div>
+                          <label class="sql-label" for={`sql-editor-${exercise.slug}`}>写一条 SELECT；SQL 不会提交到服务器</label>
+                          <textarea
+                            id={`sql-editor-${exercise.slug}`}
+                            class="sql-editor"
+                            rows={9}
+                            spellcheck="false"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            placeholder="-- Write your SQL here ..."
+                          ></textarea>
+                          <div class="sql-actions">
+                            <button class="btn sql-run" type="button">▶ 运行 SQL</button>
+                            <button class="btn secondary sql-reset" type="button">清空</button>
+                            <button class="btn secondary sql-reveal" type="button" aria-expanded="false">查看参考 SQL</button>
+                            <span class="sql-status" role="status" aria-live="polite">等待运行</span>
+                          </div>
+                          <pre class="sql-reference" hidden><code>{exercise.referenceSql ?? ''}</code></pre>
+                          <div class="sql-result" aria-live="polite"></div>
+                        </section>
+                      ) : (
+                        <section class="sql-block sql-block-readonly">
+                          <div class="sql-block-head">
+                            <span class="sql-block-no">03</span>
+                            <h3 class="sql-block-title">只读题解</h3>
+                          </div>
+                          <div class="sql-readonly">
+                            <p>{exercise.readonlyReason}</p>
+                            <a class="btn" href={`/csdn/${exercise.articleId}/`}>去 CSDN 看完整题解 →</a>
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  </div>
+
+                  <div class="sql-links">
+                    <a href={`/csdn/${exercise.articleId}/`}>这篇的 CSDN 题解镜像 →</a>
+                    <span class="kicker" aria-hidden="true">/</span>
+                    <a href="https://blog.csdn.net/2401_87001231" target="_blank" rel="noopener">CSDN 博主 ↗</a>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel sql-note" aria-labelledby="sql-note-title">
+      <header class="sql-note-head">
+        <span class="sql-note-code">NOTE /</span>
+        <h2 class="sql-note-title" id="sql-note-title">本地运行说明</h2>
+        <span class="sql-note-stamp">本地运行 · 无需登录</span>
+      </header>
+      <div class="sql-note-body">
+        <p><span class="sql-note-label">执行位置</span>SQLite 引擎（<code>sql.js</code> 的 WebAssembly 版本）会随页面加载到你的浏览器内存里；建表、插入样例数据和执行你的查询都在本地完成，查询不会发送到本站或第三方。</p>
+        <p><span class="sql-note-label">题库范围</span>题库现收录 {exercises.length} 篇 CSDN SQL 50 镜像：{runnable.length} 道可直接运行、{readonlyCount} 道先保留只读题解（MySQL 语法和 SQLite 差异较大）。完成状态只保存在本机浏览器。</p>
+        <p><span class="sql-note-label">草稿保存</span>草稿只保存在当前浏览器的 <code>localStorage</code>；换设备或清站点数据后不会同步。</p>
+      </div>
+    </section>
+  </div>
+
+  <script
+    type="application/json"
+    id="sql-data"
+    set:html={clientData}
+  ></script>
+</BaseLayout>
+
+<script>
+  const dataNode = document.getElementById('sql-data');
+  const sqlData = dataNode ? JSON.parse(dataNode.textContent || '[]') : [];
+  const dataBySlug = new Map(sqlData.map((item) => [item.slug, item]));
+  const expectedCache = new Map();
+  let enginePromise = null;
+  const DONE_KEY = 'liyenia-sql-done-v1';
+
+  function loadEngine() {
+    if (!enginePromise) {
+      enginePromise = new Promise((resolve, reject) => {
+        if (window.initSqlJs) return resolve(window.initSqlJs);
+        const script = document.createElement('script');
+        script.src = '/sql/sql-wasm.js';
+        script.onload = () => (window.initSqlJs ? resolve(window.initSqlJs) : reject(new Error('SQLite 引擎加载失败')));
+        script.onerror = () => reject(new Error('SQLite 引擎脚本加载失败'));
+        document.head.appendChild(script);
+      }).then((initSqlJs) => initSqlJs({ locateFile: (file) => `/sql/${file}` }));
+    }
+    return enginePromise;
+  }
+
+  function newDatabase(SQL) {
+    const db = new SQL.Database();
+    try {
+      db.create_function('regexp', (pattern, value) => (new RegExp(pattern).test(String(value ?? '')) ? 1 : 0));
+    } catch {}
+    return db;
+  }
+
+  function resultObjects(result) {
+    if (!result || !Array.isArray(result.columns) || !Array.isArray(result.values)) return null;
+    return { columns: result.columns, values: result.values };
+  }
+
+  function expectedResult(SQL, exercise) {
+    if (!expectedCache.has(exercise.slug)) {
+      const db = newDatabase(SQL);
+      try {
+        db.exec(exercise.setupSql);
+        const results = db.exec(exercise.referenceSql);
+        let result = null;
+        for (const candidate of results) {
+          const parsed = resultObjects(candidate);
+          if (parsed) result = parsed;
+        }
+        if (!result) throw new Error('参考查询没有返回结果');
+        expectedCache.set(exercise.slug, result);
+      } finally {
+        db.close();
+      }
+    }
+    return expectedCache.get(exercise.slug);
+  }
+
+  function normalizeCell(value) {
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'number') return Math.round(value * 1e6) / 1e6;
+    const text = String(value).trim();
+    if (/^-?\d+(?:\.\d+)?$/.test(text)) return Math.round(Number(text) * 1e6) / 1e6;
+    return text;
+  }
+
+  function normalizedRowSet(values) {
+    return values.map((row) => JSON.stringify(row.map(normalizeCell))).sort();
+  }
+
+  function sameRows(a, b) {
+    if (a.length !== b.length) return false;
+    return a.every((row, index) => row === b[index]);
+  }
+
+  function setStatus(statusEl, text, kind) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.classList.remove('sql-status-ok', 'sql-status-bad');
+    if (kind) statusEl.classList.add(kind);
+  }
+
+  function renderResult(container, result) {
+    if (!container) return;
+    container.replaceChildren();
+    if (!result) return;
+    const title = document.createElement('div');
+    title.className = 'sql-result-title';
+    title.textContent = `运行结果 · ${result.values.length} 行`;
+    container.appendChild(title);
+
+    const scroll = document.createElement('div');
+    scroll.className = 'table-scroll';
+    const table = document.createElement('table');
+    table.className = 'sql-table sql-result-table';
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const column of result.columns) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = column;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    for (const row of result.values) {
+      const tr = document.createElement('tr');
+      for (const value of row) {
+        const td = document.createElement('td');
+        td.textContent = value === null ? 'NULL' : String(value);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    scroll.appendChild(table);
+    container.appendChild(scroll);
+  }
+
+  function draftKey(slug) {
+    return `wy-sql-draft-${slug}`;
+  }
+
+  function readDone() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(DONE_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function updateProgress() {
+    const done = new Set(readDone());
+    const runnableSlugs = sqlData.filter((item) => item.mode === 'run').map((item) => item.slug);
+    const total = runnableSlugs.length;
+    const doneCount = runnableSlugs.filter((slug) => done.has(slug)).length;
+    const progressText = document.getElementById('sql-progress-text');
+    if (progressText) progressText.textContent = `已完成 ${doneCount} / ${total}`;
+    const mobileText = document.getElementById('sql-progress-text-mobile');
+    if (mobileText) mobileText.textContent = `已完成 ${doneCount} / ${total}`;
+    const fill = document.getElementById('sql-progress-fill');
+    if (fill) fill.style.width = total ? `${Math.round((doneCount / total) * 100)}%` : '0%';
+    document.querySelectorAll('.sql-nav-item').forEach((button) => {
+      const slug = button.dataset.slug || '';
+      button.classList.toggle('is-done', done.has(slug));
+    });
+  }
+
+  function markDone(slug) {
+    const current = new Set(readDone());
+    current.add(slug);
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify([...current]));
+    } catch {}
+    updateProgress();
+  }
+
+  async function runExercise(exercise, panel) {
+    if (exercise.mode !== 'run') return;
+    const editor = panel.querySelector('.sql-editor');
+    const runButton = panel.querySelector('.sql-run');
+    const statusEl = panel.querySelector('.sql-status');
+    const resultEl = panel.querySelector('.sql-result');
+    if (!editor || !runButton || !statusEl || !resultEl) return;
+    const sql = editor.value.trim();
+    if (!sql) {
+      setStatus(statusEl, '先写一条 SQL 再运行。', 'sql-status-bad');
+      editor.focus();
+      return;
+    }
+    runButton.disabled = true;
+    setStatus(statusEl, '加载 SQLite 引擎并执行中…');
+    try {
+      const SQL = await loadEngine();
+      const db = newDatabase(SQL);
+      try {
+        db.exec(exercise.setupSql);
+        const results = db.exec(sql);
+        let userResult = null;
+        for (const candidate of results) {
+          const parsed = resultObjects(candidate);
+          if (parsed) userResult = parsed;
+        }
+        if (!userResult) {
+          setStatus(statusEl, '没有返回结果表；这道题需要写 SELECT 查询。', 'sql-status-bad');
+          renderResult(resultEl, null);
+          return;
+        }
+        const expected = expectedResult(SQL, exercise);
+        const ok = sameRows(normalizedRowSet(userResult.values), normalizedRowSet(expected.values));
+        renderResult(resultEl, userResult);
+        if (ok) {
+          markDone(exercise.slug);
+          setStatus(statusEl, `✓ 结果正确（${userResult.values.length} 行）。`, 'sql-status-ok');
+        } else {
+          setStatus(statusEl, '✗ 结果还没对上；列名可以不同，行顺序不限，重点核对数值与舍入。', 'sql-status-bad');
+        }
+      } finally {
+        db.close();
+      }
+    } catch (error) {
+      setStatus(statusEl, 'SQL 错误：' + (error && error.message ? error.message : '请检查语法'), 'sql-status-bad');
+      renderResult(resultEl, null);
+    } finally {
+      runButton.disabled = false;
+    }
+  }
+
+  function setupExercise(panel) {
+    if (panel.dataset.mode !== 'run') return;
+    const slug = panel.dataset.slug || '';
+    const exercise = dataBySlug.get(slug);
+    if (!exercise) return;
+    const editor = panel.querySelector('.sql-editor');
+    const runButton = panel.querySelector('.sql-run');
+    const resetButton = panel.querySelector('.sql-reset');
+    const revealButton = panel.querySelector('.sql-reveal');
+    const reference = panel.querySelector('.sql-reference');
+    if (!editor || !runButton) return;
+
+    try {
+      const saved = localStorage.getItem(draftKey(slug));
+      if (saved) editor.value = saved;
+    } catch {}
+
+    editor.addEventListener('input', () => {
+      try { localStorage.setItem(draftKey(slug), editor.value); } catch {}
+    });
+    runButton.addEventListener('click', () => runExercise(exercise, panel));
+    editor.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        runExercise(exercise, panel);
+      }
+    });
+    if (resetButton) {
+      resetButton.addEventListener('click', () => {
+        editor.value = '';
+        try { localStorage.removeItem(draftKey(slug)); } catch {}
+        renderResult(panel.querySelector('.sql-result'), null);
+        setStatus(panel.querySelector('.sql-status'), '已清空。');
+        editor.focus();
+      });
+    }
+    if (revealButton && reference) {
+      revealButton.addEventListener('click', () => {
+        const opening = reference.hasAttribute('hidden');
+        if (opening) reference.removeAttribute('hidden');
+        else reference.setAttribute('hidden', '');
+        revealButton.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        revealButton.textContent = opening ? '收起参考 SQL' : '查看参考 SQL';
+      });
+    }
+  }
+
+  const panels = [...document.querySelectorAll('.sql-exercise')];
+  const navItems = [...document.querySelectorAll('.sql-nav-item')];
+  const picker = document.getElementById('sql-picker');
+
+  function selectExercise(slug, updateUrl = true, scroll = false) {
+    if (!slug || !panels.some((panel) => panel.dataset.slug === slug)) return;
+    for (const panel of panels) panel.hidden = panel.dataset.slug !== slug;
+    for (const item of navItems) {
+      const active = item.dataset.slug === slug;
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (picker) picker.value = slug;
+    if (updateUrl) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('ex', slug);
+        window.history.replaceState({}, '', url);
+      } catch {}
+    }
+    if (scroll) {
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById(`sql-pan-${slug}`)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
+
+  panels.forEach(setupExercise);
+  navItems.forEach((item) => {
+    item.addEventListener('click', () => selectExercise(item.dataset.slug || '', true, true));
+  });
+  picker?.addEventListener('change', () => {
+    selectExercise(picker.value, true, true);
+  });
+  document.querySelectorAll('.sql-next').forEach((button) => {
+    button.addEventListener('click', () => selectExercise(button.dataset.next || '', true, true));
+  });
+
+  const initialSlug = new URLSearchParams(window.location.search).get('ex');
+  const fallbackSlug = panels[0]?.dataset.slug ?? '';
+  const startSlug = initialSlug && panels.some((panel) => panel.dataset.slug === initialSlug) ? initialSlug : fallbackSlug;
+  if (startSlug) selectExercise(startSlug, false, false);
+  updateProgress();
+</script>
