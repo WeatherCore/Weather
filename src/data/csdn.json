@@ -1,0 +1,564 @@
+{
+  "syncedAt": "2026-12-20T05:57:59.514Z",
+  "userId": "2401_87001231",
+  "profileUrl": "https://blog.csdn.net/2401_87001231",
+  "columns": [
+    {
+      "id": "13190128",
+      "title": "LeetCode - 动态规划（基础版）",
+      "url": "https://blog.csdn.net/2401_87001231/category_13190128.html",
+      "declaredCount": 1,
+      "updatedAt": "2026-12-18"
+    },
+    {
+      "id": "13189159",
+      "title": "拓展思路必看系列",
+      "url": "https://blog.csdn.net/2401_87001231/category_13189159.html",
+      "declaredCount": 3,
+      "updatedAt": "2026-07-18"
+    },
+    {
+      "id": "13185754",
+      "title": "力扣-高频 SQL 50 题（基础版）",
+      "url": "https://blog.csdn.net/2401_87001231/category_13185754.html",
+      "declaredCount": 15,
+      "updatedAt": "2026-07-18"
+    }
+  ],
+  "posts": {
+    "162514082": {
+      "id": "162514082",
+      "title": "力扣-高频 SQL 50 题（基础版）-1661. 每台机器的进程平均运行时间",
+      "summary": "初学者拿到「同一实体分多行存储起止数据、求差值平均值」等这类业务逻辑场景，第一反应是用 Java、Python 等编程语言循环拆分计算，很难立刻想到 SQL 原生CASE+MAX+GROUP BY条件聚合套路；本题机器进程启停日志就是典型代表，掌握这套通用行转列模板，不用复杂循环、不用自连接，单表即可规整异构多行数据完成统计",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162514082",
+      "postTime": 1783178412000,
+      "createTime": 1782962772000,
+      "updateTime": 1783180209000,
+      "publishedAt": "2026-07-04",
+      "updatedAt": "2026-07-04",
+      "views": 670,
+      "likes": 21,
+      "comments": 0,
+      "favorites": 4,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Activity (\n    machine_id INT,\n    process_id INT,\n    activity_type ENUM(&#39;start&#39;,&#39;end&#39;),\n    timestamp FLOAT,\n    PRIMARY KEY (machine_id, process_id, activity_type)\n);\n\n该表展示了一家工厂网站的用户活动。\n(machine_id, process_id, activity_type) 是当前表的主键&#xff08;具有唯一值的列的组合&#xff09;。\nmachine_id 是一台机器的ID号。\nprocess_id 是运行在各机器上的进程ID号。\nactivity_type 是枚举类型 (&#39;start&#39;, &#39;end&#39;)。\ntimestamp 是浮点类型,代表当前时间(以秒为单位)。\n&#39;start&#39; 代表该进程在这台机器上的开始运行时间戳 , &#39;end&#39; 代表该进程在这台机器上的终止运行时间戳。\n同一台机器&#xff0c;同一个进程都有一对开始时间戳和结束时间戳&#xff0c;而且开始时间戳永远在结束时间戳前面。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Activity(machine_id, process_id, activity_type, timestamp)\nVALUES\n(0,0,&#39;start&#39;,0.712),\n(0,0,&#39;end&#39;,1.520),\n(0,1,&#39;start&#39;,3.140),\n(0,1,&#39;end&#39;,4.120),\n(1,0,&#39;start&#39;,0.550),\n(1,0,&#39;end&#39;,1.550),\n(1,1,&#39;start&#39;,0.430),\n(1,1,&#39;end&#39;,1.420),\n(2,0,&#39;start&#39;,4.110),\n(2,0,&#39;end&#39;,4.512),\n(2,1,&#39;start&#39;,2.500),\n(2,1,&#39;end&#39;,5.000);</code></pre>\n\n<h2>二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n\n\n<p><span><span>        现在有一个工厂网站有几台机器运行&#xff0c;每台机器上运行着 <strong>相同数量的进程</strong> 。编写解决方案&#xff0c;计算每台机器各自完成一个进程任务的平均耗时。</span></span></p>\n\n<p><span><span>        完成一个进程任务的时间指进程的  &#39;end&#39; 时间戳  减去  &#39;start&#39;<code> </code>时间戳。平均耗时通过计算每台机器上所有进程任务的总耗费时间除以机器上的总进程数量获得。</span></span></p>\n\n<p><span><span>        结果表必须包含machine_id<code>&#xff08;</code>机器ID<code>&#xff09;</code> 和对应的 <strong>average time&#xff08;平均耗时&#xff09;</strong> 别名processing_time&#xff0c;且<strong>四舍五入保留3位小数。</strong></span></span></p>\n\n<p><span><span>        以 <strong>任意顺序</strong> 返回表。  以任意顺序返回表格中的记录。</span></span></p>\n</blockquote>\n\n<h2>三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        我一开始的思路就是是先对id对机器进行分组&#xff0c;然后把该 id 机器的全部 end 相加并减去其全部 start &#xff0c;再除以count(machine_id)&#xff0c;这听起来很简单&#xff0c;但是这是SQL&#xff0c;不是什么Java / C&#43;&#43;&#xff0c;你只会一些SQL基本查询语句&#xff0c;没有像学习Python那样系统学习整个语法格式&#xff0c;所以你基本不是很清晰怎么写在SQL里面</p>\n</blockquote>\n\n<h3><strong>方法 </strong>1&#xff1a;<strong>&#xff08;强行使用SQL语法破局&#xff09;&#xff1a;</strong></h3>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nSELECT\n    machine_id,\n    ROUND((SUM(IF(activity_type&#61;&#39;end&#39;,timestamp,0)) - SUM(IF(activity_type&#61;&#39;start&#39;,timestamp,0))) / COUNT(DISTINCT process_id),3) processing_time\nFROM Activity\nGROUP BY machine_id;</code></pre>\n\n<h3>方法 2&#xff1a;自连接法&#xff08;最直观&#xff0c;推荐新手记&#xff09;</h3>\n\n<h4>步骤 1&#xff1a;自连接拆分 start、end</h4>\n\n<p>        把同一张表起两个别名&#xff1a;s 只存启动记录&#xff0c;e 只存结束记录&#xff08;通过where s/t.activity_type&#61;&#39;start&#39;/&#39;end&#39; 来实现&#xff09;&#xff0c;关联条件&#xff1a;同一机器、同一进程</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement belowselect s.machine_id,e.timestamp-s.timestamp run_time\nfrom Activity s\njoin Activity e on s.machine_id&#61;e.machine_id and s.process_id&#61;e.process_id\nwhere s.activity_type&#61;&#39;start&#39; and e.activity_type&#61;&#39;end&#39;</code></pre>\n\n<p>        执行后会得到每个进程单独的运行时长&#xff1a;</p>\n\n<p><img alt src=\"/csdn/162514082/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h4>步骤 2&#xff1a;基于上面的结果求每台机器平均值&#xff08;套一层子查询&#xff09;</h4>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect machine_id,round(avg(run_time),3) processing_time\nfrom(\n    -- 子查询&#xff1a;先算出每个进程的运行时长\n    select s.machine_id,e.timestamp-s.timestamp run_time\n    from Activity s\n    join Activity e on s.machine_id&#61;e.machine_id and s.process_id&#61;e.process_id\n    where s.activity_type&#61;&#39;start&#39; and e.activity_type&#61;&#39;end&#39;\n) as temp\ngroup by machine_id</code></pre>\n\n<p>       <span> 注意&#xff1a;每一个派生表&#xff08;子查询括号包裹的临时表&#xff09;必须指定别名 AS temp&#xff0c;否则报错 “Every derived table must have its own alias”</span></p>\n\n<h4>方法 3&#xff1a;CASE WHEN 分组聚合&#xff08;不用自连接&#xff0c;单表完成&#xff09;</h4>\n\n<p>        原理&#xff1a;同一进程内&#xff0c;用CASE分别提取 start、end 时间&#xff0c;相减得到单进程时长&#xff0c;再外层求平均</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nSELECT\n    machine_id,\n    ROUND(AVG(end_ts - start_ts), 3) AS processing_time\nFROM (\n    SELECT\n        machine_id,\n        process_id,\n        -- MAX 函数作用&#xff1a;忽略 NULL&#xff0c;取出唯一有效数字\n        MAX(CASE WHEN activity_type &#61; &#39;start&#39; THEN timestamp END) AS start_ts,\n        MAX(CASE WHEN activity_type &#61; &#39;end&#39; THEN timestamp END) AS end_ts\n        -- 逻辑&#xff1a;\n        -- 如果这一行的 activity_type 是 end → 返回这行的 timestamp&#xff08;启动时间&#xff09;\n        -- 如果不是 end&#xff08;也就是 start&#xff09;→ 没写 ELSE&#xff0c;直接返回 NULL\n    FROM Activity\n    GROUP BY machine_id, process_id\n) AS temp\nGROUP BY machine_id;</code></pre>\n\n<blockquote>\n<p> 内部子查询分析&#xff1a;</p>\n\n<p>1.原始两行数据&#xff1a;</p>\n\n<p><img alt src=\"/csdn/162514082/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p>2.执行 CASE&#xff0c;每行生成两个临时值<br>\n  第一行 (start)&#xff1a;start_ts&#61;0.712&#xff0c;end_ts&#61;NULL<br>\n  第二行 (end)&#xff1a;start_ts&#61;NULL&#xff0c;end_ts&#61;1.520<br>\n3.GROUP BY 把两行合并为一行&#xff0c;两列变成数组<br>\n  start_ts 数组&#xff1a;[0.712, NULL]<br>\n  end_ts 数组&#xff1a;[NULL, 1.520]<br>\n4.MAX 过滤 NULL&#xff0c;提取有效值<br>\n  start_ts &#61; MAX ([0.712, NULL]) &#61; 0.712<br>\n  end_ts &#61; MAX ([NULL, 1.520]) &#61; 1.520</p>\n\n<p>5.最终输出单行结果</p>\n\n<p><img alt src=\"/csdn/162514082/03.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2>四、学习建议&#xff08;刷题 &#43; 工作两套标准&#xff09;</h2>\n\n<h4>1.刷 LeetCode 这道原题</h4>\n\n<p>        上面写法都能 AC&#xff0c;但面试写代码优先推荐<strong>双层 CASE 分组</strong>&#xff0c;面试官会认为你考虑了数据异常&#xff0c;思维更完整&#xff1b;单层 SUM (IF) 只能当作取巧捷径</p>\n\n<h4>2.真实开发写 SQL</h4>\n\n<p>        禁止使用单层 SUM 差值求平均的写法&#xff0c;必须分层&#xff1a;先聚合到单进程维度&#xff0c;再聚合机器维度&#xff0c;避免隐藏计算 bug</p>\n\n<h2>五、总结</h2>\n\n<p>        条件聚合 <code>CASE&#43;MAX&#43;GROUP BY</code> 通用行转列技巧&#xff0c;可把同一实体分散多行的不同指标整合至单行&#xff0c;适用于所有分状态统计、差值计算场景&#xff0c;逻辑鲁棒性远超单层聚合取巧写法</p>\n\n        ",
+      "localImages": [
+        "/csdn/162514082/01.webp",
+        "/csdn/162514082/02.webp",
+        "/csdn/162514082/03.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:47:33.726Z"
+    },
+    "162514839": {
+      "id": "162514839",
+      "title": "刷题专栏开篇｜持续更新算法题解题思路与个人见解",
+      "summary": "一位大学生分享其解题时刻，旨在与算法爱好者交流思路、互相监督，共同提升编程能力",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162514839",
+      "postTime": 1782964233000,
+      "createTime": 1782963971000,
+      "updateTime": 1782964234000,
+      "publishedAt": "2026-07-02",
+      "updatedAt": "2026-07-02",
+      "views": 427,
+      "likes": 8,
+      "comments": 0,
+      "favorites": 8,
+      "hasOriginal": true,
+      "columns": [],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <p>大家好&#xff0c;这里是一个利用碎片时间持续刷算法的普通大学生。 平时空闲会同步刷力扣、牛客等平台算法题&#xff0c;不管是简单基础题、中等模拟题&#xff0c;还是偏难的动态规划、图论、贪心题目&#xff0c;都会完整记录自己的解题全过程。</p>\n\n<p>我发布文章不会只贴 AC 代码&#xff0c;核心会拆解三块内容&#xff1a;</p>\n\n<ol><li><strong>审题思路</strong>&#xff1a;读题时怎么快速抓核心条件、识别题型&#xff0c;第一时间判断该用什么数据结构 / 算法&#xff1b;</li><li><strong>分步解法</strong>&#xff1a;从暴力朴素思路讲起&#xff0c;再一步步优化到最优解&#xff0c;讲清每一步优化的逻辑&#xff1b;</li><li><strong>个人见解总结</strong>&#xff1a;记录踩过的坑、同类题通用模板、容易忽略的边界条件、同类题举一反三的技巧。</li></ol>\n\n<p><strong>Java 标准 HelloWorld 代码</strong></p>\n\n<pre>\n<code class=\"language-java\">public class HelloWorld {\n    public static void main(String[] args) {\n        System.out.println(&#34;Hello World&#34;);\n    }\n}</code></pre>\n\n<p><strong>编译运行命令</strong></p>\n\n<pre>\n<code class=\"language-java\"># 编译生成字节码文件\njavac HelloWorld.java\n# 运行程序\njava HelloWorld</code></pre>\n\n<p><strong>输出结果&#xff1a;</strong></p>\n\n<pre>\n<code class=\"language-java\">Hello World</code></pre>\n\n<p>后续会持续更新刷题记录&#xff0c;难度覆盖简单&#xff5e;困难&#xff0c;语言以 Java/Python 为主。 欢迎同好一起交流思路、指出代码漏洞&#xff0c;互相监督刷题、共同进步&#xff01;加油加油</p>\n\n        ",
+      "localImages": [],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:48:53.080Z"
+    },
+    "162516642": {
+      "id": "162516642",
+      "title": "力扣-高频 SQL 50 题（基础版）-1280. 学生们参加各科测试的次数",
+      "summary": "SQL 统计高频坑：新手习惯仅关联业务数据表，而忽略独立维度全集表，误以为多出来的维度表是干扰条件，没有意识到三表联合才能生成完整全集数据，从而导致无法展示无匹配记录、统计数值缺失",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162516642",
+      "postTime": 1783076480000,
+      "createTime": 1782967831000,
+      "updateTime": 1783080795000,
+      "publishedAt": "2026-07-03",
+      "updatedAt": "2026-07-03",
+      "views": 730,
+      "likes": 25,
+      "comments": 0,
+      "favorites": 4,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<p><img alt src=\"/csdn/162516642/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/03.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2>二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p><strong>查询出每个学生参加每一门科目测试的次数&#xff0c;结果按 <code>student_id</code> 和 <code>subject_name</code> 排序</strong></p>\n</blockquote>\n\n<h2>三、 思路<strong>&#xff1a;</strong></h2>\n\n<h3>1.插入数据构造表格</h3>\n\n<p><img alt src=\"/csdn/162516642/04.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/05.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/06.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/07.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/08.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162516642/09.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h3>2.写题</h3>\n\n<h4>表层视觉迷惑点</h4>\n\n<p>        下面这会是大部分人第一次的答案(相似)&#xff0c;一定会觉得第二张Subjects表是多余的&#xff0c;没必要关联&#xff0c;因为Subjects表的仅有的数据Subjects_name刚好第三个表也有&#xff0c;所以大部分人一定会在join联合时直接关联Students表&#43;Examinations表而舍弃Subjects表</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect s.student_id,s.student_name,e.subject_name,count(subject_name) attended_exams\nfrom Students s\njoin Examinations e on e.student_id&#61;s.student_id\ngroup by s.student_id,s.student_name,e.subject_name\norder by s.student_id asc,s.student_name asc</code></pre>\n\n<h4>展示结果(部分正确)&#xff1a;</h4>\n\n<p><img alt src=\"/csdn/162516642/10.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h4>底层逻辑漏洞&#xff08;核心&#xff09;&#xff1a;</h4>\n\n<ul><li><code>INNER JOIN Students &#43; Examinations</code> 只会<strong>保留有考试记录</strong>的「学生 &#43; 科目」组合</li><li>学生 Bob 没考过 Physics 物理 → 这条组合直接从结果里消失&#xff0c;无法显示次数 0&#xff1b;</li><li>学生 Alex 一门考试都没参加 → 他的 3 门科目全部消失&#xff0c;输出里完全看不到 Alex&#xff1b; 题目硬性要求&#xff1a;<strong>每个学生、每一门学校开设科目都要展示&#xff0c;没参加考试次数写 0</strong>。</li><li>想要拿到「全部学生 × 全部科目」完整清单&#xff0c;必须借助<code>Subjects</code>全科目表做笛卡尔积</li></ul>\n\n<h4>Subjects 表真实作用&#xff1a;</h4>\n\n<ol><li>存储学校所有开设课程<strong>全集</strong>&#xff0c;不受学生考试行为影响&#xff1b;</li><li>通过 join 和学生表组合&#xff0c;强制生成「每个学生匹配全部 3 门科目」的完整行&#xff1b;</li><li>后续再<code>LEFT JOIN</code>考试记录&#xff0c;没匹配到考试的行&#xff0c;考试字段自动为 NULL&#xff0c;COUNT 统计自动算出 0 次&#xff1b;</li><li>保证输出结果和题目「预期结果」完全一致&#xff0c;不会丢失缺考科目、零考试学生。</li></ol>\n\n<h4>标准满分正确代码&#xff1a;</h4>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nSELECT\n    s.student_id,\n    s.student_name,\n    sub.subject_name,\n    COUNT(e.subject_name) AS attended_exams\nFROM Students s\n-- 第一步&#xff1a;交叉连接学生&#43;全部科目&#xff0c;生成完整笛卡尔积&#xff08;核心&#xff0c;依赖Subjects表&#xff09;\nCROSS JOIN Subjects sub\n-- 第二步&#xff1a;左连接考试记录&#xff0c;保留所有学生&#43;科目&#xff0c;无考试填充NULL\nLEFT JOIN Examinations e\n    ON s.student_id &#61; e.student_id\n    AND sub.subject_name &#61; e.subject_name\n-- 第三步&#xff1a;按学生&#43;科目分组统计考试次数\nGROUP BY s.student_id, s.student_name, sub.subject_name\n-- 第四步&#xff1a;按题目指定规则排序\nORDER BY s.student_id ASC, sub.subject_name ASC;</code></pre>\n\n<h4>同类题型通用解题模板&#xff08;总结笔记&#xff0c;举一反三&#xff09;</h4>\n\n<blockquote>\n<p><strong><span>题型特征&#xff1a;需要展示「所有 A × 所有 B」&#xff0c;无匹配数据显示 0</span></strong></p>\n\n<ol><li>必须准备一张<strong>全集维度表</strong>&#xff08;本题就是 Subjects 科目全集表&#xff09;&#xff1b;</li><li><code>JOIN</code> 主表 × 全集表&#xff0c;生成完整组合&#xff1b;</li><li><code>LEFT JOIN</code> 业务记录表&#xff08;本题 Examinations&#xff09;&#xff1b;</li><li>COUNT (业务表字段) 实现无匹配时计数 &#61; 0&#xff1b;</li><li>GROUP BY 全部非聚合字段&#xff0c;ORDER BY 按题目要求排序</li></ol>\n\n<p><span>同类练习题举例</span></p>\n\n<ol><li>统计每个门店每种商品的销量&#xff0c;没卖出过显示 0&#xff1b;</li><li>统计每个员工每月考勤天数&#xff0c;当月无考勤显示 0&#xff1b;</li></ol>\n\n<p>核心思路和本题完全一致&#xff0c;都需要一张全集维度表做交叉连接</p>\n</blockquote>\n\n<h4>拓展&#xff1a;</h4>\n\n<p>        如果题目只给Students和Examinations两张表&#xff0c;<strong>没有专门存储全部科目的表</strong>怎么办&#xff1f;</p>\n\n<p>        os&#xff1a;我是面试官就这样出题&#xff0c;结合生活场景比如大学期末-每场考试都必定至少有一个人参加&#xff0c;不存在有课程没有学生参加&#xff0c;这个就含蓄地表示Examinations表里拥有原先Subjects里所有的科目&#xff0c;这样大学生就会困惑许久</p>\n\n<h5><strong>核心思路</strong></h5>\n\n<p>        用子查询 <code>SELECT DISTINCT subject_name FROM Examinations</code> 虚拟生成「科目全集临时集合」&#xff0c;替代原本的<code>Subjects</code>表&#xff0c;再和学生表交叉连接。</p>\n\n<h5>完整可运行 SQL</h5>\n\n<pre>\n<code class=\"language-sql\">SELECT\n    s.student_id,\n    s.student_name,\n    sub.subject_name,\n    COUNT(e.subject_name) AS attended_exams\nFROM Students s\n-- 虚拟科目表&#xff1a;从考试记录里去重拿到全部存在过的科目\nJOIN (\n    SELECT DISTINCT subject_name \n    FROM Examinations\n) AS sub(subject_name)\nLEFT JOIN Examinations e\n    ON s.student_id &#61; e.student_id\n    AND sub.subject_name &#61; e.subject_name\nGROUP BY s.student_id, s.student_name, sub.subject_name\nORDER BY s.student_id ASC, sub.subject_name ASC;</code></pre>\n\n<h5>优缺点</h5>\n\n<blockquote>\n<p>✅ 优点&#xff1a;不需要物理<code>Subjects</code>表&#xff0c;仅靠两张业务表完成需求&#xff1b;</p>\n\n<p>❌ 缺点&#xff1a;<strong>如果存在一门全校开设、但从来没有任何学生考过的科目&#xff0c;这门课会直接丢失&#xff0c;无法展示</strong></p>\n\n<p><strong>适用场景题目明确说明&#xff1a;所有学校开设的科目&#xff0c;都至少有一名学生参加过考试</strong></p>\n</blockquote>\n\n        ",
+      "localImages": [
+        "/csdn/162516642/01.webp",
+        "/csdn/162516642/02.webp",
+        "/csdn/162516642/03.webp",
+        "/csdn/162516642/04.webp",
+        "/csdn/162516642/05.webp",
+        "/csdn/162516642/06.webp",
+        "/csdn/162516642/07.webp",
+        "/csdn/162516642/08.webp",
+        "/csdn/162516642/09.webp",
+        "/csdn/162516642/10.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:47:47.597Z"
+    },
+    "162588780": {
+      "id": "162588780",
+      "title": "力扣-高频 SQL 50 题（基础版）-1251. 平均售价",
+      "summary": "初学者对于 GROUP BY 底层逻辑不了解 - 存在一定的认知误区，不清楚分组多行重要数据后会不会丢失明细、还能否使用 SUM 等聚合/统计函数对每行数据进行独立操作？",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162588780",
+      "postTime": 1783184999000,
+      "createTime": 1783181366000,
+      "updateTime": 1783297614000,
+      "publishedAt": "2026-07-05",
+      "updatedAt": "2026-07-06",
+      "views": 288,
+      "likes": 12,
+      "comments": 0,
+      "favorites": 3,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Prices (\n    product_id INT,\n    start_date DATE,\n    end_date DATE,\n    price INT\n);\n\nCREATE TABLE UnitsSold (\n    product_id INT,\n    purchase_date DATE,\n    units INT\n);</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Prices(product_id, start_date, end_date, price)\nVALUES\n(1, &#39;2019-02-17&#39;, &#39;2019-02-28&#39;, 5),\n(1, &#39;2019-03-01&#39;, &#39;2019-03-22&#39;, 20),\n(2, &#39;2019-02-01&#39;, &#39;2019-02-20&#39;, 15),\n(2, &#39;2019-02-21&#39;, &#39;2019-03-31&#39;, 30);\n\nINSERT INTO UnitsSold(product_id, purchase_date, units)\nVALUES\n(1, &#39;2019-02-25&#39;, 100),\n(1, &#39;2019-03-01&#39;, 15),\n(2, &#39;2019-02-10&#39;, 200),\n(2, &#39;2019-03-22&#39;, 30);</code></pre>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        编写解决方案以查找每种产品的平均售价。average_price 应该 四舍五入到小数点后两位。如果产品没有任何售出&#xff0c;则假设其平均售价为 0</p>\n\n<p>        返回结果表 无顺序要求 </p>\n\n<p><img alt src=\"/csdn/162588780/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<p><strong>        </strong>这道题思路过于简单&#xff0c;主要还是讲一下逻辑上的惯性问题&#xff1a;</p>\n\n<blockquote>\n<p>        根据相同 product_id 联合两个表格(注意使用左连接&#xff0c;因为会有商品销量为 0 )&#xff0c;还有要求 purchase_date between start_date and end_date之间&#xff0c;再根据题意应该对 product_id 进行 group by 操作</p>\n</blockquote>\n\n<p>        这时发现有一个严峻的问题&#xff0c;对有很多条元组数据再 group 成一组&#xff0c;那像sum(一组里面数据的计算)--比如题目里一个元组里面sum(价格*销量)的情况--这种合计/统计函数是否想我们如愿的那样正常 ? 工作&#xff0c;还是说有奇效或者报错呢&#xff0c;不是很熟悉的话&#xff0c;根本就不敢再面试时使用</p>\n\n<h3><strong>方法 </strong>1&#xff1a;<strong>&#xff08;笨方法破局&#xff09;&#xff1a;</strong></h3>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect ta.product_id,round(sum(ta.money)/SUM(ta.units),2) average_price\nfrom(\n    select p.product_id,p.price*u.units money,u.units\n    from Prices p\n    left join UnitsSold u on p.product_id&#61;u.product_id and u.purchase_date&gt;&#61;p.start_date and u.purchase_date&lt;&#61;p.end_date\n) as ta\ngroup by ta.product_id</code></pre>\n\n<p>        很简单的思路&#xff0c;所以只展示子查询的结果&#xff1a;</p>\n\n<p><img alt src=\"/csdn/162588780/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h3><strong>方法 </strong>2&#xff1a;<strong>&#xff08;</strong>GROUP BY 分组 &#43; SUM 聚合<strong>&#xff09;&#xff1a;</strong></h3>\n\n<blockquote>\n<p>        如前面我们所担心的&#xff1a;GROUP BY product_id 分组后只会保留一行&#xff0c;那两条销售记录的 price*units 怎么全部参与计算&#xff1f;<br>\n        答案&#xff1a;GROUP BY 只是把同 product_id 的多行归为一组&#xff0c;SUM () 会把组内所有行全部运算累加&#xff0c;不会丢弃任意一条数&#xff01;&#xff01;&#xff01;</p>\n\n<ul><li><span>分组只是 “归类”&#xff0c;不是 “只留一行丢弃其余行”&#xff1b;</span></li><li><span>聚合函数 SUM/COUNT 会遍历当前分组里全部原始行做计算&#xff0c;最后只输出一条汇总结果</span></li></ul>\n\n<p><em>拿产品 1 举例直观拆解&#xff1a;<br>\nPrices 两条价格记录 &#43; UnitsSold 两条销售记录&#xff0c;匹配后生成 2 条有效关联行<br>\n行 1&#xff1a;product&#61;1&#xff0c;price&#61;5&#xff0c;units&#61;100 → 5100&#61;500<br>\n行 2&#xff1a;product&#61;1&#xff0c;price&#61;20&#xff0c;units&#61;15 → 2015&#61;300<br>\n分组后 SUM (p.price*u.units) &#61; 500&#43;300 &#61; 800<br>\nSUM (u.units) &#61; 100&#43;15 &#61; 115<br>\n均价 &#61; 800/115≈6.96&#xff0c;两条数据完整参与运算&#xff0c;没有丢失</em></p>\n</blockquote>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\n--加上if判断是因为题目有要求如果产品没有任何售出&#xff0c;则假设其平均售价为 0\nSELECT p.product_id,round(IF(SUM(u.units) IS NULL, 0, SUM(p.price*u.units)/SUM(u.units)),2) average_price\nfrom Prices p\nleft join UnitsSold u on p.product_id&#61;u.product_id and u.purchase_date &gt;&#61; p.start_date AND u.purchase_date &lt;&#61; p.end_date\nGROUP BY p.product_id;</code></pre>\n\n<p>        上面是纯 IF 写法&#xff0c;还有可读性更高的IFNULL 拆分写法&#xff1a;</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nSELECT p.product_id,round(IFNULL(SUM(p.price * u.units), 0) / SUM(u.units),2) average_price\nfrom Prices p\nleft join UnitsSold u on p.product_id&#61;u.product_id and u.purchase_date &gt;&#61; p.start_date AND u.purchase_date &lt;&#61; p.end_date\nGROUP BY p.product_id;</code></pre>\n\n<h2>四、总结</h2>\n\n<p>        GROUP BY仅做数据归类&#xff0c;不会丢弃分组内任意明细行&#xff1b;<br>\n        SUM()/COUNT()等聚合函数会遍历当前分组内全部原始行完成计算&#xff0c;最终仅输出一行汇总结果&#xff0c;多行明细会完整参与求和运算</p>\n\n\n\n        ",
+      "localImages": [
+        "/csdn/162588780/01.webp",
+        "/csdn/162588780/02.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:47:04.253Z"
+    },
+    "162612407": {
+      "id": "162612407",
+      "title": "力扣-高频 SQL 50 题（基础版）-1211. 查询结果的质量和占比",
+      "summary": "新手必踩 SQL 坑：下意识的count(条件) 统计行数却完全失效，为什么必须用 SUM+IF？",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162612407",
+      "postTime": 1783266102000,
+      "createTime": 1783264340000,
+      "updateTime": 1783266103000,
+      "publishedAt": "2026-07-05",
+      "updatedAt": "2026-07-05",
+      "views": 821,
+      "likes": 26,
+      "comments": 0,
+      "favorites": 4,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<div>\n<pre>\n<code class=\"language-sql\">CREATE TABLE IF NOT EXISTS Queries (\n    query_name VARCHAR(255),\n    result VARCHAR(255),\n    position INT,\n    rating INT\n);\n\n此表可能有重复的行。\n此表包含了一些从数据库中收集的查询信息。\n“位置”&#xff08;position&#xff09;列的值为 1 到 500 。\n“评分”&#xff08;rating&#xff09;列的值为 1 到 5 。评分小于 3 的查询被定义为质量很差的查询。</code></pre>\n</div>\n\n<div>\n<pre>\n<code class=\"language-sql\">INSERT INTO Queries (query_name, result, position, rating)\nVALUES\n(&#39;Dog&#39;, &#39;Golden Retriever&#39;, 1, 5),\n(&#39;Dog&#39;, &#39;German Shepherd&#39;, 2, 5),\n(&#39;Dog&#39;, &#39;Mule&#39;, 200, 1),\n(&#39;Cat&#39;, &#39;Shirazi&#39;, 5, 2),\n(&#39;Cat&#39;, &#39;Siamese&#39;, 3, 3),\n(&#39;Cat&#39;, &#39;Sphynx&#39;, 7, 4);</code></pre>\n\n<p><img alt src=\"/csdn/162612407/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</div>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        将查询结果的质量 <code>quality</code> 定义为&#xff1a;</p>\n\n<blockquote>\n<p>各查询结果的评分与其位置之间比率的平均值。</p>\n</blockquote>\n\n<p>        将劣质查询百分比 <code>poor_query_percentage</code> 定义为&#xff1a;</p>\n\n<blockquote>\n<p>评分小于 3 的查询结果占全部查询结果的百分比。</p>\n</blockquote>\n\n<p>        编写解决方案&#xff0c;找出每次的 <code>query_name</code> 、 <code>quality</code> 和 <code>poor_query_percentage</code>。</p>\n\n<p><code>quality</code> 和 <code>poor_query_percentage</code> 都应 <strong>四舍五入到小数点后两位</strong> 。</p>\n\n<p>        以 <strong>任意顺序</strong> 返回结果表。</p>\n\n<p>        结果格式如下所示&#xff1a;</p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<p>        很简单的查询逻辑语句&#xff0c;下面展示符合编程逻辑的错误答案&#xff1a;</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect query_name,round(avg(rating/position),2) quality,round(count(rating &lt; 3)/count(*)*100,2) poor_query_percentage\nfrom Queries\ngroup by query_name</code></pre>\n\n<h4>1.错误写法&#xff01;&#xff01;&#xff01;&#xff08;很多新手第一反应写出&#xff0c;SQL不支持这种语法&#xff09;</h4>\n\n<pre>\n<code class=\"language-sql\">round(count(rating &lt; 3)/count(*)*100,2)</code></pre>\n\n<h4>2.正确标准写法&#xff08;力扣这道查询质量题标准答案&#xff09;</h4>\n\n<pre>\n<code class=\"language-sql\">round(sum(if(rating&lt;3,1,0))/count(*)*100,2)</code></pre>\n\n<h4><span><strong>3.底层原理&#xff1a;COUNT 函数的统计规则&#xff08;核心根源&#xff09;&#xff1a;</strong></span></h4>\n\n<blockquote>\n<ul><li><code>COUNT(表达式)</code> 统计规则&#xff1a;<strong>只判断表达式是否为 NULL&#xff0c;不判断真假</strong>\n\n\t<ul><li>表达式结果 &#61; NULL → 不计入统计</li><li>表达式结果 &#61; 任意数字 / 字符串&#xff08;0、1、false、true&#xff09;→ 全部统计</li></ul>\n\t</li><li><code>rating &lt; 3</code> 布尔运算返回结果&#xff1a; MySQL 中布尔值本质是数字&#xff1a;成立 &#61; 1&#xff0c;不成立 &#61; 0 不管满足劣质条件与否&#xff0c;结果都是数字&#xff0c;<strong>永远不会出现 NULL</strong></li></ul>\n\n<p><em>分组内有 3 条数据&#xff1a;<br>\nrating 分别是5、5、1<br>\nrating&lt;3 的结果依次是 0、0、1<br>\n执行count(rating&lt;3) → 三个值都不是 NULL&#xff0c;统计总数 &#61; 3&#xff0c;和count(*)完全一样&#xff0c;永远算不出劣质行数&#xff0c;逻辑彻底失效</em></p>\n</blockquote>\n\n<h4>4.SUM&#43;IF 为什么能正确统计符合条件数据&#xff1f;</h4>\n\n<pre>\n<code class=\"language-sql\">SUM(IF(rating &lt; 3, 1, 0))</code></pre>\n\n<blockquote>\n<ul><li>IF 分支&#xff1a;满足条件返回数字 1&#xff0c;不满足返回数字 0&#xff1b;</li><li>SUM 累加&#xff1a;只会把 1 累加&#xff0c;0 不会增加总和&#xff1b;</li></ul>\n\n<p>最终总和 &#61; 当前分组满足rating&lt;3的记录条数&#xff0c;完美实现条件计数</p>\n</blockquote>\n\n<h4>5.拓展&#xff1a;两种替代合法写法&#xff0c;效果完全一致</h4>\n\n<h5>        写法 1 CASE WHEN&#xff08;可读性更高&#xff09;</h5>\n\n<pre>\n<code class=\"language-sql\">SUM(CASE WHEN rating &lt; 3 THEN 1 ELSE 0 END)</code></pre>\n\n<h5>        写法 2 COUNT 配合 NULL&#xff08;小众&#xff0c;不推荐新手&#xff09;</h5>\n\n<p>                利用 COUNT 忽略 NULL 的特性&#xff0c;不满足返回 NULL&#xff0c;只统计返回 1 的行&#xff1a;</p>\n\n<pre>\n<code class=\"language-sql\">COUNT(IF(rating &lt; 3, 1, NULL))</code></pre>\n\n<h2 id=\"%E5%9B%9B%E3%80%81%E5%AD%A6%E4%B9%A0%E5%BB%BA%E8%AE%AE%EF%BC%88%E5%88%B7%E9%A2%98%20%2B%20%E5%B7%A5%E4%BD%9C%E4%B8%A4%E5%A5%97%E6%A0%87%E5%87%86%EF%BC%89\">四、总结</h2>\n\n<blockquote>\n<ol><li>统计符合条件行数<strong>不要用 COUNT (条件)</strong>&#xff0c;布尔 0/1 不会被过滤&#xff1b;</li><li>条件计数首选 <code>SUM(IF(条件,1,0))</code>&#xff0c;分组场景通用&#xff1b;</li></ol>\n</blockquote>\n\n        ",
+      "localImages": [
+        "/csdn/162612407/01.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:39:03.503Z"
+    },
+    "162613198": {
+      "id": "162613198",
+      "title": "力扣-高频 SQL 50 题（基础版）-570. 至少有5名直接下属的经理",
+      "summary": "自连接 JOIN vs 子查询 IN 完整对比（小白彻底分清）",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162613198",
+      "postTime": 1783269002000,
+      "createTime": 1783267948000,
+      "updateTime": 1783270594000,
+      "publishedAt": "2026-07-06",
+      "updatedAt": "2026-07-06",
+      "views": 531,
+      "likes": 13,
+      "comments": 0,
+      "favorites": 5,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE IF NOT EXISTS Employee (\n    id INT PRIMARY KEY,\n    name VARCHAR(32),\n    department VARCHAR(32),\n    managerId INT NULL\n);\n\nid 是此表的主键&#xff08;具有唯一值的列&#xff09;。\n该表的每一行表示雇员的名字、他们的部门和他们的经理的id。\n如果managerId为空&#xff0c;则该员工没有经理。\n没有员工会成为自己的管理者。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Employee(id, name, department, managerId)\nVALUES\n(101, &#39;John&#39;, &#39;A&#39;, NULL),\n(102, &#39;Dan&#39;, &#39;A&#39;, 101),\n(103, &#39;James&#39;, &#39;A&#39;, 101),\n(104, &#39;Amy&#39;, &#39;A&#39;, 101),\n(105, &#39;Anne&#39;, &#39;A&#39;, 101),\n(106, &#39;Ron&#39;, &#39;B&#39;, 101);</code></pre>\n\n<p><img alt src=\"/csdn/162613198/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        编写一个解决方案&#xff0c;找出至少有<strong>五个直接下属</strong>的经理。</p>\n\n<p>        以 <strong>任意顺序 </strong>返回结果表。</p>\n\n<p>        查询结果格式如下所示。</p>\n\n<p><img alt src=\"/csdn/162613198/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 两种不同解法解题<strong>&#xff1a;</strong></h2>\n\n<h4>写法 A&#xff1a;IN 子查询写法&#xff08;嵌套两层 SELECT&#xff09;</h4>\n\n<pre>\n<code class=\"language-sql\">SELECT name\nFROM Employee\nWHERE id IN (\n    -- 第一步&#xff1a;统计所有经理id&#xff0c;筛出手下≥5人的经理编号\n    SELECT managerId\n    FROM Employee\n    GROUP BY managerId\n    HAVING COUNT(*) &gt;&#61; 5\n);</code></pre>\n\n<h4>写法 B&#xff1a;JOIN 自连接写法&#xff08;单表起两个别名关联&#xff09;</h4>\n\n<pre>\n<code class=\"language-sql\">select i.name\nfrom Employee i\njoin Employee m on i.id&#61;m.managerId\ngroup by i.id\nhaving count(*)&gt;&#61;5</code></pre>\n\n<h2 id=\"%E5%9B%9B%E3%80%81%E5%AD%A6%E4%B9%A0%E5%BB%BA%E8%AE%AE%EF%BC%88%E5%88%B7%E9%A2%98%20%2B%20%E5%B7%A5%E4%BD%9C%E4%B8%A4%E5%A5%97%E6%A0%87%E5%87%86%EF%BC%89\">四、两套代码执行逻辑完全不同</h2>\n\n<h4>1. IN 子查询执行流程&#xff08;分步串行&#xff09;</h4>\n\n<ol><li><strong>先执行内层子查询</strong>&#xff1a;遍历全表&#xff0c;按<code>managerId</code>分组统计&#xff0c;过滤出下属≥5 的经理 id 集合&#xff0c;存入临时结果集&#xff1b;</li><li><strong>外层再遍历整张 Employee 表</strong>&#xff0c;匹配<code>id</code>在临时集合内的行&#xff0c;取出姓名。 执行顺序&#xff1a;先内层、后外层&#xff0c;两次独立扫描表。</li></ol>\n\n<h4>2. JOIN 自连接执行流程&#xff08;一步关联&#xff09;</h4>\n\n<ol><li>MySQL 先做<strong>笛卡尔积</strong>&#xff0c;再按<code>e.managerId &#61; m.id</code>匹配有效「下属 - 经理」配对&#xff1b;</li><li>直接对匹配完成的结果分组统计&#xff0c;一次性算出每个经理的下属总数&#xff0c;过滤≥5。 执行顺序&#xff1a;一次关联后分组&#xff0c;只一轮分组聚合。</li></ol>\n\n<h2>五、核心对比&#xff1a;性能、优缺点、适用场景</h2>\n\n<h4>1. 性能层面&#xff08;小白最关心&#xff09;</h4>\n\n<h5>1.1小数据量&#xff08;刷题 / 测试库&#xff09;</h5>\n\n<p>        两者几乎无差别&#xff0c;数据库优化器会自动等价转换&#xff0c;运行速度肉眼看不出区别。</p>\n\n<h5>1.2大数据量&#xff08;线上业务表&#xff09;</h5>\n\n<ul><li><strong>JOIN 自连接 性能更优</strong> 原因&#xff1a;\n\n\t<ol><li>IN 子查询会生成临时中间集合&#xff0c;外层全表扫描匹配&#xff0c;存在二次查表开销&#xff1b;</li><li>JOIN 可利用索引优化&#xff1a;给<code>managerId</code>、<code>id</code>建立索引后&#xff0c;关联匹配速度大幅提升&#xff1b;</li><li>JOIN 只做一次分组聚合&#xff0c;IN 需要内层聚合 &#43; 外层筛选两次遍历。</li></ol>\n\t</li><li>特殊例外&#xff1a;内层子查询结果极少&#xff08;比如只有 1-2 个经理符合条件&#xff09;&#xff0c;IN 写法会更快&#xff0c;因为匹配范围极小。</li></ul>\n\n<h4>2.功能与可读性差异</h4>\n\n<table><thead><tr><th>  维度</th><th>IN 子查询写法</th><th>JOIN 自连接写法</th></tr></thead><tbody><tr><td>可读性</td><td>逻辑拆分清晰&#xff0c;新手更容易理解「先找经理 id、再查名字」</td><td>一张表两个别名&#xff0c;新手容易搞混 m/e 谁是经理、谁是下属</td></tr><tr><td>扩展能力</td><td>弱&#xff0c;只能拿到主表字段&#xff0c;无法同时展示下属信息、多字段联合输出</td><td>极强&#xff0c;可以同时查询经理 &#43; 下属的所有字段&#xff0c;做多维度统计</td></tr><tr><td>去重需求</td><td>天然无重复&#xff0c;不需要 DISTINCT</td><td>一对多匹配会产生多条重复经理数据&#xff0c;必须加 DISTINCT</td></tr><tr><td>多条件统计</td><td>复杂多维度统计很难扩展</td><td>适合多维度聚合、多字段输出、多表叠加查询</td></tr></tbody></table>\n\n<h4>3. 适用场景分界&#xff1a;</h4>\n\n<blockquote>\n<h5>3.1优先选 IN 子查询的场景</h5>\n\n<ol><li>只需要<strong>单表单一字段结果</strong>&#xff08;本题只输出经理 name&#xff09;&#xff1b;</li><li>内层过滤后匹配集合数据量很小&#xff1b;</li><li>逻辑分层清晰&#xff0c;追求代码简单易懂&#xff0c;不需要展示关联方数据。</li></ol>\n\n<h5>3.2优先选 JOIN 自连接的场景&#xff08;工作开发 90% 场景&#xff09;</h5>\n\n<ol><li>需要同时查询<strong>主表 &#43; 关联表的字段</strong>&#xff08;比如同时输出经理姓名、下属姓名、下属部门&#xff09;&#xff1b;</li><li>多维度聚合统计、多层级关联&#xff08;员工 - 经理 - 总监三级关联&#xff09;&#xff1b;</li><li>线上大数据量表&#xff0c;有索引优化需求&#xff0c;追求稳定高性能&#xff1b;</li><li>后续需要叠加 WHERE 条件、LEFT JOIN 左连接查无下属的经理。</li></ol>\n</blockquote>\n\n        ",
+      "localImages": [
+        "/csdn/162613198/01.webp",
+        "/csdn/162613198/02.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:58.642Z"
+    },
+    "162637089": {
+      "id": "162637089",
+      "title": "力扣-高频 SQL 50 题（基础版）-1193. 每月交易 I",
+      "summary": "很多人刷 SQL 算法题时，总觉得题目是脱离工作的纸上考题，满是生硬的设定，现实里根本遇不到。这道 LeetCode 题，复刻了 90% 普通人日常做报表的真实流程，它没有复杂多表关联、没有绕弯窗口函数，只用最基础的GROUP BY、日期格式化、条件聚合，完整复刻了运营、财务、产品、小老板每天做月度报表的标准流程",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162637089",
+      "postTime": 1783325899000,
+      "createTime": 1783324759000,
+      "updateTime": 1783325899000,
+      "publishedAt": "2026-07-06",
+      "updatedAt": "2026-07-06",
+      "views": 159,
+      "likes": 6,
+      "comments": 0,
+      "favorites": 3,
+      "hasOriginal": true,
+      "columns": [],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">-- 建表语句\nCREATE TABLE Transactions (\n    id INT PRIMARY KEY,\n    country VARCHAR(20),\n    state ENUM(&#39;approved&#39;, &#39;declined&#39;),\n    amount INT,\n    trans_date DATE\n);</code></pre>\n\n<pre>\n<code class=\"language-sql\">-- 插入示例数据\nINSERT INTO Transactions (id, country, state, amount, trans_date)\nVALUES\n(121, &#39;US&#39;, &#39;approved&#39;, 1000, &#39;2018-12-18&#39;),\n(122, &#39;US&#39;, &#39;declined&#39;, 2000, &#39;2018-12-19&#39;),\n(123, &#39;US&#39;, &#39;approved&#39;, 2000, &#39;2019-01-01&#39;),\n(124, &#39;DE&#39;, &#39;approved&#39;, 2000, &#39;2019-01-07&#39;);</code></pre>\n\n<p><img alt src=\"/csdn/162637089/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        编写一个 sql 查询来查找每个月和每个国家/地区的事务数及其总金额、已批准的事务数及其总金额。</p>\n\n<p>        以 <strong>任意顺序</strong> 返回结果表。</p>\n\n<p>        查询结果格式如下所示。</p>\n\n<p><img alt src=\"/csdn/162637089/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 解题<strong>&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">SELECT\n    DATE_FORMAT(trans_date, &#39;%Y-%m&#39;) AS month,\n    country,\n    COUNT(*) AS trans_count,\n    SUM(IF(state &#61; &#39;approved&#39;, 1, 0)) AS approved_count,\n    SUM(amount) AS trans_total_amount,\n    SUM(IF(state &#61; &#39;approved&#39;, amount, 0)) AS approved_total_amount\nFROM Transactions\nGROUP BY month, country;</code></pre>\n\n<h2 id=\"%E5%9B%9B%E3%80%81%E5%AD%A6%E4%B9%A0%E5%BB%BA%E8%AE%AE%EF%BC%88%E5%88%B7%E9%A2%98%20%2B%20%E5%B7%A5%E4%BD%9C%E4%B8%A4%E5%A5%97%E6%A0%87%E5%87%86%EF%BC%89\">四、为什么说这道题高度写实&#xff1f;贴合普通人数据分析 3 大痛点</h2>\n\n<h4>痛点 1&#xff1a;多指标混合统计&#xff0c;既要全局总量&#xff0c;又要细分状态拆分</h4>\n\n<p>        现实报表几乎不会只输出单一指标&#xff0c;领导同时想看「全盘流水」和「有效成交」。 很多初学者会犯的错误&#xff1a;写两条 SQL 分别查全量、审批单&#xff0c;再手动合并&#xff1b;而真实工作中&#xff0c;一条<code>IF</code>条件聚合就能同时算出两类指标&#xff0c;是分析师必备基础写法。</p>\n\n<h4>痛点 2&#xff1a;时间维度标准化&#xff0c;统一年月格式是报表刚需</h4>\n\n<p>        数据库存储日期是<code>yyyy-MM-dd</code>&#xff0c;但月度看板、Excel 复盘只需要年月。 <code>DATE_FORMAT</code>格式化日期是 90% 时间类报表的固定开头&#xff0c;不管是销售、用户、交易数据&#xff0c;都需要先压缩到年月 / 季度&#xff0c;这是刷题很少强调、但工作天天用的基础函数。</p>\n\n<h4>痛点 3&#xff1a;双维度分组&#xff08;时间 &#43; 分类&#xff09;是最普遍的汇总需求</h4>\n\n<p>        单按月、单按国家的报表很少&#xff0c;绝大多数业务都需要<strong>时间 &#43; 地区 / 品类 / 渠道</strong>双层分组。 <code>GROUP BY 时间, 分类字段</code>是日常报表出现频率最高的分组结构&#xff0c;这道题刚好把这个核心模板完整展示</p>\n\n<h2>五、刷题启示&#xff1a;别只追求难题&#xff0c;吃透贴近业务的基础 SQL</h2>\n\n<p>很多人沉迷窗口函数、复杂多表 JOIN 难题&#xff0c;却忽略这类极简、高频、高度贴合职场的基础聚合题</p>\n\n<ul><li>复杂难题面试才偶尔考&#xff1b;</li><li><code>GROUP BY</code> &#43; 条件聚合 &#43; 日期格式化&#xff0c;是入职后每天都要写的基础代码</li></ul>\n\n        ",
+      "localImages": [
+        "/csdn/162637089/01.webp",
+        "/csdn/162637089/02.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:47.088Z"
+    },
+    "162672107": {
+      "id": "162672107",
+      "title": "力扣-高频 SQL 50 题（基础版）-1789. 员工的直属部门",
+      "summary": "一张表里有多种不同的处理逻辑，就像是收集数据有人上传了错误的答案一样，使用union关键词来解决这类问题",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162672107",
+      "postTime": 1783423074000,
+      "createTime": 1783421603000,
+      "updateTime": 1783423098000,
+      "publishedAt": "2026-07-07",
+      "updatedAt": "2026-07-07",
+      "views": 185,
+      "likes": 5,
+      "comments": 0,
+      "favorites": 4,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Employee (\n    employee_id INT,\n    department_id INT,\n    primary_flag VARCHAR(1),\n    PRIMARY KEY (employee_id, department_id)\n);</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Employee (employee_id, department_id, primary_flag)\nVALUES\n(1, 1, &#39;N&#39;),\n(2, 1, &#39;Y&#39;),\n(2, 2, &#39;N&#39;),\n(3, 3, &#39;N&#39;),\n(4, 2, &#39;N&#39;),\n(4, 3, &#39;Y&#39;),\n(4, 4, &#39;N&#39;);</code></pre>\n\n<p><img alt src=\"/csdn/162672107/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        一个员工可以属于多个部门。当一个员工加入<strong>超过一个部门</strong>的时候&#xff0c;他需要决定哪个部门是他的直属部门。请注意&#xff0c;当员工只加入一个部门的时候&#xff0c;那这个部门将默认为他的直属部门&#xff0c;虽然表记录的值为<code>&#39;N&#39;</code>.</p>\n\n<p>        请编写解决方案&#xff0c;查出员工所属的直属部门。</p>\n\n<p>        返回结果 <strong>没有顺序要求</strong> 。</p>\n\n<p>        返回结果格式如下例子所示&#xff1a;</p>\n\n<p><img alt src=\"/csdn/162672107/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<p><strong>        </strong>这道题真的很魔鬼&#xff0c;就像是实际中有大量人写反了是非对错&#xff0c;但是我们处理SQL的又必须纠正过来&#xff0c;然后还没有权限更改原数据库&#xff1a;同一张表内存在多套完全不同的判定逻辑&#xff0c;不能用单一<code>WHERE</code>条件统一处理。 如果强行写子查询、窗口函数&#xff0c;新手很难读懂&#xff1b;而用 UNION 把两类员工拆开分别查询&#xff0c;逻辑一刀切开&#xff0c;可读性直接拉满</p>\n\n<pre>\n<code class=\"language-sql\">-- 第一部分&#xff1a;多部门&#xff0c;有Y标记的员工\nSELECT employee_id, department_id\nFROM Employee\nWHERE primary_flag &#61; &#39;Y&#39;\n\nUNION\n\n-- 第二部分&#xff1a;只有单个部门、无Y标记的员工\nSELECT employee_id, department_id\nFROM Employee\nGROUP BY employee_id\nHAVING COUNT(*) &#61; 1;</code></pre>\n\n<h2>四、UNION 核心知识点铺垫&#xff1a;</h2>\n\n<ol><li><code>UNION</code>&#xff1a;合并多条 SELECT 结果&#xff0c;<strong>自动去重</strong>&#xff08;本题两类无重复员工&#xff0c;去重无影响&#xff09;</li><li><code>UNION ALL</code>&#xff1a;直接拼接结果&#xff0c;不做去重校验&#xff0c;性能更高&#xff1b;若确定两边无重复推荐用</li><li>使用前提&#xff1a;多条 SELECT 查询的<strong>列数量、字段类型、顺序完全一致</strong></li><li>适用场景&#xff1a;多套互斥筛选逻辑&#xff0c;拆分代码降低理解成本</li></ol>\n\n\n\n        ",
+      "localImages": [
+        "/csdn/162672107/01.webp",
+        "/csdn/162672107/02.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:45.573Z"
+    },
+    "162790925": {
+      "id": "162790925",
+      "title": "力扣-高频 SQL 50 题（基础版）-1164. 指定日期的产品价格",
+      "summary": "利用分组获取每个产品最晚修改日期，元组匹配得到更新后的价格；通过NOT IN筛选无更新的产品赋值默认值 10，最后 UNION 合并结果",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162790925",
+      "postTime": 1783751278000,
+      "createTime": 1783750582000,
+      "updateTime": 1783751279000,
+      "publishedAt": "2026-07-11",
+      "updatedAt": "2026-07-11",
+      "views": 409,
+      "likes": 13,
+      "comments": 0,
+      "favorites": 5,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Products(\n    product_id INT,\n    new_price INT,\n    change_date DATE,\n    PRIMARY KEY (product_id, change_date) --联合主键\n);\n\n(product_id, change_date) 是此表的主键&#xff08;具有唯一值的列组合&#xff09;。\n这张表的每一行分别记录了 某产品 在某个日期 更改后 的新价格。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Products (product_id, new_price, change_date)\nVALUES\n(1, 20, &#39;2019-08-14&#39;),\n(2, 50, &#39;2019-08-14&#39;),\n(1, 30, &#39;2019-08-15&#39;),\n(1, 35, &#39;2019-08-16&#39;),\n(2, 65, &#39;2019-08-17&#39;),\n(3, 20, &#39;2019-08-18&#39;);</code></pre>\n\n<p><img alt src=\"/csdn/162790925/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>一开始&#xff0c;所有产品价格都为 10。</p>\n\n<p>编写一个解决方案&#xff0c;找出在 <code>2019-08-16</code><strong> </strong>所有产品的价格。</p>\n\n<p>以 <strong>任意顺序 </strong>返回结果表。</p>\n\n<p>结果格式如下例所示。</p>\n\n<p><img alt src=\"/csdn/162790925/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<p>        使用前几个例题讲解过的 union 关键词来做这道题很简单&#xff0c;把表的提取拆分为两个逻辑&#xff1a;<br>\n第 1 部分&#xff1a;拿到 8‑16 之前有更新的产品最终价格 和 第 2 部分&#xff1a;取出 8‑16 前从来没有修改过价格的产品&#xff0c;默认价格 &#61; 10&#xff0c;</p>\n\n<p>        内层子查询&#xff1a;<code>GROUP BY product_id</code>获取每个产品在<code>2019‑08‑16</code>之前最晚的修改日期&#xff1b;返回格式 <code>(product_id,最后修改日期)&#xff0c;</code>外层利用元组匹配&#xff1a;只有<code>product_id</code>和<code>change_date</code>同时匹配内层结果&#xff0c;取出对应的<code>new_price</code>&#xff0c;也就是截止 8‑16 最新价格</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect product_id,new_price price\nfrom Products\nwhere (product_id,change_date) in (\n    select product_id, MAX(change_date)\n    from Products\n    where change_date&lt;&#61;&#39;2019-08-16&#39;\n    group by product_id\n)\n\nunion\n\nselect product_id,10 price\nfrom Products\nwhere (product_id) not in (\n    select product_id\n    from Products\n    where change_date&lt;&#61;&#39;2019-08-16&#39;\n    group by product_id\n)</code></pre>\n\n\n\n        ",
+      "localImages": [
+        "/csdn/162790925/01.webp",
+        "/csdn/162790925/02.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:41.782Z"
+    },
+    "162791717": {
+      "id": "162791717",
+      "title": "力扣-高频 SQL 50 题（基础版）-1204. 最后一个能进入巴士的人",
+      "summary": "刚开始学习窗口函数时，大部分人只会记住OVER搭配函数的语法，做题时完全不知道怎么结合业务场景。通过这道题明白了：窗口函数第一步只负责计算生成新列，第二步外层再做筛选，做题分两步走就不会混乱。以后遇到顺序累加问题，直接套用 SUM() OVER(ORDER BY xxx) 模板即可",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162791717",
+      "postTime": 1783755078000,
+      "createTime": 1783752184000,
+      "updateTime": 1783755079000,
+      "publishedAt": "2026-07-11",
+      "updatedAt": "2026-07-11",
+      "views": 553,
+      "likes": 17,
+      "comments": 0,
+      "favorites": 3,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2> \n<pre><code class=\"language-sql\">CREATE TABLE Queue(\n    person_id INT,\n    person_name VARCHAR(20),\n    weight INT,\n    turn INT,\n    PRIMARY KEY(person_id)\n);</code></pre> \n<pre><code class=\"language-sql\">INSERT INTO Queue(person_id,person_name,weight,turn)\nVALUES\n(5,&#39;Alice&#39;,250,1),\n(4,&#39;Bob&#39;,175,5),\n(3,&#39;Alex&#39;,350,2),\n(6,&#39;John Cena&#39;,400,3),\n(1,&#39;Winston&#39;,500,6),\n(2,&#39;Marie&#39;,200,4);</code></pre> \n<p><img alt src=\"/csdn/162791717/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p> \n<p><img alt src=\"/csdn/162791717/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p> \n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2> \n<blockquote> \n <p>        有一队乘客在等着上巴士。然而&#xff0c;巴士有<code>1000</code>  <strong>千克</strong> 的重量限制&#xff0c;所以其中一部分乘客可能无法上巴士。</p> \n <p>        编写解决方案找出 <strong>最后一个</strong> 上巴士且不超过重量限制的乘客&#xff0c;并报告 <code>person_name</code> 。题目测试用例确保顺位第一的人可以上巴士且不会超重。</p> \n <p>返回结果格式如下所示。</p> \n <p><img alt src=\"/csdn/162791717/03.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p> \n</blockquote> \n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2> \n<p>        这道题如果没有窗口函数基础的话&#xff0c;连第一步都写不去&#xff0c;更别说后面还有 取 total_weight &lt;&#61;1000 的最后那条数据 的逻辑了&#xff0c;建议先学一遍文章 <a href=\"https://blog.csdn.net/2402_88047672/article/details/148129718?ops_request_misc=&request_id=&biz_id=102&utm_term=%E7%AA%97%E5%8F%A3%E5%87%BD%E6%95%B0&utm_medium=distribute.pc_search_result.none-task-blog-2~all~sobaiduweb~default-2-148129718.142^v102^pc_search_result_base6&spm=1018.2226.3001.4187\" title=\"窗口函数\">窗口函数</a>&#xff0c;其实这道题还很仁慈&#xff0c;那个简化的表就是暗示我们要使用窗口函数</p> \n<pre><code class=\"language-sql\"># Write your MySQL query statement below \nselect person_name\nfrom (\n    select person_name,sum(weight) over(order by turn) total_weight\n    from Queue \n) t\nwhere total_weight&lt;&#61;1000\nORDER BY total_weight DESC\nLIMIT 1;</code></pre> \n<blockquote> \n <p>        本题核心考点是窗口函数实现累计求和。</p> \n <ol><li>利用 SUM(weight) OVER(ORDER BY turn) &#xff0c;按照上车顺序turn依次累加体重。这里OVER 内部书写 ORDER BY&#xff0c;默认窗口范围为 UNBOUNDED PRECEDING AND CURRENT ROW &#xff0c;实现逐行累计&#xff1b;</li><li>将窗口函数的计算结果放到子查询里面&#xff08;窗口函数别名不能直接用于WHERE条件&#xff09;&#xff1b;</li><li>筛选出总重量 total_weight &lt;&#61;1000 的记录&#xff1b;</li><li>将符合条件的数据按照累计重量降序排序&#xff0c;LIMIT 1取出最后一个成功上车的乘客</li></ol> \n</blockquote> \n<h2>五、总结</h2> \n<blockquote> \n <p>        刚开始学习窗口函数时&#xff0c;大部分人只会记住<code>OVER</code>搭配函数的语法&#xff0c;做题时完全不知道怎么结合业务场景。通过这道题明白了&#xff1a;窗口函数第一步只负责计算生成新列&#xff0c;第二步外层再做筛选&#xff0c;做题分两步走就不会混乱。以后遇到顺序累加问题&#xff0c;直接套用 <code>SUM() OVER(ORDER BY xxx) </code>模板即可</p> \n</blockquote> \n\n        ",
+      "localImages": [
+        "/csdn/162791717/01.webp",
+        "/csdn/162791717/02.webp",
+        "/csdn/162791717/03.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:36.463Z"
+    },
+    "162840471": {
+      "id": "162840471",
+      "title": "力扣-高频 SQL 50 题（基础版）-1321. 餐馆营业额变化增长",
+      "summary": "原始明细数据 → 聚合到最小统计维度（按天 / 按月） → 窗口函数做滑动计算；7‑日移动平均、近 30 天销售额、连续 7‑日用户留存、近半年订单统计，全部都是这套思路：",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162840471",
+      "postTime": 1783924772000,
+      "createTime": 1783921684000,
+      "updateTime": 1783924774000,
+      "publishedAt": "2026-07-13",
+      "updatedAt": "2026-07-13",
+      "views": 651,
+      "likes": 26,
+      "comments": 0,
+      "favorites": 4,
+      "hasOriginal": true,
+      "columns": [
+        "13189159",
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Customer (\n    customer_id INT,\n    name VARCHAR(20),\n    visited_on DATE,\n    amount INT,\n    PRIMARY KEY (customer_id, visited_on)  -- 联合主键\n);</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Customer (customer_id, name, visited_on, amount)\nVALUES\n(1, &#39;Jhon&#39;, &#39;2019-01-01&#39;, 100),\n(2, &#39;Daniel&#39;, &#39;2019-01-02&#39;, 110),\n(3, &#39;Jade&#39;, &#39;2019-01-03&#39;, 120),\n(4, &#39;Khaled&#39;, &#39;2019-01-04&#39;, 130),\n(5, &#39;Winston&#39;, &#39;2019-01-05&#39;, 110),\n(6, &#39;Elvis&#39;, &#39;2019-01-06&#39;, 140),\n(7, &#39;Anna&#39;, &#39;2019-01-07&#39;, 150),\n(8, &#39;Maria&#39;, &#39;2019-01-08&#39;, 80),\n(9, &#39;Jaze&#39;, &#39;2019-01-09&#39;, 110),\n(1, &#39;Jhon&#39;, &#39;2019-01-10&#39;, 130),\n(3, &#39;Jade&#39;, &#39;2019-01-10&#39;, 150);</code></pre>\n\n<p><img alt src=\"/csdn/162840471/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        你是餐馆的老板&#xff0c;现在你想分析一下可能的营业额变化增长&#xff08;每天至少有一位顾客&#xff09;。</p>\n\n<p>计算以 7 天&#xff08;某日期 &#43; 该日期前的 6 天&#xff09;为一个时间段的顾客消费平均值。                                <code>average_amount</code> 要 <strong>保留两位小数。</strong></p>\n\n<p>        结果按 <code>visited_on</code> <strong>升序排序</strong>。</p>\n\n<p>        返回结果格式的例子如下</p>\n\n<p><img alt src=\"/csdn/162840471/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<p>        你做这道题没思路的根本原因&#xff1a;</p>\n\n<blockquote>\n<ul><li>原始表粒度是&#xff1a;<strong>顾客 &#43; 某天</strong>&#xff0c;同一天可能有多条记录&#xff0c;不能直接拿来算 7‑天总和&#xff0c;<strong>第一步必须先聚合出每天总营业额</strong>&#xff0c;这一步你经常想不到。本题原始表对应最细粒度原始流水表&#xff08;事实表 Fact‑Table&#xff09;</li><li>本题是典型<strong>滑动窗口&#xff08;rolling‑window&#xff09;</strong>&#xff0c;必须学会&#xff1a;<code>SUM(...) OVER(ORDER BY 日期 ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)</code>。\n\t<ul><li><code>6 PRECEDING</code>&#xff1a;前面 6 行&#xff1b;<code>CURRENT ROW</code>当前行&#xff0c;一共 7 行&#xff0c;对应 7 天&#xff1b;题目条件保证每天都有顾客&#xff0c;日期连续&#xff0c;用 ROWS 完全没问题。</li></ul>\n\t</li><li>窗口函数会对前面不足 7 行的行&#xff08;前 6 天&#xff09;也计算结果&#xff0c;最后要过滤掉前 6 天&#xff0c;<strong>只保留第 7 天及以后的数据</strong>。</li></ul>\n</blockquote>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nwith daily_total as(\n     --第一层&#xff1a;优先分组&#xff0c;得到每一天只有1条记录&#xff0c;单日总消费&#xff0c;这一步必不可少\n    select visited_on,sum(amount) daily_amount\n    from Customer\n    group BY visited_on\n),seven_day as(\n    --第二层&#xff1a;在已经去重的每日数据上执行窗口函数&#xff0c;此时每一天只有一行&#xff0c;ROWS才等价7天\n    select visited_on,sum(daily_amount) over(order by visited_on rows between 6 preceding and current row) seven_amount\n    from daily_total\n)\nselect visited_on,seven_amount amount,round(seven_amount/7,2) average_amount\nfrom seven_day\nwhere visited_on &gt;&#61; DATE_ADD((SELECT MIN(visited_on) FROM daily_total), INTERVAL 6 DAY)</code></pre>\n\n<h2 id=\"%E5%9B%9B%E3%80%81%E5%AD%A6%E4%B9%A0%E5%BB%BA%E8%AE%AE%EF%BC%88%E5%88%B7%E9%A2%98%20%2B%20%E5%B7%A5%E4%BD%9C%E4%B8%A4%E5%A5%97%E6%A0%87%E5%87%86%EF%BC%89\">四、学习建议&#xff08;刷题 &#43; 工作两套标准&#xff09;</h2>\n\n<h4>真实生产环境分层&#xff08;数据仓库四层分层&#xff1a;ODS‑DWD‑DWS‑ADS&#xff09;&#xff0c;这才是工作常态&#xff1a;</h4>\n\n<ol><li><strong>ODS 层&#xff08;贴源层&#xff0c;对应本题 Customer&#xff09;</strong>&#xff1a;原样同步业务数据库的数据&#xff0c;粒度最细&#xff0c;每条用户当天消费一条记录&#xff1b;</li><li><strong>DWD 层&#xff08;明细层&#xff09;</strong>&#xff1a;做清洗&#xff0c;剔除脏数据&#xff0c;比如 amount 负数、日期为空的数据&#xff1b;</li><li><strong>DWS 层&#xff08;汇总层&#xff09;&#xff1a;对应 daily_total</strong>&#xff0c;定时执行 SQL&#xff0c;按日期聚合每日总营业额&#xff0c;生成一张物理日汇总表 <code>dws_day_sales</code>&#xff0c;每天只有一行&#xff1b;\n\t<ul><li>这里不是每次查询的时候动态 group by&#xff0c;而是凌晨定时任务提前计算好&#xff1b;</li></ul>\n\t</li><li><strong>ADS 层&#xff08;应用层&#xff09;对应 seven‑day 窗口计算</strong>&#xff1a;基于 DWS 每日汇总表&#xff0c;计算 7‑天滑动均值、近 30 天销售额&#xff0c;存入结果表&#xff0c;给报表平台或者 BI 展示&#xff1b;</li></ol>\n\n<h2>五、总结</h2>\n\n<ol><li>遇到滑动统计&#xff0c;第一步<strong>先聚合最小粒度&#xff08;按天&#xff09;</strong>&#xff1b;</li><li>滑动窗口优先记住&#xff1a;<code>ROWS BETWEEN x PRECEDING AND CURRENT ROW</code>&#xff1b;</li><li>窗口计算完之后&#xff0c;<strong>过滤前面行数不足的数据</strong>&#xff0c;这两步组合就是 SQL 滑动题的固定套路&#xff0c;以后再遇到类似题目就不会毫无思路。</li></ol>\n\n<blockquote>\n<ul><li>7‑日移动平均、近 30 天销售额、连续 7‑日用户留存、近半年订单统计&#xff0c;全部都是这套思路&#xff1a;\n\t<blockquote>\n\t<p>原始明细数据 → 聚合到最小统计维度&#xff08;按天 / 按月&#xff09; → 窗口函数做滑动计算&#xff1b;</p>\n\t</blockquote>\n\t</li><li>面试里很多 SQL 题目都是把数据仓库 DWS‑ADS 层的逻辑压缩成单条 SQL&#xff1b;\n\t<ul><li>工作里把 CTE 临时表拆成物理分层表&#xff1b;</li><li>做题里把分层逻辑写进子查询或者 CTE。</li></ul>\n\t</li></ul>\n</blockquote>\n\n        ",
+      "localImages": [
+        "/csdn/162840471/01.webp",
+        "/csdn/162840471/02.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:34.864Z"
+    },
+    "162845772": {
+      "id": "162845772",
+      "title": "力扣-高频 SQL 50 题（基础版）-585. 2016年的投资",
+      "summary": "熟练掌握 MySQL 进阶公共表表达式 with",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162845772",
+      "postTime": 1783932677000,
+      "createTime": 1783932240000,
+      "updateTime": 1783932679000,
+      "publishedAt": "2026-07-13",
+      "updatedAt": "2026-07-13",
+      "views": 379,
+      "likes": 16,
+      "comments": 0,
+      "favorites": 6,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Insurance(\n    pid INT PRIMARY KEY,\n    tiv_2015 FLOAT,\n    tiv_2016 FLOAT,\n    lat FLOAT,\n    lon FLOAT\n);\n\npid 是这张表的主键(具有唯一值的列)。\n表中的每一行都包含一条保险信息&#xff0c;其中&#xff1a;\npid 是投保人的投保编号。\ntiv_2015 是该投保人在 2015 年的总投保金额&#xff0c;tiv_2016 是该投保人在 2016 年的总投保金额。\nlat 是投保人所在城市的纬度。题目数据确保 lat 不为空。\nlon 是投保人所在城市的经度。题目数据确保 lon 不为空。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Insurance(pid, tiv_2015, tiv_2016, lat, lon)\nVALUES\n(1,10,5,10,10),\n(2,20,20,20,20),\n(3,10,30,20,20),\n(4,10,40,40,40);</code></pre>\n\n<p><img alt src=\"/csdn/162845772/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        编写解决方案报告 2016 年 (<code>tiv_2016</code>) 所有满足下述条件的投保人的投保金额之和&#xff1a;</p>\n\n<ul><li>他在 2015 年的投保额 (<code>tiv_2015</code>) 至少跟一个其他投保人在 2015 年的投保额相同。</li><li>他所在的城市必须与其他投保人都不同&#xff08;也就是说 (<code>lat, lon</code>) 不能跟其他任何一个投保人完全相同&#xff09;。</li></ul>\n\n<p>        <code>tiv_2016</code> 四舍五入的 <strong>两位小数</strong> 。</p>\n\n<p>        查询结果格式如下例所示</p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nwith tiv as(\n    -- 找出2015投保金额出现不止1次的tiv_2015值\n    select tiv_2015\n    from Insurance\n    group by tiv_2015\n    having count(*)!&#61;1\n),loc as(\n    -- 找出只出现过1次的经纬度组合\n    select lat,lon \n    from Insurance\n    group by lat,lon \n    having count(*)&#61;1\n)\nselect round(sum(tiv_2016),2) tiv_2016\nfrom Insurance\nWHERE\n    tiv_2015 IN (SELECT tiv_2015 FROM tiv)\n    AND (lat, lon) IN (SELECT lat, lon FROM loc);</code></pre>\n\n<h2>四、总结</h2>\n\n<ol><li>IN后面只能接&#xff1a;</li></ol>\n\n<ul><li>常量集合&#xff1a;IN (10,20,30)&#xff1b;</li><li>带括号的子查询&#xff1a;IN (select 列 from CTE名)&#xff1b;</li><li>❌错误写法&#xff1a;IN 表名&#xff0c;MySQL 不允许&#xff1b;</li></ul>\n\n<blockquote>\n<p>select lat,lon <br>\nfrom Insurance<br>\ngroup by lat,lon <br>\nhaving count(*)&#61;1</p>\n</blockquote>\n\n        ",
+      "localImages": [
+        "/csdn/162845772/01.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:32.367Z"
+    },
+    "162850869": {
+      "id": "162850869",
+      "title": "力扣-高频 SQL 50 题（基础版）-185. 部门工资前三高的所有员工-困难",
+      "summary": "最简单的困难题，却也最考验基础，只学习简单的查询可以不行，还要深入 MySQL 进阶！！！",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162850869",
+      "postTime": 1784022516000,
+      "createTime": 1783952870000,
+      "updateTime": 1784022533000,
+      "publishedAt": "2026-07-14",
+      "updatedAt": "2026-07-14",
+      "views": 267,
+      "likes": 10,
+      "comments": 0,
+      "favorites": 3,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">-- 创建员工表\nCREATE TABLE Employee (\n    id INT PRIMARY KEY,\n    name VARCHAR(20),\n    salary INT,\n    departmentId INT\n);\n\nid 是该表的主键列(具有唯一值的列)。\ndepartmentId 是 Department 表中 ID 的外键&#xff08;reference 列&#xff09;。\n该表的每一行都表示员工的ID、姓名和工资。它还包含了他们部门的ID。\n\n-- 创建部门表\nCREATE TABLE Department (\n    id INT PRIMARY KEY,\n    name VARCHAR(20)\n);\n\nid 是该表的主键列(具有唯一值的列)。\n该表的每一行表示部门ID和部门名。</code></pre>\n\n<pre>\n<code class=\"language-sql\">-- 插入员工数据\nINSERT INTO Employee(id, name, salary, departmentId)\nVALUES\n(1, &#39;Joe&#39;, 85000, 1),\n(2, &#39;Henry&#39;, 80000, 2),\n(3, &#39;Sam&#39;, 60000, 2),\n(4, &#39;Max&#39;, 90000, 1),\n(5, &#39;Janet&#39;, 69000, 1),\n(6, &#39;Randy&#39;, 85000, 1),\n(7, &#39;Will&#39;, 70000, 1);\n\n-- 插入部门数据\nINSERT INTO Department(id, name)\nVALUES\n(1, &#39;IT&#39;),\n(2, &#39;Sales&#39;);</code></pre>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        公司的主管们感兴趣的是公司每个部门中谁赚的钱最多。一个部门的 <strong>高收入者</strong> 是指一个员工的工资在该部门的 <strong>不同</strong> 工资中 <strong>排名前三</strong> 。</p>\n\n<p>        编写解决方案&#xff0c;找出每个部门中 <strong>收入高的员工</strong> 。</p>\n\n<p>        以 <strong>任意顺序</strong> 返回结果表。</p>\n\n<p>        返回结果格式如下所示。</p>\n\n<p><img alt src=\"/csdn/162850869/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<p>        难度何在&#xff1f;只要你接触过with 和窗口函数&#xff0c;这道题就是分分钟的事情&#xff0c;这也算“困难”吗&#xff0c;都没有前面几道情景题有难度</p>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nwith rank1 as(\n    select dense_rank() over(PARTITION BY departmentId ORDER BY salary DESC) new_id,\n    e.name Employee,salary Salary,d.name Department\n    from Employee e\n    join Department d on e.departmentId&#61;d.id\n)\nselect Department,Employee,Salary\nfrom rank1\nwhere new_id&lt;&#61;3\norder by Salary</code></pre>\n\n<p>客观分层评价&#xff1a;</p>\n\n<ul><li>对于只学过基础<code>GROUP BY、JOIN、子查询</code>&#xff0c;没有接触窗口函数的同学&#xff1a;<strong>超级难</strong>&#xff0c;MySQL5.7 版本的关联子查询写法很难自己写出来&#xff1b;</li><li>如果你掌握了<code>PARTITION BY &#43; DENSE_RANK()</code>&#xff0c;它就变成中等题&#xff0c;套路固定&#xff1b;</li><li>本题真正的难点有两处&#xff1a;\n\t<ol><li>三个排名函数<code>DENSE_RANK() / RANK() / ROW_NUMBER()</code>区分&#xff0c;很多人分不清用哪一个&#xff0c;本题一旦误用<code>RANK()</code>就直接做错&#xff1b;</li><li>审题陷阱&#xff1a;<strong>依据去重之后的薪资排名&#xff0c;不是按员工个体排名</strong>&#xff0c;90% 新手都会理解错误&#xff1b;</li><li>MySQL5.7 环境下没有窗口函数&#xff0c;只能写关联子查询&#xff0c;逻辑绕&#xff0c;新手很难独立写出来。</li></ol>\n\t</li></ul>\n\n        ",
+      "localImages": [
+        "/csdn/162850869/01.webp"
+      ],
+      "truncated": false,
+      "contentStatus": "synced",
+      "bodySyncedAt": "2026-12-18T12:38:21.320Z"
+    },
+    "162879499": {
+      "id": "162879499",
+      "title": "力扣-高频 SQL 50 题（基础版）-1527. 患某种疾病的患者",
+      "summary": "考察 MySQL 中正则表达式的使用场景，难点在于要规避部分匹配问题",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162879499",
+      "postTime": 1784022950000,
+      "createTime": 1784022605000,
+      "updateTime": 1784022951000,
+      "publishedAt": "2026-07-14",
+      "updatedAt": "2026-07-14",
+      "views": 311,
+      "likes": 13,
+      "comments": 0,
+      "favorites": 3,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <p><strong>摘要&#xff1a;</strong>本文讲解了一个 MySQL 数据库查询问题&#xff1a;从 <code>Patients</code> 表中筛选出患有 I 类糖尿病&#xff08;疾病代码前缀为 <code>DIAB1</code>&#xff09;的患者信息。文章首先提供了完整的建表与插入数据 SQL 语句&#xff0c;然后明确了查询需求&#xff0c;接着通过思路分析指出核心难点在于精确匹配以空格分隔的疾病代码&#xff0c;并给出了使用正则表达式 <code>REGEXP &#39;^DIAB1| DIAB1&#39;</code> 的解决方案&#xff0c;最后进行了总结。</p>\n\n<h2 id=\"E4 B8 80 E3 80 81 E5 AE 8C E6 95 B4 E5 BB BA E8 A1 A8 20SQL EF\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Patients (\n    patient_id INT PRIMARY KEY,\n    patient_name VARCHAR(20),\n    conditions VARCHAR(100)\n);\n\n在 SQL 中&#xff0c;patient_id &#xff08;患者 ID&#xff09;是该表的主键。\n&#39;conditions&#39; &#xff08;疾病&#xff09;包含 0 个或以上的疾病代码&#xff0c;以空格分隔。\n这个表包含医院中患者的信息。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Patients(patient_id, patient_name, conditions)\nVALUES\n(1, &#39;Daniel&#39;, &#39;YFEV COUGH&#39;),\n(2, &#39;Alice&#39;, &#39;&#39;),\n(3, &#39;Bob&#39;, &#39;DIAB100 MYOP&#39;),\n(4, &#39;George&#39;, &#39;ACNE DIAB100&#39;),\n(5, &#39;Alain&#39;, &#39;DIAB201&#39;);</code></pre>\n\n<p><img alt src=\"/csdn/162879499/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"E4 BA 8C E3 80 81 C2 A0 E9 9C 80 E6 B1 82 EF BC 9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>查询患有 I 类糖尿病的患者 ID &#xff08;patient_id&#xff09;、患者姓名&#xff08;patient_name&#xff09;以及其患有的所有疾病代码&#xff08;conditions&#xff09;。I 类糖尿病的代码总是包含前缀 <code>DIAB1</code> 。</p>\n\n<p>按 <strong>任意顺序</strong> 返回结果表。</p>\n\n<p>查询结果格式如下示例所示。</p>\n\n<p><img alt src=\"/csdn/162879499/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"E4 B8 89 E3 80 81 20 E6 80 9D E8 B7 AF E4 B8 8E E8 A7 A3 E9\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<h4>思路分析</h4>\n\n<p>经过分析核心难点&#xff1a;<code>conditions</code>里面多个疾病以空格隔开&#xff0c;<code>DIAB1</code>必须是一个完整疾病的开头&#xff0c;不能匹配 <code>XDIAB100</code>这种情况。</p>\n\n<ol><li>合法情况&#xff1a;\n\t<ul><li>字符串开头就是 DIAB1&#xff1a;<code>DIAB100 MYOP</code>&#xff1b;</li><li>前面是空格然后 DIAB1&#xff1a;<code>ACNE DIAB100</code>&#xff1b;</li></ul>\n\t</li><li>非法情况&#xff1a;<code>XYZDIAB100</code>&#xff0c;前面是字母&#xff0c;不能匹配。</li></ol>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect * from Patients \nwhere conditions REGEXP &#39;^DIAB1| DIAB1&#39;;</code></pre>\n\n<ul><li><code>^DIAB1</code>&#xff1a;整个字符串以 DIAB1 开头&#xff1b;</li><li><code>DIAB1</code>&#xff1a;DIAB1 前面有空格&#xff1b; 二者满足其一即可。</li></ul>\n\n<h2>四、总结</h2>\n\n<p>        以后遇到被分隔的多值字段筛选独立项&#xff0c;优先考虑正则表达式</p>\n\n        ",
+      "localImages": [
+        "/csdn/162879499/01.webp",
+        "/csdn/162879499/02.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:47:01.073Z"
+    },
+    "162879893": {
+      "id": "162879893",
+      "title": "力扣-高频 SQL 50 题（基础版）-196. 删除重复的电子邮箱",
+      "summary": "很多同学只会写 SELECT 查询，不会写 DELETE 删除语句，面试很容易失分",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162879893",
+      "postTime": 1784118837000,
+      "createTime": 1784023910000,
+      "updateTime": 1784371654000,
+      "publishedAt": "2026-07-15",
+      "updatedAt": "2026-07-18",
+      "views": 240,
+      "likes": 6,
+      "comments": 0,
+      "favorites": 9,
+      "hasOriginal": true,
+      "columns": [
+        "13189159",
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Person(\n    id INT PRIMARY KEY,\n    email VARCHAR(40)\n);\n\nid 是该表的主键列(具有唯一值的列)。\n该表的每一行包含一封电子邮件。电子邮件将不包含大写字母。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Person(id, email)\nVALUES\n(1, &#39;john&#64;example.com&#39;),\n(2, &#39;bob&#64;example.com&#39;),\n(3, &#39;john&#64;example.com&#39;);</code></pre>\n\n<p><img alt src=\"/csdn/162879893/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        编写解决方案<strong> 删除</strong> 所有重复的电子邮件&#xff0c;只保留一个具有最小 <code>id</code> 的唯一电子邮件。</p>\n\n<p>        &#xff08;对于 SQL 用户&#xff0c;请注意你应该编写一个 <code>DELETE</code> 语句而不是 <code>SELECT</code> 语句。&#xff09;</p>\n\n<p>        &#xff08;对于 Pandas 用户&#xff0c;请注意你应该直接修改 <code>Person</code> 表。&#xff09;</p>\n\n<p>        运行脚本后&#xff0c;显示的答案是 <code>Person</code> 表。驱动程序将首先编译并运行您的代码片段&#xff0c;然后再显示 <code>Person</code> 表。<code>Person</code> 表的最终顺序 <strong>无关紧要</strong> 。</p>\n\n<p>        返回结果格式如下示例所示</p>\n\n<p><img alt src=\"/csdn/162879893/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<h4>方案 1&#xff1a;联表删除&#xff08;推荐本题首选&#xff09;</h4>\n\n<pre>\n<code class=\"language-sql\">DELETE p1\nFROM Person p1\nJOIN Person p2 ON p1.email &#61; p2.email AND p1.id &gt; p2.id;</code></pre>\n\n<p>        优点&#xff1a;代码简短&#xff0c;逻辑直观&#xff1b;<code>p1.id&gt;p2.id</code>代表删掉更大 id 保留最小的那个。</p>\n\n<h4>方案 2&#xff1a;子查询过滤</h4>\n\n<pre>\n<code class=\"language-sql\">DELETE FROM Person\nWHERE id NOT IN (\n    SELECT min_id FROM (SELECT MIN(id) min_id FROM Person GROUP BY email) t\n);</code></pre>\n\n<pre>\n<code class=\"language-sql\">易错坑&#xff08;90% 新手踩坑&#xff09;&#xff1a;\nDELETE FROM Person \nWHERE id NOT IN (SELECT MIN(id) FROM Person GROUP BY email);</code></pre>\n\n<p>        You can&#39;t specify target table &#39;Person&#39; for update in FROM clause</p>\n\n<p>        原因&#xff1a;MySQL 不允许在同一语句中既删除这张表&#xff0c;又直接查询这张表&#xff0c;必须嵌套一层派生表</p>\n\n<h2>四、总结</h2>\n\n<ul><li>去重保留最小主键&#xff1a;优先用联表<code>DELETE JOIN</code>写法&#xff1b;</li><li>使用<code>NOT IN</code>方案必须嵌套一层子查询规避 MySQL 语法限制&#xff1b;</li><li>Leet‑Code 这道题属于简单题&#xff0c;但是很多同学只会写 SELECT 查询&#xff0c;不会写 DELETE 删除语句&#xff0c;面试很容易失分</li></ul>\n\n        ",
+      "localImages": [
+        "/csdn/162879893/01.webp",
+        "/csdn/162879893/02.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:46:48.494Z"
+    },
+    "162880222": {
+      "id": "162880222",
+      "title": "力扣-高频 SQL 50 题（基础版）-1661. 每台机器",
+      "summary": "本题的难点不在于排序取值，而是很多同学忽略：LIMIT OFFSET取不到数据时只会返回空集合，必须外层嵌套查询才会返回NULL；本文提供 3 种解法，并给出获取第 N 高薪水的通用模板",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162880222",
+      "postTime": 1784046155000,
+      "createTime": 1784025480000,
+      "updateTime": 1784046163000,
+      "publishedAt": "2026-07-15",
+      "updatedAt": "2026-07-15",
+      "views": 189,
+      "likes": 5,
+      "comments": 0,
+      "favorites": 3,
+      "hasOriginal": true,
+      "columns": [
+        "13189159",
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Employee(\n    id INT PRIMARY KEY,\n    salary INT\n);\n\nid 是这个表的主键。\n表的每一行包含员工的工资信息。</code></pre>\n\n<pre>\n<code class=\"language-sql\">-- 示例1数据\nINSERT INTO Employee(id, salary) VALUES (1,100),(2,200),(3,300);\n-- 示例2数据\n-- INSERT INTO Employee(id, salary) VALUES (1,100);</code></pre>\n\n<p><img alt src=\"/csdn/162880222/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162880222/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        查询并返回 <code>Employee</code> 表中第二高的 <strong>不同</strong> 薪水 。如果不存在第二高的薪水&#xff0c;查询应该返回 <code>null(Pandas 则返回 None)</code> 。</p>\n\n<p>        查询结果如下例所示。</p>\n\n<p><img alt src=\"/csdn/162880222/03.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<p><img alt src=\"/csdn/162880222/04.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<h4>题意拆解&#xff08;核心两点&#xff09;</h4>\n\n<ol><li>先要拿到<strong>去重之后的薪资</strong>&#xff0c;再取排名第 2 高的值&#xff1b;</li><li>如果不存在第二高&#xff08;比如只有 1 种薪资&#xff09;&#xff0c;结果返回<code>null</code>&#xff1b;</li><li>注意&#xff1a;<code>LIMIT 1 OFFSET 1</code>取不到值的时候只会返回空集合&#xff0c;MySQL 外层包一层<code>SELECT</code>才会变成<code>NULL</code>&#xff0c;这是本题最大的坑</li></ol>\n\n<h4>方法 1&#xff1a;MySQL 通用经典写法</h4>\n\n<pre>\n<code class=\"language-sql\">SELECT (\n    SELECT DISTINCT salary\n    FROM Employee\n    ORDER BY salary DESC\n    LIMIT 1 OFFSET 1\n) AS SecondHighestSalary;</code></pre>\n\n<blockquote>\n<p>逐段解析</p>\n\n<ol><li><code>DISTINCT salary</code>&#xff1a;去掉重复薪资&#xff1b;</li><li><code>ORDER BY salary DESC</code>&#xff1a;薪资从高到低排序&#xff1b;</li><li><code>LIMIT 1 OFFSET 1</code>&#xff1a;跳过第 1 条&#xff0c;取后面 1 条&#xff08;也就是第二高&#xff09;&#xff1b;</li></ol>\n</blockquote>\n\n<p>        很新颖的格式不是吗&#xff1f;</p>\n\n<p>        正常我们写 SQL&#xff1a;<strong>SELECT 字段 FROM 表</strong>&#xff0c;而这里&#xff1a;<strong>SELECT (内层select语句) AS SecondHighestSalary;  </strong>这里括号里的内容叫做<strong>标量子查询&#xff08;scalar subquery&#xff09;&#xff0c;</strong>这种子查询有一个硬性约束&#xff1a;</p>\n\n<blockquote>\n<p>括号里的子查询最多只能返回<strong>1 行 1 列</strong>的值&#xff1b;</p>\n\n<ul><li>返回 1 行 1 列&#xff1a;把里面的值拿出来&#xff0c;当做外层 SELECT 的一个常量值&#xff1b;</li><li>子查询查询不到结果&#xff08;0 行&#xff09;&#xff0c;MySQL 会返回 <code>NULL</code>&#xff1b;</li><li>如果子查询返回 2 行及以上数据&#xff0c;MySQL 直接报错 <code>Subquery returns more than 1 row</code></li></ul>\n</blockquote>\n\n<p>        外层 <code>SELECT( ... )</code> 的处理逻辑&#xff1a;</p>\n\n<ol><li>内层返回 1 行 1 列&#xff1a;外层把这一个值拿出来作为查询结果&#xff1b;</li><li>内层查询不到任何数据&#xff08;0 行&#xff09;&#xff1a;MySQL 规定&#xff1a;<strong>标量子查询结果为空&#xff0c;整体返回 NULL</strong>&#xff0c;正好匹配题目要求&#xff1b;</li><li><code>AS SecondHighestSalary</code> 是给这一列设置列名。</li></ol>\n\n<p>        你可以把它类比成&#xff1a;</p>\n\n<blockquote>\n<p>SELECT 200 AS SecondHighestSalary;</p>\n</blockquote>\n\n<p>只不过刚才那个解答的<code>200</code>不是写死的常量&#xff0c;而是由括号里的子查询动态计算出来的值</p>\n\n<h5>坑 1&#xff1a;直接写下面这段代码是错误写法&#xff08;大量新手都会写&#xff09;</h5>\n\n<pre>\n<code class=\"language-sql\">-- 错误&#xff01;没有外层包裹&#xff0c;没有第二高的时候返回空行&#xff0c;不是NULL&#xff0c;LeetCode判错\nSELECT DISTINCT salary AS SecondHighestSalary\nFROM Employee\nORDER BY salary DESC\nLIMIT 1 OFFSET 1;</code></pre>\n\n<blockquote>\n<p>原理&#xff1a;<code>SELECT … LIMIT</code>如果匹配不到行&#xff0c;返回空结果集&#xff0c;而题目要求返回<code>null</code>&#xff1b;把整个子查询放到外层<code>SELECT(子查询)</code>里面&#xff0c;MySQL 会自动把空结果转换成<code>NULL</code></p>\n</blockquote>\n\n<h5>坑 2&#xff1a;DISTINCT绝对不能漏掉</h5>\n\n<p>        如果数据是 <code>100,100,200</code>&#xff0c;不去重的话排序之后&#xff1a; 100、100、200&#xff0c;<code>OFFSET 1</code>拿到 100&#xff0c;答案就错了&#xff0c;必须先去重</p>\n\n<h5>通用做题模板&#xff08;取第 N 高薪水万能公式&#xff09;</h5>\n\n<pre>\n<code class=\"language-sql\">SELECT (\n    SELECT DISTINCT salary\n    FROM Employee\n    ORDER BY salary DESC\n    LIMIT 1 OFFSET N - 1\n) AS NthHighestSalary;</code></pre>\n\n<h4>方法 2&#xff1a;MySQL‑8.0 窗口函数写法&#xff08;做题进阶写法&#xff09;</h4>\n\n<p>        利用<code>DENSE_RANK()</code>排名&#xff0c;去重之后排名&#xff0c;筛选<code>rn &#61; 2</code>&#xff1a;</p>\n\n<p>        这样的写法其实非常非常巧妙&#xff1a;明明子查询再 WHERE rn &#61; 2 只有一条数据&#xff0c;再来一个 max 是不是很不对劲&#xff1f;然而就是利用 max 函数的特性&#xff01;&#xff01;我们回到 <strong>场景 2&#xff1a;不存在第二高薪资&#xff08;示例 2&#xff1a;只有 100&#xff09;&#xff0c;</strong>WHERE rn &#61; 2过滤之后&#xff0c;里面是空结果集&#xff0c;没有任何一行数据。如果写SELECT salary FROM t WHERE rn &#61; 2&#xff1a;返回空结果集&#xff08;空行&#xff09;&#xff0c;Leet‑Code 判定错误&#xff0c;题目要求返回NULL&#xff1b;但是聚合函数MAX(空集合)在 MySQL 里的规则&#xff1a;当里面没有数据时&#xff0c;MAX 会返回 NULL&#xff0c;刚好符合题目要求&#xff01;&#xff01;&#xff01;</p>\n\n<blockquote>\n<p>        一句话总结&#xff1a; 当匹配到数据时&#xff1a;<code>MAX(单个值)&#61;原值</code>&#xff1b; 匹配不到数据时&#xff1a;</p>\n\n<p><code>MAX(空集合)&#61;NULL</code>&#xff1b; 外层写<code>MAX()</code>就是专门用来处理「没有第二高的时候返回 NULL」&#xff01;</p>\n</blockquote>\n\n<pre>\n<code class=\"language-sql\">SELECT MAX(salary) AS SecondHighestSalary\nFROM (\n    SELECT DISTINCT salary, DENSE_RANK() OVER(ORDER BY salary DESC) rn\n    FROM Employee\n) t\nWHERE rn &#61; 2;</code></pre>\n\n<ul><li>拓展&#xff1a;取第 N 高的薪水&#xff0c;就写<code>rn &#61; N</code>。</li></ul>\n\n<ul></ul>\n\n<h4>方法 3&#xff1a;MySQL5.7 子查询思路&#xff08;不用 LIMIT&#xff09;</h4>\n\n<p>        找出比最高工资小的里面的最大值&#xff0c;就是第二高&#xff1a;</p>\n\n<pre>\n<code class=\"language-sql\">SELECT MAX(salary) AS SecondHighestSalary\nFROM Employee\nWHERE salary &lt; (SELECT MAX(salary) FROM Employee);</code></pre>\n\n<ul><li>只有 1 个薪资的时候&#xff0c;<code>WHERE</code>条件全部不成立&#xff0c;<code>MAX</code>返回<code>null</code>&#xff0c;简洁高效&#xff1b;</li><li>缺点&#xff1a;这个写法只适合取第二名&#xff0c;如果要取第 4、第 5 名就不适用。</li></ul>\n\n<h2>四、总结</h2>\n\n<ul><li><code>LIMIT 1 OFFSET k</code>取不到数据时返回空行&#xff0c;想要得到<code>NULL</code>&#xff0c;必须把子查询放到外层<code>SELECT(子查询)</code>&#xff1b;</li><li>做排名类题目&#xff1a;<code>DISTINCT</code>去重是前提&#xff0c;否则并列值会干扰排名&#xff1b;</li><li>通用公式&#xff1a;第<code>N</code>高薪水设置<code>OFFSET N‑1</code>&#xff1b;</li><li>面试拓展&#xff1a;面试官大概率继续问第 N 高薪水&#xff0c;记住万能模板即可。</li></ul>\n\n        ",
+      "localImages": [
+        "/csdn/162880222/01.webp",
+        "/csdn/162880222/02.webp",
+        "/csdn/162880222/03.webp",
+        "/csdn/162880222/04.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:46:51.548Z"
+    },
+    "162882908": {
+      "id": "162882908",
+      "title": "力扣-高频 SQL 50 题（基础版）-1484. 按日期分组销售产品",
+      "summary": "日常开发里分组拼接字符串属于高频业务场景，比如按日期汇总商品、分组整理标签名称",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162882908",
+      "postTime": 1784118793000,
+      "createTime": 1784039473000,
+      "updateTime": 1784371673000,
+      "publishedAt": "2026-07-15",
+      "updatedAt": "2026-07-18",
+      "views": 273,
+      "likes": 9,
+      "comments": 0,
+      "favorites": 4,
+      "hasOriginal": true,
+      "columns": [
+        "13185754"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Activities (\n    sell_date DATE,\n    product VARCHAR(30)\n);\n\n该表没有主键(具有唯一值的列)。它可能包含重复项。\n此表的每一行都包含产品名称和在市场上销售的日期。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Activities(sell_date, product)\nVALUES\n(&#39;2020-05-30&#39;,&#39;Headphone&#39;),\n(&#39;2020-06-01&#39;,&#39;Pencil&#39;),\n(&#39;2020-06-02&#39;,&#39;Mask&#39;),\n(&#39;2020-05-30&#39;,&#39;Basketball&#39;),\n(&#39;2020-06-01&#39;,&#39;Bible&#39;),\n(&#39;2020-06-02&#39;,&#39;Mask&#39;),\n(&#39;2020-05-30&#39;,&#39;T-Shirt&#39;);</code></pre>\n\n<p><img alt src=\"/csdn/162882908/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>        编写解决方案找出每个日期、销售的不同产品的数量及其名称。<br>\n        每个日期的销售产品名称应按词典序排列。<br>\n        返回按 <code>sell_date</code> 排序的结果表。<br>\n        结果表结果格式如下例所示。</p>\n\n<p><img alt src=\"/csdn/162882908/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<h4>题目要求拆解</h4>\n\n<ol><li>按照<code>sell_date</code>分组&#xff1b;</li><li><code>num_sold</code>&#xff1a;当天<strong>去重之后</strong>产品的个数&#xff1b;</li><li><code>products</code>&#xff1a;当天去重后的产品&#xff0c;字典升序排列&#xff0c;用逗号拼接&#xff1b;</li><li>最终结果按<code>sell_date</code>升序排序。</li></ol>\n\n<h4>两个关键&#xff1a;</h4>\n\n<ol><li><code>GROUP_CONCAT(字段 ORDER BY 字段 ASC SEPARATOR &#39;,&#39;)</code> 分组之后&#xff0c;把多行的字符串拼接成一行&#xff0c;<code>ORDER BY</code>可以指定拼接时的字典顺序&#xff1b;</li><li><code>COUNT(DISTINCT product)</code>&#xff1a;分组前必须先去重&#xff1a;同一天同一个产品重复出现只算 1 次。</li></ol>\n\n<h4>完整 AC 代码</h4>\n\n<pre>\n<code class=\"language-sql\">SELECT\n    sell_date,\n    COUNT(DISTINCT product) num_sold,\n    GROUP_CONCAT(DISTINCT product ORDER BY product SEPARATOR &#39;,&#39;) products\nFROM Activities\nGROUP BY sell_date\nORDER BY sell_date;</code></pre>\n\n<h4>分步演示&#xff0c;拿示例数据推演</h4>\n\n<p>        原始数据&#xff1a;</p>\n\n<table><thead><tr><th>sell_date</th><th>product</th></tr></thead><tbody><tr><td>2020-05-30</td><td>Headphone</td></tr><tr><td>2020-06-01</td><td>Pencil</td></tr><tr><td>2020-06-02</td><td>Mask</td></tr><tr><td>2020-05-30</td><td>Basketball</td></tr><tr><td>2020-06-01</td><td>Bible</td></tr><tr><td>2020-06-02</td><td>Mask</td></tr><tr><td>2020-05-30</td><td>T-Shirt</td></tr></tbody></table>\n\n<blockquote>\n<p>针对 <code>2020‑05‑30</code>&#xff1a;</p>\n\n<p>去重之后产品&#xff1a;<code>Basketball, Headphone, T‑Shirt</code></p>\n\n<ul><li><code>COUNT(DISTINCT product)</code> → 3&#xff1b;</li><li><code>GROUP_CONCAT</code>拼接得到 <code>Basketball,Headphone,T‑Shirt</code>。</li></ul>\n\n<p>2020‑06‑02&#xff1a;</p>\n\n<p>去重之后只有<code>Mask</code>&#xff0c;数量为 1。</p>\n</blockquote>\n\n<h2 id=\"%E5%9B%9B%E3%80%81%E5%AD%A6%E4%B9%A0%E5%BB%BA%E8%AE%AE%EF%BC%88%E5%88%B7%E9%A2%98%20%2B%20%E5%B7%A5%E4%BD%9C%E4%B8%A4%E5%A5%97%E6%A0%87%E5%87%86%EF%BC%89\">四、总结</h2>\n\n<blockquote>\n<p>group_concat(distinct 列 order by 列 asc separator &#39;分隔符&#39;)</p>\n</blockquote>\n\n<ul><li>不加<code>DISTINCT</code>&#xff1a;重复值都会拼接进去&#xff1b;</li><li><code>ORDER BY </code>可以控制拼接时的排序顺序&#xff0c;完美契合本题字典序&#xff1b;</li><li><code>SEPARATOR &#39;符号&#39;</code>&#xff1a;默认分隔符是逗号&#xff0c;也可以改成空格或者别的字符</li></ul>\n\n<h2>五、拓展&#xff08;面试知识点&#xff09;</h2>\n\n<ol><li>MySQL 默认<code>GROUP_CONCAT</code>拼接字符串长度有限制&#xff08;默认 1024 字符&#xff09;&#xff0c;超长会被截断&#xff1b;真实业务里超长场景需要修改系统参数&#xff1b;</li><li>8.0 版本没有别的替代方案&#xff0c;分组拼接字符串<code>GROUP_CONCAT</code>是 MySQL 专属核心函数</li></ol>\n\n\n\n        ",
+      "localImages": [
+        "/csdn/162882908/01.webp",
+        "/csdn/162882908/02.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:46:44.400Z"
+    },
+    "162883328": {
+      "id": "162883328",
+      "title": "力扣-高频 SQL 50 题（基础版）-1327. 列出指定时间段内所有的下单产品",
+      "summary": "日常统计月度销量是开发高频场景，关于月份数据 date_format(order_date,'%Y-%m')",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162883328",
+      "postTime": 1784046109000,
+      "createTime": 1784042068000,
+      "updateTime": 1784046111000,
+      "publishedAt": "2026-07-15",
+      "updatedAt": "2026-07-15",
+      "views": 341,
+      "likes": 11,
+      "comments": 0,
+      "favorites": 2,
+      "hasOriginal": true,
+      "columns": [],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n          <h2 id=\"%E4%B8%80%E3%80%81%E5%AE%8C%E6%95%B4%E5%BB%BA%E8%A1%A8%20SQL%EF%BC%88MySQL%20%E8%AF%AD%E6%B3%95%EF%BC%89%EF%BC%9A\"><strong>一、完整建表 SQL&#xff08;MySQL 语法&#xff09;&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\">CREATE TABLE Products (\n    product_id INT PRIMARY KEY,\n    product_name VARCHAR(50),\n    product_category VARCHAR(30)\n);\n\nproduct_id 是该表主键(具有唯一值的列)。\n该表包含该公司产品的数据。\n\nCREATE TABLE Orders (\n    product_id INT,\n    order_date DATE,\n    unit INT\n);\n\n该表可能包含重复行。\nproduct_id 是表单 Products 的外键&#xff08;reference 列&#xff09;。\nunit 是在日期 order_date 内下单产品的数目。</code></pre>\n\n<pre>\n<code class=\"language-sql\">INSERT INTO Products(product_id, product_name, product_category)\nVALUES\n(1, &#39;Leetcode Solutions&#39;, &#39;Book&#39;),\n(2, &#39;Jewels of Stringology&#39;, &#39;Book&#39;),\n(3, &#39;HP&#39;, &#39;Laptop&#39;),\n(4, &#39;Lenovo&#39;, &#39;Laptop&#39;),\n(5, &#39;Leetcode Kit&#39;, &#39;T-shirt&#39;);\n\nINSERT INTO Orders(product_id, order_date, unit)\nVALUES\n(1, &#39;2020-02-05&#39;, 60),\n(1, &#39;2020-02-10&#39;, 70),\n(2, &#39;2020-01-18&#39;, 30),\n(2, &#39;2020-02-11&#39;, 80),\n(3, &#39;2020-02-17&#39;, 2),\n(3, &#39;2020-02-24&#39;, 3),\n(4, &#39;2020-03-01&#39;, 20),\n(4, &#39;2020-03-04&#39;, 30),\n(4, &#39;2020-03-04&#39;, 60),\n(5, &#39;2020-02-25&#39;, 50),\n(5, &#39;2020-02-27&#39;, 50),\n(5, &#39;2020-03-01&#39;, 50);</code></pre>\n\n<p><img alt src=\"/csdn/162883328/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<h2 id=\"%E4%BA%8C%E3%80%81%C2%A0%E9%9C%80%E6%B1%82%EF%BC%9A\">二、 <strong>需求&#xff1a;</strong></h2>\n\n<blockquote>\n<p>写一个解决方案&#xff0c;要求获取在 2020 年 2 月份下单的数量不少于 100 的产品的名字和数目。</p>\n\n<p>返回结果表单的 <strong>顺序无要求 </strong>。</p>\n\n<p>查询结果的格式如下。</p>\n\n<p><img alt src=\"/csdn/162883328/02.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n</blockquote>\n\n<h2 id=\"%E4%B8%89%E3%80%81%20%E6%80%9D%E8%B7%AF%E4%B8%8E%E8%A7%A3%E9%A2%98%EF%BC%9A\">三、 思路与解题<strong>&#xff1a;</strong></h2>\n\n<pre>\n<code class=\"language-sql\"># Write your MySQL query statement below\nselect p.product_name,SUM(o.unit) unit\nfrom Orders o\njoin Products p on p.product_id&#61;o.product_id\nwhere date_format(o.order_date,&#39;%Y-%m&#39;)&#61;&#39;2020-02&#39;\ngroup by o.product_id\nhaving SUM(o.unit)&gt;&#61;100</code></pre>\n\n<blockquote>\n<h4>逐行解析</h4>\n\n<ol><li><code>JOIN</code>关联两张表&#xff0c;通过<code>product_id</code>把产品名称和订单数量关联起来&#xff1b;</li><li><code>WHERE DATE_FORMAT(order_date, &#39;%Y‑%m&#39;) &#61; &#39;2020‑02&#39;</code>&#xff1a;只选取 2020‑02 月份的订单&#xff1b;补充&#xff1a;也可以写成 <code>order_date BETWEEN &#39;2020-02-01&#39; AND &#39;2020-02-29&#39;</code>。</li><li><code>GROUP BY p.product_id, p.product_name</code>&#xff1a;按产品分组&#xff1b;MySQL 开启严格模式&#xff0c;<code>GROUP BY</code>必须把非聚合字段放到分组条件里面&#xff1b;</li><li><code>SUM(o.unit)</code>&#xff1a;计算同一个商品 2 月份下单总数&#xff1b;</li><li><code>HAVING SUM(o.unit) &gt;&#61;100</code>&#xff1a;分组之后过滤总和大于等于 100&#xff1b;</li></ol>\n\n<blockquote>\n<p>重点区分&#xff1a;</p>\n\n<ul><li><code>WHERE</code>&#xff1a;分组<strong>之前</strong>过滤行&#xff1b;</li><li><code>HAVING</code>&#xff1a;分组<strong>之后</strong>对聚合结果过滤&#xff0c;这里必须用<code>HAVING</code>&#xff0c;不能写在 WHERE 里面</li></ul>\n</blockquote>\n</blockquote>\n\n<h2 id=\"%E5%9B%9B%E3%80%81%E5%AD%A6%E4%B9%A0%E5%BB%BA%E8%AE%AE%EF%BC%88%E5%88%B7%E9%A2%98%20%2B%20%E5%B7%A5%E4%BD%9C%E4%B8%A4%E5%A5%97%E6%A0%87%E5%87%86%EF%BC%89\">四、总结</h2>\n\n<p>        日期筛选两种写法&#xff1a;</p>\n\n<blockquote>\n<ol><li>DATE_FORMAT(order_date,&#39;%Y-%m&#39;) &#61; &#39;2020-02&#39;</li><li>order_date &gt;&#61; &#39;2020-02-01&#39; AND order_date &lt; &#39;2020-03-01&#39;</li></ol>\n\n<p>        第二种写法索引可以生效&#xff0c;生产环境优先选择第二种&#xff1b;</p>\n</blockquote>\n\n        ",
+      "localImages": [
+        "/csdn/162883328/01.webp",
+        "/csdn/162883328/02.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:46:56.937Z"
+    },
+    "162912239": {
+      "id": "162912239",
+      "title": "LeetCode - 动态规划（基础版）- 746. 使用最小花费爬楼梯",
+      "summary": "最小花费爬楼梯，是 70 爬楼梯的进阶题型。分析贪心算法为什么在本题失效，带领推导 dp 状态转移方程；给出数组 DP 和空间压缩两种 Java 代码，剖析fu费时机这个易错点，巩固动态规划解题思路，帮你区分贪心和 DP 的适用场景",
+      "url": "https://blog.csdn.net/2401_87001231/article/details/162912239",
+      "postTime": 1784118670000,
+      "createTime": 1784116068000,
+      "updateTime": 1797593087000,
+      "publishedAt": "2026-07-15",
+      "updatedAt": "2026-12-18",
+      "views": 310,
+      "likes": 3,
+      "comments": 0,
+      "favorites": 5,
+      "hasOriginal": true,
+      "columns": [
+        "13190128"
+      ],
+      "sourceMissing": false,
+      "contentStatus": "synced",
+      "html": "\n                    <h2 id=\"%E9%A2%98%E7%9B%AE%E6%8F%8F%E8%BF%B0\"><strong>一、</strong>题目描述&#xff1a;</h2>\n\n<blockquote>\n<p>        给你一个整数数组 <code>cost</code> &#xff0c;其中 <code>cost[i]</code> 是从楼梯第 <code>i</code> 个台阶向上爬需要支付的费用。一旦你支付此费用&#xff0c;即可选择向上爬一个或者两个台阶。</p>\n\n<p>        你可以选择从下标为 <code>0</code> 或下标为 <code>1</code> 的台阶开始爬楼梯。</p>\n\n<p>        请你计算并返回达到楼梯顶部的最低花费</p>\n</blockquote>\n\n<blockquote>\n<p><strong>示例 1&#xff1a;</strong></p>\n\n<pre>\n<strong>输入&#xff1a;</strong>cost &#61; [10,<em><strong>15</strong></em>,20]\n<strong>输出&#xff1a;</strong>15\n<strong>解释&#xff1a;</strong>你将从下标为 1 的台阶开始。\n- 支付 15 &#xff0c;向上爬两个台阶&#xff0c;到达楼梯顶部。\n总花费为 15 。\n</pre>\n\n<p><strong>示例 2&#xff1a;</strong></p>\n\n<pre>\n<strong>输入&#xff1a;</strong>cost &#61; [<em><strong>1</strong></em>,100,<em><strong>1</strong></em>,1,<em><strong>1</strong></em>,100,<em><strong>1</strong></em>,<em><strong>1</strong></em>,100,<em><strong>1</strong></em>]\n<strong>输出&#xff1a;</strong>6\n<strong>解释&#xff1a;</strong>你将从下标为 0 的台阶开始。\n- 支付 1 &#xff0c;向上爬两个台阶&#xff0c;到达下标为 2 的台阶。\n- 支付 1 &#xff0c;向上爬两个台阶&#xff0c;到达下标为 4 的台阶。\n- 支付 1 &#xff0c;向上爬两个台阶&#xff0c;到达下标为 6 的台阶。\n- 支付 1 &#xff0c;向上爬一个台阶&#xff0c;到达下标为 7 的台阶。\n- 支付 1 &#xff0c;向上爬两个台阶&#xff0c;到达下标为 9 的台阶。\n- 支付 1 &#xff0c;向上爬一个台阶&#xff0c;到达楼梯顶部。\n总花费为 6 。\n</pre>\n\n\n\n<p><strong>提示&#xff1a;</strong></p>\n\n<ul><li><code>2 &lt;&#61; cost.length &lt;&#61; 1000</code></li><li><code>0 &lt;&#61; cost[i] &lt;&#61; 999</code></li></ul>\n</blockquote>\n\n<h2 id=\"%E8%A7%A3%E9%A2%98%E6%80%9D%E8%B7%AF\"><strong>二、</strong>解题思路&#xff1a;</h2>\n\n<h3 id=\"%E6%80%9D%E8%B7%AF%E5%88%86%E6%9E%90\">2.1 思路分析</h3>\n\n<h4>2.1.1 引导</h4>\n\n<p>        看着简单示例2 真的很像每次简单每次二选一取最小&#xff08;错误想法&#xff09;。以示例 1&#xff1a;cost &#61; [10,15,20] &#xff0c;如果你局部贪心&#xff1a;每一步眼前选花费最少的&#xff0c;短期看着划算&#xff0c;但后面会被迫踩高额 20 的台阶&#xff0c;全局开销变大</p>\n\n<p>        <strong><code>cost[i]</code>&#xff1a;站在第<code>i</code>台阶&#xff0c;只有付了<code>cost[i]</code>&#xff0c;你才能往后跳 1 阶或者 2 阶</strong></p>\n\n<p><strong>        </strong>这个条件很明显就是使用递归&#xff0c;所以我们选择动态规划&#xff01;&#xff01;&#xff01;</p>\n\n<blockquote>\n<p><strong>贪心只看当下&#xff1b;动态规划是从全局角度选择最小值</strong>。</p>\n\n<p>贪心在这里失效&#xff0c;本题满足最优子结构&#xff0c;必须动态规划。</p>\n</blockquote>\n\n<h4>2.1.2 推导状态转移方程&#xff08;最关键&#xff09;</h4>\n\n<p>        想要到达第<code>i</code>台阶&#xff1a;只能从 <code>i‑1</code> 或者 <code>i‑2</code> 台阶跳过来。 而你要离开 <code>i‑1</code> 或者 <code>i‑2</code> 的时候才把费用付掉&#xff0c;<span>状态转移方程写错了的话&#xff0c;代码写得很苦难运行不了&#xff01;&#xff01;</span>&#xff1a;</p>\n\n<p><img alt src=\"/csdn/162912239/01.webp\" referrerpolicy=\"no-referrer\" loading=\"lazy\" decoding=\"async\"></p>\n\n<blockquote>\n<ul><li>若从<code>i‑1</code>台阶跳到楼顶 i&#xff1a;之前到<code>i‑1</code>的花费<code>dp[i‑1]</code> &#43; 离开<code>i‑1</code>要付<code>cost[i‑1]</code>&#xff1b;</li><li>若从<code>i‑2</code>台阶跳到楼顶 i&#xff1a;之前到<code>i‑2</code>的花费<code>dp[i‑2]</code> &#43; 离开<code>i‑2</code>要付<code>cost[i‑2]</code>&#xff1b; 两者取最小值</li></ul>\n</blockquote>\n\n<h4>2.1.3 初始条件</h4>\n\n<blockquote>\n<ul><li><code>dp[0] &#61;0</code>&#xff1a;到达 0 台阶&#xff0c;还没有花钱&#xff1b;</li><li><code>dp[1] &#61;0</code>&#xff1a;到达 1 台阶&#xff0c;同样还没有花钱&#xff1b;只有离开才付费</li></ul>\n</blockquote>\n\n<h3>2.2 Java代码实现</h3>\n\n<h4>        解法 1&#xff1a;数组 DP 版&#xff08;好理解&#xff09;</h4>\n\n<pre>\n<code class=\"language-java\">class Solution {\n    public int minCostClimbingStairs(int[] cost) {\n        int[] dp&#61;new int[cost.length&#43;1];\n        //到达0、1台阶不需要花费\n        dp[0]&#61;0;\n        dp[1]&#61;0;\n        for(int i&#61;2;i&lt;&#61;cost.length;i&#43;&#43;){\n            dp[i]&#61;Math.min(dp[i-1]&#43;cost[i-1],dp[i-2]&#43;cost[i-2]);\n        }\n        return dp[cost.length];\n    }\n}</code></pre>\n\n<h4>        解法 2&#xff1a;状态压缩版&#xff08;面试最优写法&#xff0c;只保留前两项&#xff09;</h4>\n\n<p>        观察式子&#xff1a;<code>dp[i]</code>仅仅依赖<code>dp[i‑1]</code>和<code>dp[i‑2]</code>&#xff0c;舍弃数组只用两个变量&#xff0c;具体怎么写法参考我的 爬楼梯 文章</p>\n\n<h2>三、<strong>自我复盘</strong></h2>\n\n<blockquote>\n<ul><li>和 70 爬楼梯对比&#xff1a;70 题求方案数目&#xff1b;本题求最小花费&#xff0c;核心 DP 思考模式一致&#xff1b;递推式构建是做题核心&#xff1b;</li><li>易错点&#xff1a;付费时机是<strong>离开台阶的时候&#xff0c;而不是到达台阶的时候</strong>&#xff0c;这个条件理解错题目必错&#xff1b;楼顶下标是<code>cost.length</code>&#xff0c;不是数组最后一个下标&#xff1b;</li><li>贪心的局限性&#xff1a;局部最优不等于全局最优&#xff0c;这就是本题不能简单二选一的原因&#xff1b;</li><li>套路延续&#xff1a;dp 只依赖前两项&#xff0c;就可以用两个变量滚动更新&#xff0c;实现状态压缩&#xff1b;</li><li>做题步骤&#xff1a;定义 dp 数组含义 → 推导递推公式 → 设置初始值 → 空间优化</li></ul>\n</blockquote>\n\n                ",
+      "localImages": [
+        "/csdn/162912239/01.webp"
+      ],
+      "truncated": false,
+      "bodySyncedAt": "2026-12-18T12:45:19.961Z"
+    }
+  }
+}
