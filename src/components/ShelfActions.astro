@@ -1,0 +1,68 @@
+---
+// src/components/ShelfActions.astro
+// 详情页的本地书架按钮 + 自动记入已读（localStorage）。不上传、不跨设备。
+import type { ShelfKind } from '../scripts/shelf';
+
+interface Props {
+  kind: ShelfKind;
+  id: string;
+  title: string;
+  url: string;
+  meta?: string;
+}
+const { kind, id, title, url, meta = '' } = Astro.props;
+---
+<div
+  class="shelf-actions"
+  data-kind={kind}
+  data-id={id}
+  data-title={title}
+  data-url={url}
+  data-meta={meta}
+>
+  <button class="btn secondary shelf-toggle" type="button" aria-pressed="false">☆ 加入书架</button>
+  <span class="shelf-status kicker" role="status" aria-live="polite"></span>
+</div>
+
+<script>
+  import { isSaved, isRead, markRead, toggleSaved } from '../scripts/shelf';
+
+  function initBox(box: HTMLElement): void {
+    const kind = box.dataset.kind;
+    const id = box.dataset.id;
+    if (!kind || !id) return;
+    const item = {
+      kind: kind as 'csdn' | 'note' | 'repo',
+      id,
+      title: box.dataset.title || '',
+      url: box.dataset.url || '',
+      meta: box.dataset.meta || '',
+    };
+    const button = box.querySelector('.shelf-toggle') as HTMLButtonElement | null;
+    const status = box.querySelector('.shelf-status') as HTMLElement | null;
+    if (!button) return;
+
+    // 打开详情页即记入本地“看过”。不是书本意义上的“已读完”，只是本地进度。
+    const alreadyRead = isRead(kind, id);
+    markRead(item);
+
+    function render(): void {
+      const saved = isSaved(kind, id);
+      button.textContent = saved ? '★ 已在书架' : '☆ 加入书架';
+      button.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    }
+    function setStatus(text: string): void {
+      if (status) status.textContent = text;
+    }
+
+    render();
+    if (!alreadyRead && status) setStatus('已记入本地已读');
+    button.addEventListener('click', () => {
+      const saved = toggleSaved(item);
+      render();
+      setStatus(saved ? '已加入本地书架' : '已从本地书架移除');
+    });
+  }
+
+  document.querySelectorAll('.shelf-actions').forEach((box) => initBox(box as HTMLElement));
+</script>
