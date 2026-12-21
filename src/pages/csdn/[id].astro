@@ -1,0 +1,137 @@
+---
+// src/pages/csdn/[id].astro
+// CSDN 题解站内全文镜像页：正文与图片来自脚本同步的 csdn.json；
+// canonical 指回 CSDN 原文，原文失效时退回本站自指。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Toc from '../../components/Toc.astro';
+import ListenButton from '../../components/ListenButton.astro';
+import ShelfActions from '../../components/ShelfActions.astro';
+import { csdnPosts, csdnProfileName, csdnProfileUrl, csdnSeriesNav, type CsdnPost } from '../../data/csdn';
+import { highlightCsdnHtml } from '../../data/code';
+
+export function getStaticPaths() {
+  return csdnPosts.map((post) => ({ params: { id: post.id }, props: { post } }));
+}
+interface Props { post: CsdnPost }
+const { post } = Astro.props;
+const seriesLabel = post.columnTitles.length ? post.columnTitles.join('、') : '未分组';
+const hasBody = post.contentStatus === 'synced' && post.html.trim().length > 0;
+const bodyHtml = hasBody ? await highlightCsdnHtml(post.html) : '';
+const nav = csdnSeriesNav(post);
+---
+<BaseLayout
+  title={post.title}
+  description={post.summary || `${post.title} · CSDN 题解站内镜像`}
+  current="csdn"
+  ogImage={`/og/csdn-${post.id}.png`}
+  ogType="article"
+  canonicalUrl={post.sourceMissing ? undefined : post.url}
+>
+  <div class="section-head">
+    <span class="swatch" style="background:var(--ops)"></span>
+    <div>
+      <h1 class="article-heading">{post.title}</h1>
+      <div class="code">CSDN / 刷题 · 更新于 {post.updatedAt} · 约 {post.minutes} 分钟</div>
+    </div>
+    <div class="desc"><a href="/csdn/">← 返回刷题</a></div>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="detail">
+      <div class="detail-main">
+        {post.toc.length > 0 && (
+          <div class="toc-mobile"><Toc items={post.toc} label="本文目录" collapsible /></div>
+        )}
+
+        {post.sourceMissing && (
+          <div class="notice">这个题解在 CSDN 上已查不到（可能被作者删除或平台移除）；下面保留的是上次同步的站内全文与图片。</div>
+        )}
+        {!post.sourceMissing && post.contentStatus !== 'synced' && (
+          <div class="notice">站内全文暂未同步成功，目前只有列表里的元数据；可以先点右侧链接去 CSDN 读原文，下次同步会自动补齐。</div>
+        )}
+        {post.truncated && (
+          <div class="notice">CSDN 原文在抓取时被标记为截断（可能受“关注可见”等限制），这里的内容可能不完整；请以 CSDN 原文为准。</div>
+        )}
+
+        {post.summary && (
+          <div class="guide article-summary csdn-summary"><p>{post.summary}</p></div>
+        )}
+
+        <div class="article-listen">
+          <div class="article-listen-head">
+            <span class="kicker">VOICE / 语音</span>
+            <span class="article-listen-note">服务端分段合成（晓晓音色）；文字会提交到语音服务，音频只在当前页面</span>
+          </div>
+          <ListenButton target=".detail-main" titleSelector=".article-heading" />
+        </div>
+
+        {hasBody ? (
+          <div class="guide csdn-body" set:html={bodyHtml} />
+        ) : (
+          <div class="empty">
+            <div class="empty-mark">+</div>
+            <div>
+              <h3>站内全文还没到位</h3>
+              <p>构建时没能从 CSDN 抓到正文；<a href={post.url} target="_blank" rel="noopener">去 CSDN 阅读原文</a>。缓存补齐后本页会自动出现全文。</p>
+            </div>
+          </div>
+        )}
+
+        {nav.total > 1 && (
+          <>
+            <div class="kicker listen-ignore" style="margin-bottom:6px">系列内 {nav.index + 1}/{nav.total}{nav.series ? ` · ${nav.series.title}` : ''}</div>
+            <nav class="article-nav" aria-label="系列内前后题">
+              {nav.older ? (
+                <a class="article-nav-link prev" href={`/csdn/${nav.older.id}/`}>
+                  <span class="article-nav-dir">← 更早一篇</span>
+                  <span class="article-nav-title">{nav.older.displayTitle}</span>
+                </a>
+              ) : <span></span>}
+              {nav.newer ? (
+                <a class="article-nav-link next" href={`/csdn/${nav.newer.id}/`}>
+                  <span class="article-nav-dir">更新一篇 →</span>
+                  <span class="article-nav-title">{nav.newer.displayTitle}</span>
+                </a>
+              ) : <span></span>}
+            </nav>
+          </>
+        )}
+      </div>
+
+      <aside class="detail-side">
+        <Toc items={post.toc} label="本文目录" class="toc-side" />
+        <div class="h2" style={post.toc.length > 0 ? '' : 'margin-top:0'}>来源信息</div>
+        <div class="repo-meta">
+          <div><span>CSDN 博主</span><a href={csdnProfileUrl} target="_blank" rel="noopener">{csdnProfileName} ↗</a></div>
+          <div><span>专栏</span><span class="csdn-meta-value">{seriesLabel}</span></div>
+          <div><span>更新日期</span>{post.updatedAt}</div>
+          <div><span>阅读</span>{post.views}</div>
+          <div><span>点赞</span>{post.likes}</div>
+        </div>
+        {post.sourceMissing ? (
+          <span class="btn disabled" aria-disabled="true">CSDN 原文已失效</span>
+        ) : (
+          <a class="btn" href={post.url} target="_blank" rel="noopener" style="margin-top:10px">去 CSDN 看原文 ↗</a>
+        )}
+        <a class="btn secondary" href="/csdn/">返回全部刷题</a>
+        <ShelfActions
+          kind="csdn"
+          id={post.id}
+          title={post.displayTitle}
+          url={`/csdn/${post.id}/`}
+          meta={`CSDN · ${post.primaryColumnTitle}`}
+        />
+        {post.columns.length > 0 && (
+          <>
+            <div class="h2">所属专栏</div>
+            <div>
+              {post.columns.map((cid, i) => (
+                <a class="tag" href={`/csdn/#series-${cid}`} style="color:var(--ops)">{post.columnTitles[i] ?? '专栏'}</a>
+              ))}
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
