@@ -4,17 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "node scripts/fetch-github.mjs",
+    "prebuild": "node scripts/fetch-github.mjs && node scripts/fetch-csdn.mjs",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "audio": "python scripts/gen-article-audio.py"
+    "audio": "python scripts/gen-article-audio.py",
+    "csdn": "node scripts/fetch-csdn.mjs --force"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "astro": "^5.18.2",
     "github-slugger": "^2.0.0",
     "marked": "^18.4.2",
-    "satori": "^0.67.0"
+    "satori": "^0.67.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "shiki": "^3.23.0",
+    "sql.js": "^1.17.0"
   }
 }
