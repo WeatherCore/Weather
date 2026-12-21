@@ -1,0 +1,292 @@
+---
+// src/pages/csdn/index.astro
+// 刷题区：全部 CSDN 题解的站内全文入口。按 CSDN 实际专栏分组；
+// 同一篇可属多个专栏时在各专栏下重复出现，未归入任何专栏的放在「未分组」。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { csdnPosts, csdnSeries, csdnProfileName, csdnProfileUrl, csdnSyncedAt, csdnHealth } from '../../data/csdn';
+import { sqlExercises, sql50PlanTotal } from '../../data/sql-practice';
+
+const columnCount = csdnSeries.filter((s) => !s.unassigned).length;
+const unassignedCount = csdnPosts.filter((p) => p.columns.length === 0).length;
+const syncDate = csdnSyncedAt ? String(csdnSyncedAt).slice(0, 10) : '';
+const sqlRunnableCount = sqlExercises.filter((exercise) => exercise.mode === 'run').length;
+const sqlReadonlyCount = sqlExercises.length - sqlRunnableCount;
+const sqlCoverage = Math.min(100, Math.max(0, Math.round((sqlExercises.length / sql50PlanTotal) * 100)));
+const seriesCount = csdnSeries.length;
+const archiveCount = csdnSeries.reduce((sum, series) => sum + series.posts.length, 0);
+const hasHealthIssues = csdnHealth.issues.length > 0;
+
+// 每个专栏固定一个色标：SQL 50 用蓝、拓展思路用琥珀、动态规划用紫、未分组用中性灰。
+const SERIES_TONES = [
+  { accent: 'var(--ops)', tint: 'var(--ops-l)' },
+  { accent: 'var(--jav)', tint: 'var(--jav-l)' },
+  { accent: 'var(--air)', tint: 'var(--air-l)' },
+  { accent: 'var(--etc)', tint: 'var(--etc-l)' },
+];
+function seriesTone(series: { title: string; unassigned?: boolean }, index: number) {
+  if (series.unassigned) return { accent: 'var(--etc)', tint: 'var(--etc-l)' };
+  if (/SQL/i.test(series.title)) return { accent: 'var(--ops)', tint: 'var(--ops-l)' };
+  if (/动态规划/.test(series.title)) return { accent: 'var(--air)', tint: 'var(--air-l)' };
+  if (/拓展|思路/.test(series.title)) return { accent: 'var(--jav)', tint: 'var(--jav-l)' };
+  return SERIES_TONES[index % SERIES_TONES.length];
+}
+const seriesWithTone = csdnSeries.map((series, index) => ({ ...series, tone: seriesTone(series, index) }));
+---
+<BaseLayout
+  title="刷题"
+  description="湖之利耶尼亚的刷题区：CSDN 题解全文镜像，按 CSDN 专栏分组，涵盖力扣高频 SQL 50 题等。"
+  current="csdn"
+  ogImage="/og/csdn.png"
+>
+  <div class="hub">
+    <header class="hub-hero">
+      <div class="hub-hero-main">
+        <p class="hub-eyebrow">
+          <span class="hub-eyebrow-code">IDX / CSDN</span>
+          <span class="hub-eyebrow-rule" aria-hidden="true"></span>
+          <span>PRACTICE ARCHIVE</span>
+        </p>
+        <div class="hub-title-row">
+          <span class="hub-title-mark" aria-hidden="true"></span>
+          <h1>刷题</h1>
+        </div>
+        <p class="hub-tagline">把题解读明白，也把 SQL 亲手写一遍。</p>
+        <p class="hub-lead">
+          来自 CSDN 博客「{csdnProfileName}」的公开题解：全文与图片已镜像到站内，按 CSDN 专栏分组；每篇附原文链接。
+        </p>
+
+        <dl class="hub-metrics" aria-label="刷题区概览">
+          <div class="hub-metric">
+            <dt>篇题解<small>（去重）</small></dt>
+            <dd>{csdnPosts.length}</dd>
+          </div>
+          <div class="hub-metric">
+            <dt>个 CSDN 专栏</dt>
+            <dd>{String(columnCount).padStart(2, '0')}</dd>
+          </div>
+          <div class={`hub-metric${hasHealthIssues ? ' is-warn' : ''}`}>
+            <dt>镜像完好</dt>
+            <dd>{csdnHealth.healthy}<span class="hub-metric-slash">/</span>{csdnHealth.total}</dd>
+          </div>
+        </dl>
+
+        <div class="hub-hero-foot">
+          <a
+            class="hub-source"
+            href={csdnProfileUrl}
+            target="_blank"
+            rel="noopener"
+            aria-label={`打开 CSDN 博主「${csdnProfileName}」的主页（新窗口）`}
+          >
+            <span class="hub-foot-label">来源</span>
+            <span>CSDN · {csdnProfileName}</span>
+            <span class="hub-ext" aria-hidden="true">↗</span>
+          </a>
+          {syncDate && (
+            <span class="hub-foot-item">
+              <span class="hub-foot-label">快照</span>
+              {syncDate}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <aside class="hub-lab" aria-labelledby="hub-lab-title">
+        <div class="hub-lab-top">
+          <span class="hub-lab-code">LAB / SQL 50</span>
+          <span class="hub-lab-badge"><span class="hub-lab-dot" aria-hidden="true"></span>本地判题 · 无需登录</span>
+        </div>
+        <h2 class="hub-lab-title" id="hub-lab-title">SQL 50 练习室</h2>
+        <p class="hub-lab-desc">看会题解，再亲手写一遍。SQLite 在你的浏览器里运行，SQL 与进度都不会上传。</p>
+        <div class="hub-lab-progress">
+          <div class="hub-lab-progress-head">
+            <span>SQL 50 题库收录</span>
+            <strong>{sqlExercises.length}<span> / {sql50PlanTotal}</span></strong>
+          </div>
+          <div
+            class="hub-lab-bar"
+            role="progressbar"
+            aria-label="站内 SQL 50 题库收录进度"
+            aria-valuemin="0"
+            aria-valuemax={sql50PlanTotal}
+            aria-valuenow={sqlExercises.length}
+          >
+            <span style={`width:${sqlCoverage}%`}></span>
+          </div>
+          <div class="hub-lab-progress-foot">
+            <span>{sqlRunnableCount} 道可练</span>
+            <span>{sqlReadonlyCount} 道只读题解</span>
+          </div>
+        </div>
+        <a class="hub-lab-cta" href="/sql/">
+          <span>进入 SQL 50 练习室</span>
+          <span class="hub-lab-cta-arrow" aria-hidden="true">→</span>
+        </a>
+      </aside>
+    </header>
+
+    {hasHealthIssues && (
+      <a class="hub-alert" href="#hub-health">
+        <span class="hub-alert-mark" aria-hidden="true">!</span>
+        <span class="hub-alert-text">
+          <strong>{csdnHealth.issues.length}</strong> 篇文章需要处理：原文失效 {csdnHealth.missingCount} · 原文截断 {csdnHealth.truncatedCount} · 全文未同步 {csdnHealth.pendingCount}
+        </span>
+        <span class="hub-alert-go" aria-hidden="true">查看同步健康 ↓</span>
+      </a>
+    )}
+
+    {seriesWithTone.length > 0 && (
+      <section class="hub-index" aria-labelledby="hub-index-title">
+        <div class="hub-index-head">
+          <h2 class="hub-index-title" id="hub-index-title">
+            <span class="hub-index-code">INDEX /</span> 专栏索引
+          </h2>
+          <p class="hub-index-note">
+            {seriesCount} 个分组 · {archiveCount} 条归档（{csdnPosts.length} 篇去重，{unassignedCount} 篇未分组）。同一篇文章可属多个专栏，会在各专栏下重复出现。
+          </p>
+        </div>
+        <nav class="hub-jump" aria-label="按 CSDN 专栏快速跳转">
+          {seriesWithTone.map((series, index) => (
+            <a
+              class="hub-jump-item"
+              href={`#series-${series.id}`}
+              style={`--accent:${series.tone.accent};--tint:${series.tone.tint}`}
+            >
+              <span class="hub-jump-num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+              <span class="hub-jump-text">
+                <span class="hub-jump-name">{series.title}</span>
+                <span class="hub-jump-meta">{series.unassigned ? '未入 CSDN 专栏' : 'CSDN 专栏'} · {series.posts.length} 篇</span>
+              </span>
+              <span class="hub-jump-arrow" aria-hidden="true">↓</span>
+            </a>
+          ))}
+        </nav>
+      </section>
+    )}
+
+    {seriesWithTone.length > 0 ? seriesWithTone.map((series, index) => (
+      <section
+        class="panel hub-series"
+        id={`series-${series.id}`}
+        aria-labelledby={`hub-series-title-${series.id}`}
+        style={`--accent:${series.tone.accent};--tint:${series.tone.tint}`}
+      >
+        <header class="hub-series-head">
+          <span class="hub-series-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+          <div class="hub-series-heading">
+            <div class="hub-series-code">
+              <span>SERIES / {String(index + 1).padStart(2, '0')}</span> · {series.unassigned ? 'UNGROUPED' : 'CSDN COLUMN'}
+            </div>
+            <h2 class="hub-series-title" id={`hub-series-title-${series.id}`}>{series.title}</h2>
+          </div>
+          <span class="hub-series-count">
+            <strong>{series.posts.length}</strong><span class="hub-series-unit">篇题解</span>
+          </span>
+        </header>
+        <div class="hub-list">
+          {series.posts.map((post) => (
+            <article class="hub-row">
+              <div class="hub-row-main">
+                <h3 class="hub-row-title">
+                  <a href={`/csdn/${post.id}/`} title={post.title}>{post.displayTitle}</a>
+                </h3>
+                {post.summary && <p class="hub-row-summary">{post.summary}</p>}
+                {(post.sourceMissing || post.contentStatus !== 'synced' || post.truncated) && (
+                  <div class="hub-row-badges">
+                    {post.sourceMissing && <span class="badge hot">CSDN 原文已失效</span>}
+                    {!post.sourceMissing && post.contentStatus !== 'synced' && <span class="badge">全文暂未同步</span>}
+                    {post.truncated && <span class="badge">原文截断</span>}
+                  </div>
+                )}
+              </div>
+              <div class="hub-row-meta">
+                <span class="hub-row-date">{post.updatedAt}</span>
+                <span class="hub-row-stats">
+                  <span>约 {post.minutes} 分钟</span>
+                  <span>{post.views} 阅读</span>
+                  <span>{post.likes} 赞</span>
+                </span>
+                {post.sourceMissing ? (
+                  <span class="hub-original disabled">CSDN 原文已失效</span>
+                ) : (
+                  <a
+                    class="hub-original"
+                    href={post.url}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={`在 CSDN 阅读《${post.displayTitle}》原文（新窗口）`}
+                  >
+                    CSDN 原文 <span aria-hidden="true">↗</span>
+                  </a>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )) : (
+      <section class="panel hub-empty">
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>还没有同步到 CSDN 题解</h3>
+            <p>下一次构建或运行 <code>npm run csdn</code> 后，这里会按专栏列出全部文章。</p>
+          </div>
+        </div>
+      </section>
+    )}
+
+    <details class="panel hub-health" id="hub-health" open={hasHealthIssues}>
+      <summary class="hub-health-summary" aria-controls="hub-health-body">
+        <span class="hub-health-idx">SYNC /</span>
+        <span class="hub-health-title">镜像同步</span>
+        <span class="hub-health-spacer" aria-hidden="true"></span>
+        <span class={`hub-health-state${hasHealthIssues ? ' is-warn' : ''}`}>{csdnHealth.healthy}/{csdnHealth.total} 完好</span>
+        <span class="hub-health-stamp">快照 {syncDate || '未知'}</span>
+        <span class="hub-health-caret" aria-hidden="true">▾</span>
+      </summary>
+      <div class="hub-health-body" id="hub-health-body">
+        <p class="hub-health-note">镜像由构建期同步脚本维护，下面只列需要处理的问题；点标题可打开站内镜像核对。</p>
+        {!hasHealthIssues ? (
+          <p class="hub-health-ok">全部镜像完好，没有失效、截断或未同步的文章。</p>
+        ) : (
+          <>
+            <div class="hub-health-stats">
+              <span>原文失效 <strong>{csdnHealth.missingCount}</strong></span>
+              <span>原文截断 <strong>{csdnHealth.truncatedCount}</strong></span>
+              <span>全文未同步 <strong>{csdnHealth.pendingCount}</strong></span>
+            </div>
+            <div class="hub-health-list">
+              {csdnHealth.issues.map((issue) => (
+                <div class="hub-health-row">
+                  <div class="hub-health-main">
+                    <a class="hub-health-link" href={issue.localUrl}>{issue.displayTitle}</a>
+                    <div class="hub-health-badges">
+                      {issue.sourceMissing && <span class="badge hot">CSDN 原文已失效</span>}
+                      {issue.truncated && <span class="badge">原文截断</span>}
+                      {issue.pending && <span class="badge">全文暂未同步</span>}
+                    </div>
+                  </div>
+                  <div class="hub-health-meta">
+                    <span>{issue.updatedAt}</span>
+                    {!issue.sourceMissing && (
+                      <a
+                        class="hub-original"
+                        href={issue.url}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={`在 CSDN 查看《${issue.displayTitle}》原文（新窗口）`}
+                      >
+                        CSDN 原文 <span aria-hidden="true">↗</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </details>
+  </div>
+</BaseLayout>
