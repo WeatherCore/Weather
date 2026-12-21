@@ -1,0 +1,203 @@
+---
+// src/pages/projects/index.astro
+// 工具与项目入口：把“现在就能打开的东西”和几个旗舰项目的案例说明放在一页，
+// 不再让访客在 42 份 README 里自己翻。数据全部来自站内 GitHub 缓存与 README。
+// 视觉延续全站的蓝图/仪表盘语言，但换成卡片式扫读：LIVE 工具卡 + 带索引的案例卡。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { allRepos, githubStats, githubMeta } from '../../data/github';
+import { sections, sectionBySlug } from '../../data/sections';
+import { projectCases } from '../../data/projects';
+
+const repoByName = new Map(allRepos.map((r) => [r.name, r]));
+const tools = allRepos
+  .filter((r) => r.homepage && /^https?:\/\//i.test(r.homepage))
+  .sort((a, b) => a.name.localeCompare(b.name));
+const cases = projectCases
+  .map((c) => ({ ...c, repo: repoByName.get(c.repo) }))
+  .filter((c) => c.repo);
+const liveCount = tools.length;
+const cached = String(githubMeta?.cachedAt ?? '').slice(0, 16).replace('T', ' ');
+
+// 用短缩写做每张工具卡的“蓝图代号”；新仓库没有映射时自动取名称缩写。
+const TOOL_GLYPHS: Record<string, string> = {
+  'csdn-to-pdf': 'C2P',
+  'ipynb-to-pdf': 'I2P',
+  'Cloud-1998': '98',
+};
+const glyphOf = (name: string): string =>
+  TOOL_GLYPHS[name] || name.split(/[-_]/).map((part) => part[0]).join('').slice(0, 3).toUpperCase() || 'T';
+---
+<BaseLayout
+  title="工具与项目"
+  description="可直接体验的在线工具与旗舰项目案例：csdn-to-pdf、ipynb-to-pdf、Cloud-1998，以及 Code-Probe、GalleryMind、格物、PeakPoint 的做法拆解。"
+  current="github"
+  ogImage="/og/projects.png"
+>
+  <div class="section-head">
+    <span class="swatch" style="background:var(--ops)"></span>
+    <div>
+      <h1>工具与项目</h1>
+      <div class="code">IDX / PROJECTS · {liveCount} 个在线工具 · {cases.length} 个精选案例</div>
+    </div>
+    <div class="desc">先试能打开的东西，再看它们是怎么做出来的；完整仓库列表在「更多仓库」。</div>
+  </div>
+
+  <nav class="projects-jump" aria-label="页内快速跳转">
+    <a class="projects-jump-item" href="#tools">
+      <span class="projects-jump-num">01</span><span class="projects-jump-label">在线工具</span><span class="projects-jump-count">{liveCount}</span>
+    </a>
+    <a class="projects-jump-item" href="#cases">
+      <span class="projects-jump-num">02</span><span class="projects-jump-label">旗舰案例</span><span class="projects-jump-count">{cases.length}</span>
+    </a>
+    <a class="projects-jump-item" href="/github/">
+      <span class="projects-jump-num">03</span><span class="projects-jump-label">全部仓库</span><span class="projects-jump-count">{githubStats.displayCount}</span>
+    </a>
+  </nav>
+
+  <section class="panel" id="tools" aria-labelledby="projects-tools-title">
+    <div class="panel-head">
+      <span class="idx">LIVE /</span><span class="title" id="projects-tools-title">现在就能打开</span>
+      <span class="kicker">来自仓库 homepage 的真实在线地址</span>
+      <span class="spacer"></span>
+      <span class="stamp">直接体验 · 不登录</span>
+    </div>
+    <div class="panel-body">
+      <div class="projects-tool-grid">
+        {tools.map((tool, index) => {
+          const sec = sectionBySlug.get(tool.section);
+          const accent = sec?.color ?? 'var(--ops)';
+          return (
+            <article class="projects-tool-card" style={`--accent:${accent}`}>
+              <div class="projects-tool-top">
+                <span class="code">TOOL / {String(index + 1).padStart(2, '0')}</span>
+                <span class="projects-live"><span class="projects-live-dot" aria-hidden="true"></span>LIVE</span>
+              </div>
+              <div class="projects-tool-visual" aria-hidden="true">
+                <span class="projects-tool-glyph">{glyphOf(tool.name)}</span>
+              </div>
+              <div class="projects-tool-body">
+                <div class="projects-tool-kicker">
+                  <span style={`color:${accent}`}>{sec?.code ?? tool.section}</span>
+                  <span>{tool.type.toUpperCase()} · {tool.language ?? '未标语言'}</span>
+                </div>
+                <h2 class="projects-tool-name">{tool.name}</h2>
+                <p class="projects-tool-desc">{tool.shortDescription || tool.description || '这个仓库还没有填描述。'}</p>
+                {tool.topics.length > 0 && (
+                  <div class="projects-tool-topics">
+                    {tool.topics.slice(0, 4).map((topic) => <span class="tag" style={`color:${accent}`}>{topic}</span>)}
+                  </div>
+                )}
+                <div class="projects-tool-actions">
+                  <a
+                    class="btn"
+                    href={tool.homepage!}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={`打开 ${tool.name} 在线工具`}
+                  >打开工具 ↗</a>
+                  <a class="btn secondary" href={`/github/${tool.name}/`}>仓库档案</a>
+                  <a class="btn secondary" href={tool.html_url} target="_blank" rel="noopener" aria-label={`查看 ${tool.name} 的 GitHub 仓库`}>GitHub ↗</a>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="cases" aria-labelledby="projects-cases-title">
+    <div class="panel-head">
+      <span class="idx">CASES /</span><span class="title" id="projects-cases-title">旗舰案例</span>
+      <span class="kicker">问题 → 做法 → 可核对的事实</span>
+      <span class="spacer"></span>
+      <span class="stamp">4 个案例 · 点击编号跳转</span>
+    </div>
+    <div class="projects-case-index-wrap">
+      <nav class="projects-case-index" aria-label="案例索引">
+        {cases.map((item, index) => {
+          const repo = item.repo!;
+          const sec = sectionBySlug.get(repo.section);
+          return (
+            <a
+              class="projects-case-index-item"
+              href={`#case-${repo.name}`}
+              style={`--accent:${sec?.color ?? 'var(--ops)'}`}
+            >
+              <span class="projects-case-index-num">{String(index + 1).padStart(2, '0')}</span>
+              <span>{repo.name}</span>
+            </a>
+          );
+        })}
+      </nav>
+    </div>
+    <div class="panel-body">
+      <div class="projects-case-list">
+        {cases.map((item, index) => {
+          const repo = item.repo!;
+          const sec = sectionBySlug.get(repo.section);
+          const accent = sec?.color ?? 'var(--ops)';
+          return (
+            <article class="projects-case" id={`case-${repo.name}`} style={`--accent:${accent}`}>
+              <header class="projects-case-head">
+                <span class="projects-case-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                <div class="projects-case-heading">
+                  <div class="code">CASE / {sec?.code ?? repo.section} · {repo.type.toUpperCase()} · {repo.language ?? '未标语言'}</div>
+                  <h2 class="projects-case-title">{repo.name}</h2>
+                  <p class="projects-case-tagline">{item.tagline}</p>
+                </div>
+                <div class="projects-case-actions">
+                  <a class="btn" href={`/github/${repo.name}/`}>读 README</a>
+                  <a class="btn secondary" href={repo.html_url} target="_blank" rel="noopener">GitHub ↗</a>
+                </div>
+              </header>
+              {repo.topics.length > 0 && (
+                <div class="projects-case-topics">
+                  {repo.topics.slice(0, 6).map((topic) => <span class="tag" style={`color:${accent}`}>{topic}</span>)}
+                </div>
+              )}
+              <div class="projects-case-grid">
+                <section class="projects-case-block">
+                  <h3 class="projects-case-label"><span class="projects-case-label-num">01 /</span> 解决什么问题</h3>
+                  <p>{item.problem}</p>
+                </section>
+                <section class="projects-case-block">
+                  <h3 class="projects-case-label"><span class="projects-case-label-num">02 /</span> 怎么做的</h3>
+                  <p>{item.approach}</p>
+                </section>
+                <section class="projects-case-block projects-case-focus">
+                  <h3 class="projects-case-label"><span class="projects-case-label-num">03 /</span> 值得看的地方</h3>
+                  <ul class="projects-case-focus-list">
+                    {item.focus.map((point) => <li>{point}</li>)}
+                  </ul>
+                </section>
+              </div>
+              <p class="projects-case-takeaway"><span class="kicker">一句总结 /</span> {item.takeaway}</p>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel projects-outro" aria-labelledby="projects-more-title">
+    <div class="panel-body projects-outro-inner">
+      <div class="projects-outro-copy">
+        <div class="kicker">MORE / 仓库档案</div>
+        <h2 id="projects-more-title">看完工具与案例，再去翻完整档案</h2>
+        <p>按 6 个方向分区的全部 GitHub 仓库，README 可在站内直接阅读。</p>
+      </div>
+      <div class="projects-outro-side">
+        <div class="projects-outro-stats">
+          <span><b>{githubStats.displayCount}</b> 合规仓库</span>
+          <span><b>{sections.length}</b> 个方向</span>
+          <span><b>{githubStats.pinnedCount}</b> 个置顶</span>
+        </div>
+        <div class="projects-outro-actions">
+          <a class="btn" href="/github/">浏览全部仓库 →</a>
+          <span class="kicker">缓存于 {cached || '未知'}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
