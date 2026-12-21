@@ -1,0 +1,259 @@
+---
+// src/components/ListenButton.astro
+// 页面内“朗读本文”：把目标容器里的可读文本分段提交给现有语音服务（edge-tts / Xiaoxiao）。
+// 文本不上传存储；音频只存在浏览器内存；长文按段落合成，超过 800 字自动拆段。
+// 公共配置见 src/data/voice.ts。
+import { ttsApi, ttsMaxChars } from '../data/voice';
+
+interface Props {
+  target: string;
+  titleSelector?: string;
+  label?: string;
+}
+const { target, titleSelector = '', label = '朗读本页' } = Astro.props;
+---
+<div class="listen-box">
+  <button
+    class="btn secondary listen-btn"
+    type="button"
+    data-target={target}
+    data-title-selector={titleSelector}
+    data-api={ttsApi}
+    data-max={ttsMaxChars}
+    aria-pressed="false"
+  >🔊 {label}</button>
+  <span class="listen-status kicker" role="status" aria-live="polite"></span>
+  <audio class="listen-audio" controls preload="none" hidden></audio>
+</div>
+
+<script>
+  const IGNORE_SELECTOR = [
+    'pre', 'script', 'style', 'noscript', 'template',
+    'img', 'picture', 'svg', 'figure', 'audio', 'video',
+    'nav', 'aside', '.toc', '.toc-mobile', '.toc-side',
+    '.article-nav', '.article-listen', '.listen-box', '.listen-ignore',
+    '.trial-gallery', '.preview-slot', '.price-box', '.code-copy',
+    'button', '.tag',
+  ].join(',');
+  const CHUNK_LIMIT = 740;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function splitText(text, limit) {
+    const chunks = [];
+    let rest = text.trim();
+    while (rest.length > limit) {
+      const windowText = rest.slice(0, limit);
+      let cut = -1;
+      for (const ch of '。！？；!?;.') {
+        const idx = windowText.lastIndexOf(ch);
+        if (idx + 1 > limit * 0.45 && idx + 1 > cut) cut = idx + 1;
+      }
+      if (cut < 0) {
+        for (const ch of '，,、 ') {
+          const idx = windowText.lastIndexOf(ch);
+          if (idx + 1 > limit * 0.45 && idx + 1 > cut) cut = idx + 1;
+        }
+      }
+      if (cut < 0) cut = limit;
+      // 不把代理对切成两半（中文为主，仍然是好习惯）。
+      if (cut > 0 && rest.charCodeAt(cut - 1) >= 0xd800 && rest.charCodeAt(cut - 1) <= 0xdbff) cut -= 1;
+      const piece = rest.slice(0, cut).trim();
+      if (piece) chunks.push(piece);
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) chunks.push(rest);
+    return chunks;
+  }
+
+  /** 取目标区域的可读文本：排除代码块、图片、导航、按钮等不适合朗读的节点。 */
+  function textOf(btn) {
+    const target = document.querySelector(btn.dataset.target || '');
+    if (!target) return '';
+    const clone = target.cloneNode(true);
+    clone.querySelectorAll(IGNORE_SELECTOR).forEach((node) => node.remove());
+    const raw = (clone.innerHTML || '')
+      .replace(/<\/(p|li|h[1-6]|tr|blockquote|div|section)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n');
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = raw;
+    let text = (wrapper.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    const titleSelector = btn.dataset.titleSelector || '';
+    if (titleSelector) {
+      const titleEl = document.querySelector(titleSelector);
+      const title = (titleEl?.textContent || '').replace(/\s+/g, ' ').trim();
+      if (title) text = title + '。' + text;
+    }
+    return text;
+  }
+
+  async function synthesize(text, api, setStatus, isCancelled) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let response;
+      try {
+        response = await fetch(api, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ text }),
+        });
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) {
+          if (!isCancelled()) setStatus('网络暂时不可用，稍后重试…');
+          await sleep(2000 * (attempt + 1));
+          if (isCancelled()) throw new Error('已停止');
+          continue;
+        }
+        throw new Error('网络请求失败，请检查网络后重试');
+      }
+      if (response.ok) {
+        const blob = await response.blob();
+        if (!blob || !blob.size) throw new Error('返回的音频为空');
+        return blob;
+      }
+      let message = `请求失败（${response.status}）`;
+      try {
+        const payload = await response.json();
+        if (payload && payload.error) message = payload.error;
+      } catch {}
+      if (response.status === 429 && attempt < 3) {
+        if (!isCancelled()) setStatus('语音服务限流，等待 25 秒后继续…');
+        await sleep(25000);
+        if (isCancelled()) throw new Error('已停止');
+        continue;
+      }
+      lastError = new Error(message);
+      if (attempt < 3 && response.status >= 500) {
+        if (!isCancelled()) setStatus('语音服务暂时不可用，稍后重试…');
+        await sleep(1500 * (attempt + 1));
+        if (isCancelled()) throw new Error('已停止');
+        continue;
+      }
+      throw lastError;
+    }
+    throw lastError || new Error('语音合成失败');
+  }
+
+  function playAudio(audio, url, state, index, total, setStatus) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      function finish(ok, isError) {
+        if (settled) return;
+        settled = true;
+        audio.removeEventListener('ended', onEnded);
+        audio.removeEventListener('error', onError);
+        state.stopWait = null;
+        if (ok) resolve();
+        else reject(new Error(isError ? '音频播放失败' : '播放中断'));
+      }
+      function onEnded() { finish(true, false); }
+      function onError() { finish(false, true); }
+      audio.addEventListener('ended', onEnded);
+      audio.addEventListener('error', onError);
+      state.stopWait = () => finish(true, false);
+      audio.src = url;
+      audio.play().then(() => {
+        if (!state.cancelled) setStatus(`正在朗读第 ${index + 1}/${total} 段…`);
+      }).catch(() => {
+        if (!state.cancelled) setStatus(`第 ${index + 1}/${total} 段已就绪；如未自动播放，请点音频播放键。`);
+      });
+    });
+  }
+
+  function initButton(btn) {
+    const box = btn.closest('.listen-box');
+    const status = box?.querySelector('.listen-status');
+    const audio = box?.querySelector('.listen-audio');
+    if (!box || !audio) return;
+    const api = btn.dataset.api || '/api/tts';
+    const max = Math.min(CHUNK_LIMIT, Number(btn.dataset.max) || 800);
+    const idleLabel = btn.textContent || '🔊 朗读本页';
+    const state = {
+      active: false,
+      cancelled: false,
+      stopWait: null,
+      segUrls: [],
+      chunks: [],
+      text: '',
+    };
+
+    function setStatus(text) {
+      if (status) status.textContent = text;
+    }
+    function revokeSegments() {
+      for (const url of state.segUrls) {
+        try { URL.revokeObjectURL(url); } catch {}
+      }
+      state.segUrls = [];
+    }
+    function finish() {
+      state.active = false;
+      btn.textContent = idleLabel;
+      btn.setAttribute('aria-pressed', 'false');
+      state.stopWait = null;
+    }
+    function stop() {
+      state.cancelled = true;
+      try { audio.pause(); } catch {}
+      if (state.stopWait) state.stopWait();
+      finish();
+      setStatus('已停止。');
+    }
+    async function start() {
+      if (state.active) return;
+      const text = textOf(btn);
+      if (!text) {
+        setStatus('没有可朗读的文字。');
+        return;
+      }
+      const chunks = splitText(text, max);
+      if (chunks.length === 0) {
+        setStatus('没有可朗读的文字。');
+        return;
+      }
+      // 目标内容变了就丢弃上一轮的分段缓存。
+      if (state.text !== text || state.segUrls.length > chunks.length) {
+        revokeSegments();
+        state.text = text;
+      }
+      state.chunks = chunks;
+      state.active = true;
+      state.cancelled = false;
+      btn.textContent = '■ 停止朗读';
+      btn.setAttribute('aria-pressed', 'true');
+      audio.hidden = false;
+      setStatus(`共 ${chunks.length} 段，开始合成…`);
+      try {
+        for (let i = 0; i < chunks.length; i++) {
+          if (state.cancelled) break;
+          let url = state.segUrls[i];
+          if (!url) {
+            setStatus(`正在合成第 ${i + 1}/${chunks.length} 段…`);
+            const blob = await synthesize(chunks[i], api, setStatus, () => state.cancelled);
+            if (state.cancelled) break;
+            url = URL.createObjectURL(blob);
+            state.segUrls[i] = url;
+          }
+          if (state.cancelled) break;
+          await playAudio(audio, url, state, i, chunks.length, setStatus);
+          if (state.cancelled) break;
+        }
+        if (!state.cancelled) setStatus('朗读完成。');
+      } catch (error) {
+        if (!state.cancelled) {
+          setStatus('朗读失败：' + (error && error.message ? error.message : '请稍后重试'));
+        }
+      } finally {
+        if (state.active) finish();
+      }
+    }
+
+    btn.addEventListener('click', () => {
+      if (state.active) stop();
+      else start();
+    });
+    window.addEventListener('pagehide', revokeSegments);
+  }
+
+  document.querySelectorAll('.listen-btn').forEach(initButton);
+</script>
