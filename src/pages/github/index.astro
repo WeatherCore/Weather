@@ -10,14 +10,14 @@ import { readmeCount } from '../../data/readme';
 const cached = String(githubMeta?.cachedAt ?? '').slice(0, 16).replace('T', ' ');
 const errors = (githubMeta?.lastErrors ?? []) as string[];
 ---
-<BaseLayout title="更多仓库" current="github">
+<BaseLayout title="更多仓库" description="按 6 个方向分区的 GitHub 仓库档案，README 可在站内直接阅读。" current="github" ogImage="/og/github.png">
   <div class="section-head">
     <span class="swatch" style="background:var(--ops)"></span>
     <div>
       <h1>更多仓库</h1>
       <div class="code">IDX / GITHUB · {githubStats.displayCount} 个合规仓库 · 6 个方向</div>
     </div>
-    <div class="desc">按语言映射到技术版图的 6 个色标；项目与 skill 合并一类，只用 type 标签区分。</div>
+    <div class="desc">按语言映射到技术版图的 6 个色标；项目与 skill 合并一类，只用 type 标签区分。也可以先看 <a href="/projects/" style="color:var(--ops)">在线工具与项目案例 →</a></div>
   </div>
 
   <section class="panel" style="margin-top:12px">
