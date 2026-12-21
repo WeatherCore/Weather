@@ -38,6 +38,15 @@ export function markdownToPlain(md: string): string {
   return decodeEntities(stripped).replace(/\s+/g, ' ').trim();
 }
 
+/** HTML → 纯文本（用于 CSDN 镜像正文的站内检索）。 */
+export function htmlToPlain(html: string): string {
+  const stripped = String(html)
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeEntities(stripped).replace(/\s+/g, ' ').trim();
+}
+
 /** 去掉 Markdown frontmatter（仅处理文件以 --- 开头的情况）。 */
 export function stripFrontmatter(md: string): string {
   return md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
