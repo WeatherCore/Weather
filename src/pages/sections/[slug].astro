@@ -14,7 +14,7 @@ const { section } = Astro.props;
 const items = notes.filter((n) => n.section === section.slug);
 const prices = items.map((n) => n.price);
 ---
-<BaseLayout title={section.name} current="notes">
+<BaseLayout title={section.name} description={section.description} current="notes" ogImage={`/og/section-${section.slug}.png`} accent={section.color} tint={section.light}>
   <div class="section-head">
     <span class="swatch" style={`background:${section.color}`}></span>
     <div>
@@ -46,7 +46,7 @@ const prices = items.map((n) => n.price);
 
   <section class="panel">
     <div class="panel-head">
-      <span class="idx">LIST /</span><span class="title">{section.name} · 在售目录</span>
+      <span class="idx">LIST /</span><span class="title">{section.name} · 笔记目录</span>
       <span class="spacer"></span>
       <span class="stamp">{prices.length ? `¥${Math.min(...prices).toFixed(2)} – ¥${Math.max(...prices).toFixed(2)}` : '暂无内容'}</span>
     </div>
