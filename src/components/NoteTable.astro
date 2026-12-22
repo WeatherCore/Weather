@@ -7,7 +7,8 @@ import type { Note } from '../data/notes';
 interface Props { items: Note[]; startNo?: number }
 const { items, startNo = 1 } = Astro.props;
 ---
-<table class="note-table">
+<div class="table-scroll">
+<table class="note-table notes-table">
   <thead>
     <tr>
       <th>NO.</th>
@@ -27,6 +28,7 @@ const { items, startNo = 1 } = Astro.props;
           <td>
             <a href={`/notes/${n.id}/`}>{n.title}</a>
             <div style="margin-top:3px"><Badges badges={n.badges} /></div>
+            {n.status === 'removed' && <div style="margin-top:3px"><span class="badge" style="border-color:var(--sec);color:var(--sec);background:var(--sec-l)">已下架</span></div>}
           </td>
           <td><a href={`/sections/${s.slug}/`} style={`color:${s.color}`}>{s.name}</a></td>
           <td>{n.tags.slice(0, 2).map((t) => <span class="tag" style={`color:${s.color}`}>{t}</span>)}</td>
@@ -37,3 +39,4 @@ const { items, startNo = 1 } = Astro.props;
     })}
   </tbody>
 </table>
+</div>
