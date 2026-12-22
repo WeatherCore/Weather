@@ -1,6 +1,6 @@
 ---
 // src/pages/notes/index.astro
-// 全量清单：30 份在售笔记（两条特殊商品按共识排除）。
+// 全量清单：30 条笔记目录（29 条在售 + 1 条已下架标记；两条特殊商品按共识排除）。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import NoteTable from '../../components/NoteTable.astro';
 import Badges from '../../components/Badges.astro';
@@ -11,13 +11,14 @@ const hot = notes.filter((n) => n.badges.some((b) => b.includes('热销')));
 const prices = notes.map((n) => n.price);
 const priceMin = Math.min(...prices);
 const priceMax = Math.max(...prices);
+const onSaleCount = notes.filter((n) => n.status !== 'removed').length;
 ---
-<BaseLayout title="全部笔记" current="notes">
+<BaseLayout title="全部笔记" description="全部笔记目录：方向、标签、价格与试读入口；已下架商品单独标记。" current="notes" ogImage="/og/notes.png">
   <div class="section-head">
     <span class="swatch" style="background:var(--ops)"></span>
     <div>
       <h1>全部笔记</h1>
-      <div class="code">IDX / NOTES · {notes.length} 条在售 · 按店内在售顺序</div>
+      <div class="code">IDX / NOTES · {notes.length} 条目录 · {onSaleCount} 条在售 · 按店铺列表顺序</div>
     </div>
     <div class="desc">只放目录、试读与导读，完整版仍走闲鱼。点方向可进入对应栏目页。</div>
   </div>
@@ -44,7 +45,7 @@ const priceMax = Math.max(...prices);
 
   <section class="panel">
     <div class="panel-head">
-      <span class="idx">LIST /</span><span class="title">在售目录</span>
+      <span class="idx">LIST /</span><span class="title">笔记目录</span>
       <span class="spacer"></span>
       <span class="stamp">¥{priceMin.toFixed(2)} – ¥{priceMax.toFixed(2)}</span>
     </div>
