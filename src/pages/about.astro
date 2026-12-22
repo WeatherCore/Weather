@@ -5,8 +5,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { site } from '../data/site';
 import { notes } from '../data/notes';
 import { sections } from '../data/sections';
+const prices = notes.map((n) => n.price);
+const priceRange = `¥${Math.min(...prices).toFixed(2)} – ¥${Math.max(...prices).toFixed(2)}`;
 ---
-<BaseLayout title="关于" current="about">
+<BaseLayout title="关于" description={`${site.tagline} · ${site.location} · 公开单人作者`} current="about" ogImage="/og/about.png">
   <div class="section-head">
     <span class="swatch" style="background:var(--lng)"></span>
     <div>
@@ -30,9 +32,9 @@ import { sections } from '../data/sections';
     <div class="panel-head"><span class="idx">02 /</span><span class="title">站点数据</span><span class="spacer"></span><span class="stamp">来自实际读取的店铺数据</span></div>
     <div class="panel-body tight">
       <div class="contacts">
-        <div class="contact"><div class="label">在售笔记</div><span style="font-size:18px;font-family:var(--mono)">{notes.length} 份</span></div>
+        <div class="contact"><div class="label">收录笔记</div><span style="font-size:18px;font-family:var(--mono)">{notes.length} 份（{notes.filter((n) => n.status !== 'removed').length} 份在售）</span></div>
         <div class="contact"><div class="label">技术方向</div><span style="font-size:18px;font-family:var(--mono)">{sections.length} 个</span></div>
-        <div class="contact"><div class="label">价格区间</div><span style="font-size:18px;font-family:var(--mono)">¥0.99 – ¥14.99</span></div>
+        <div class="contact"><div class="label">价格区间</div><span style="font-size:18px;font-family:var(--mono)">{priceRange}</span></div>
         <div class="contact"><div class="label">所在地</div><span style="font-size:18px">{site.location}</span></div>
       </div>
     </div>
