@@ -3,6 +3,8 @@
 // 30 个笔记试读详情页（共识 Q3/Q15）：目录树 + 原创导读 + 内页试读位 + 价格与闲鱼链接，不放全文。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Badges from '../../components/Badges.astro';
+import ListenButton from '../../components/ListenButton.astro';
+import ShelfActions from '../../components/ShelfActions.astro';
 import { notes, type Note } from '../../data/notes';
 import { sectionBySlug, sections } from '../../data/sections';
 
@@ -13,8 +15,22 @@ interface Props { note: Note }
 const { note } = Astro.props;
 const section = sectionBySlug.get(note.section)!;
 const tagText = note.tags.join('、');
+const displayTitle = note.detailTitle ?? note.title;
+const gone = note.status === 'removed';
+const snapshot = [
+  note.wantCount !== null ? `${note.wantCount} 人想要` : '',
+  note.viewCount !== null ? `${note.viewCount} 浏览` : '',
+].filter(Boolean).join(' · ');
 ---
-<BaseLayout title={note.title} current="notes">
+<BaseLayout
+  title={displayTitle}
+  description={gone ? `${displayTitle}（闲鱼商品已下架）· 目录与导读历史快照` : `${displayTitle} · ¥${note.price.toFixed(2)} · ${section.name} · 目录与试读`}
+  current="notes"
+  ogImage={`/og/note-${note.id}.png`}
+  accent={section.color}
+  tint={section.light}
+  reading
+>
   <div class="section-head">
     <span class="swatch" style={`background:${section.color}`}></span>
     <div>
@@ -30,17 +46,32 @@ const tagText = note.tags.join('、');
   <section class="panel" style="margin-top:12px">
     <div class="detail">
       <div class="detail-main">
-        <h2 class="detail-title">{note.title}</h2>
+        <h2 class="detail-title">{displayTitle}</h2>
         <div class="detail-meta">
           TYPE / {note.type} &nbsp;·&nbsp; SECTION / {section.name} &nbsp;·&nbsp; PRODUCT / {note.relatedProduct}
           {note.date ? ` · DATE / ${note.date}` : ''}
         </div>
         <div style="margin-bottom:12px"><Badges badges={note.badges} /></div>
+        {snapshot && <div class="detail-stats">闲鱼详情快照：{snapshot}</div>}
+
+        <div class="article-listen">
+          <div class="article-listen-head">
+            <span class="kicker">VOICE / 语音</span>
+            <span class="article-listen-note">把试读内容读出来 · 服务端分段合成，音频只在当前页面</span>
+          </div>
+          <ListenButton target=".detail-main" label="朗读试读" />
+        </div>
+
+        {gone && (
+          <div class="notice">
+            这个商品在闲鱼上已查不到（可能已删除或下架）。下面保留的是店铺列表里的历史目录与导读，标价不是当前在售价，试读图与商品说明无法同步。
+          </div>
+        )}
 
         <div class="h2">01 / 这份笔记覆盖什么</div>
         <div class="guide">
           <p>围绕 {tagText} 展开，归入「{section.name}」方向。下面给出目录树与试读说明，方便先对照你正在处理的环境、配置或排错场景，判断覆盖范围是否对得上。</p>
-          <p>此处只放目录、导读与试读，完整版仍在闲鱼；目录项由这份笔记的真实标签派生，不虚构章节内容。</p>
+          <p>{gone ? '该商品已下架，页面保留的是店铺列表页留下的历史目录与导读。' : '此处只放目录、导读与试读，完整版仍在闲鱼；目录项由这份笔记的真实标签派生，不虚构章节内容。'}</p>
         </div>
 
         <div class="h2">02 / 目录树</div>
@@ -51,11 +82,33 @@ const tagText = note.tags.join('、');
         </ul>
 
         <div class="h2">03 / 内页试读</div>
-        <div class="preview-slot">
-          内页截图 / 样章位 · 暂未补图，先以上方导读与目录树判断内容
-        </div>
+        {note.images.length > 0 ? (
+          <div class="trial-gallery">
+            {note.images.map((img, i) => (
+              <figure class="trial-figure">
+                <a href={img.src} target="_blank" rel="noopener" aria-label={`放大查看试读图 ${i + 1}`}>
+                  <img src={img.src} alt={img.alt ?? `${displayTitle} 试读图 ${i + 1}`} loading="lazy" decoding="async" />
+                </a>
+                <figcaption>试读 {String(i + 1).padStart(2, '0')} / 点击看大图</figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <div class="preview-slot">
+            {gone ? '该商品已下架，无法同步试读图；可参考下方目录与导读。' : (
+              <>试读图尚未补齐，可先看上方目录与导读，或 <a href={note.xianyuUrl} target="_blank" rel="noopener">去闲鱼查看</a></>
+            )}
+          </div>
+        )}
 
-        <div class="h2">04 / 标签</div>
+        {note.description && (
+          <>
+            <div class="h2">04 / 商品说明（来自闲鱼）</div>
+            <div class="guide note-desc">{note.description}</div>
+          </>
+        )}
+
+        <div class="h2">{note.description ? '05' : '04'} / 标签</div>
         <div>
           {note.tags.map((t) => <span class="tag" style={`color:${section.color}`}>{t}</span>)}
         </div>
@@ -63,13 +116,24 @@ const tagText = note.tags.join('、');
 
       <aside class="detail-side">
         <div class="price-box">
-          <div class="label">闲鱼在售价</div>
+          <div class="label">{gone ? '历史标价' : '闲鱼在售价'}</div>
           <div class="value" style={`color:${section.color}`}>¥{note.price.toFixed(2)}</div>
-          <div class="label">商品 ID {note.id}</div>
+          <div class="label">商品 ID {note.id}{gone ? ' · 已下架' : ''}</div>
         </div>
-        <a class="btn" href={note.xianyuUrl} target="_blank" rel="noopener">去闲鱼看完整版 ↗</a>
+        {gone ? (
+          <span class="btn disabled" aria-disabled="true">闲鱼商品已下架</span>
+        ) : (
+          <a class="btn" href={note.xianyuUrl} target="_blank" rel="noopener">去闲鱼看完整版 ↗</a>
+        )}
         <a class="btn secondary" href={`/sections/${section.slug}/`}>返回 {section.name}</a>
         <a class="btn secondary" href="/notes/">返回全部笔记</a>
+        <ShelfActions
+          kind="note"
+          id={note.id}
+          title={displayTitle}
+          url={`/notes/${note.id}/`}
+          meta={`${section.name} · ¥${note.price.toFixed(2)}`}
+        />
 
         <div class="h2" style="margin-top:18px">其它方向</div>
         {sections.filter((s) => s.slug !== section.slug && s.slug !== 'other').map((s) => (
