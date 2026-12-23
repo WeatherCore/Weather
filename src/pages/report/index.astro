@@ -1,0 +1,526 @@
+---
+// src/pages/report/index.astro
+// 本地阅读报告：基于书架（src/scripts/shelf.ts）在 localStorage 里的已读/收藏数据，
+// 在浏览器端汇总成个人阅读画像。不上传、不跨设备、无后端。
+// 视觉与全站「工程蓝图」体系对齐：hero 页头 + 蓝图面板 + 等宽字刻度 + 方向色标。
+// 图表的可访问性：每个图表都配了文字/表格口径的等价信息，颜色不是唯一的信息载体。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { notes } from '../../data/notes';
+import { allRepos } from '../../data/github';
+import { csdnPosts } from '../../data/csdn';
+import { getArticles } from '../../data/articles';
+
+const totals = {
+  csdn: csdnPosts.length,
+  note: notes.length,
+  repo: allRepos.length,
+  article: getArticles().length,
+};
+// 每类内容的平均阅读时长（分钟），用于估算「读过的分钟数」；与详情页展示的约数一致。
+const minutesByKind = {
+  csdn: Math.round(csdnPosts.reduce((s, p) => s + p.minutes, 0) / Math.max(1, csdnPosts.length)),
+  note: 5,
+  repo: 8,
+  article: Math.round(getArticles().reduce((s, a) => s + a.minutes, 0) / Math.max(1, getArticles().length)),
+};
+const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="本地阅读报告"
+  description="基于本机书架与已读记录生成的个人阅读画像：读了多少、偏好哪个方向、收藏了什么。数据只在本机浏览器。"
+  ogImage="/og/default.png"
+  noindex
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <div class="report">
+    <header class="report-hero">
+      <div class="report-hero-main">
+        <p class="report-eyebrow">
+          <span class="report-eyebrow-code">IDX / REPORT</span>
+          <span class="report-eyebrow-rule" aria-hidden="true"></span>
+          <span>LOCAL READING PROFILE</span>
+          <span class="report-eyebrow-rule" aria-hidden="true"></span>
+          <span>LOCALSTORAGE · 本机生成</span>
+        </p>
+        <div class="report-title-row">
+          <span class="report-title-mark" aria-hidden="true"></span>
+          <h1>本地阅读报告</h1>
+        </div>
+        <p class="report-lead">
+          从你在本机的书架与已读记录里算出来；不上传、不跨设备，清掉站点数据后报告归零。
+        </p>
+
+        <dl class="report-metrics" aria-label="阅读报告总量">
+          <div class="report-metric is-air">
+            <dt>已读条目 <small>打开过的详情页</small></dt>
+            <dd id="report-read-total">—</dd>
+          </div>
+          <div class="report-metric is-ops">
+            <dt>收藏条目 <small>书架里的存货</small></dt>
+            <dd id="report-saved-total">—</dd>
+          </div>
+          <div class="report-metric is-jav">
+            <dt>估计阅读 <small>按各类平均时长折算</small></dt>
+            <dd id="report-minutes">—</dd>
+          </div>
+          <div class="report-metric is-lng">
+            <dt>内容覆盖 <small>已读 ÷ 全站内容</small></dt>
+            <dd id="report-coverage">—</dd>
+          </div>
+        </dl>
+
+        <div class="report-hero-foot">
+          <span class="report-foot-item">
+            <span class="report-foot-label">生成于</span>
+            <span id="report-generated">—</span>
+          </span>
+          <span class="report-foot-item">
+            <span class="report-foot-label">口径</span>已读按打开过的详情页计，收藏按书架条目计
+          </span>
+          <a class="report-foot-link" href="/shelf/">查看本地书架 →</a>
+        </div>
+      </div>
+
+      <aside class="report-hero-side" aria-label="阅读覆盖进度">
+        <div class="report-side-top">
+          <span class="report-side-code">COVERAGE / 全站</span>
+          <span class="report-side-stamp" id="report-coverage-stamp">— / —</span>
+        </div>
+        <div class="report-side-body">
+          <svg class="report-progress" viewBox="0 0 132 132" role="img" aria-hidden="true" focusable="false">
+            <circle class="report-progress-track" cx="66" cy="66" r="56" />
+            <circle class="report-progress-arc" id="report-progress-arc" cx="66" cy="66" r="56" />
+          </svg>
+          <div class="report-side-center">
+            <span class="report-side-pct" id="report-progress-pct">—</span>
+            <span class="report-side-pct-label">已读覆盖</span>
+          </div>
+        </div>
+        <dl class="report-side-facts" aria-label="全站内容构成">
+          <div><dt>CSDN 题解</dt><dd id="report-total-csdn">—</dd></div>
+          <div><dt>笔记试读</dt><dd id="report-total-note">—</dd></div>
+          <div><dt>仓库档案</dt><dd id="report-total-repo">—</dd></div>
+          <div><dt>原创长文</dt><dd id="report-total-article">—</dd></div>
+        </dl>
+      </aside>
+    </header>
+
+    <div class="report-duo">
+      <section class="panel report-panel" aria-labelledby="report-kind-title">
+        <div class="panel-head">
+          <span class="idx">KIND /</span><span class="title" id="report-kind-title">都读了什么</span>
+          <span class="spacer"></span>
+          <span class="stamp">按内容类型 · 已读数 / 全站数</span>
+        </div>
+        <div class="panel-body">
+          <div class="report-kind-wrap">
+            <figure class="report-donut-wrap">
+              <svg class="report-donut" viewBox="0 0 120 120" role="img" aria-labelledby="report-donut-title">
+                <title id="report-donut-title">已读内容类型分布环形图</title>
+                <circle class="report-donut-track" cx="60" cy="60" r="46" />
+                <g id="report-donut-segments" transform="rotate(-90 60 60)"></g>
+              </svg>
+              <figcaption class="report-donut-center" aria-hidden="true">
+                <span class="report-donut-center-num" id="report-donut-num">0</span>
+                <span class="report-donut-center-label">已读</span>
+              </figcaption>
+            </figure>
+            <div id="report-kinds" class="report-kinds"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel report-panel" aria-labelledby="report-heat-title">
+        <div class="panel-head">
+          <span class="idx">TIME /</span><span class="title" id="report-heat-title">什么时候在读</span>
+          <span class="spacer"></span>
+          <span class="stamp" id="report-heat-range">最近 30 天</span>
+        </div>
+        <div class="panel-body">
+          <div class="report-heat-wrap">
+            <div class="report-heat-axis" aria-hidden="true">
+              <span>30 天前</span>
+              <span>15 天前</span>
+              <span>今天</span>
+            </div>
+            <div id="report-heatmap" class="report-heatmap" role="img" aria-label="最近 30 天每日打开详情页次数的色格图"></div>
+            <div class="report-heat-legend" aria-hidden="true">
+              <span>少</span>
+              <span class="report-heat-legend-chip" data-level="0"></span>
+              <span class="report-heat-legend-chip" data-level="1"></span>
+              <span class="report-heat-legend-chip" data-level="2"></span>
+              <span class="report-heat-legend-chip" data-level="3"></span>
+              <span>多</span>
+            </div>
+          </div>
+          <p class="report-note">一天一格：颜色越深，那天打开的详情页越多。悬停或用方向键可看具体次数。</p>
+          <p class="report-heat-summary" id="report-heat-summary">—</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="report-duo">
+      <section class="panel report-panel" aria-labelledby="report-recent-title">
+        <div class="panel-head">
+          <span class="idx">TOP /</span><span class="title" id="report-recent-title">最近在看</span>
+          <span class="spacer"></span>
+          <span class="stamp">按最近打开 · 最多 8 条</span>
+        </div>
+        <div class="panel-body tight" id="report-recent"></div>
+      </section>
+
+      <section class="panel report-panel" aria-labelledby="report-taste-title">
+        <div class="panel-head">
+          <span class="idx">STAR /</span><span class="title" id="report-taste-title">书架里的方向偏好</span>
+          <span class="spacer"></span>
+          <span class="stamp">按收藏条目 · 方向取详情页 meta</span>
+        </div>
+        <div class="panel-body">
+          <div id="report-taste" class="report-taste"></div>
+          <p class="report-note">收藏夹里哪个方向占得多。方向映射取自该条目所在页面的 meta。</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="report-note-title">
+      <div class="panel-head">
+        <span class="idx">NOTE /</span><span class="title" id="report-note-title">说明</span>
+        <span class="spacer"></span>
+        <span class="stamp">不上传 · 不跨设备</span>
+      </div>
+      <div class="panel-body">
+        <div class="guide report-guide">
+          <p>报告由浏览器读取本地书架数据即时计算，没有服务器参与。还没在详情页打开过任何内容时，这里是空的——先去逛逛 <a href="/csdn/">刷题</a>、<a href="/notes/">笔记</a>、<a href="/github/">仓库</a> 或 <a href="/articles/">长文</a>。</p>
+          <p>「估计阅读」按每类内容的平均时长折算，只是个约数，不是精确计时。</p>
+          <p>全部数据只在本机浏览器：清掉站点数据或换设备后报告归零。想导出/导入，可去 <a href="/shelf/">本地书架</a>。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script type="application/json" id="report-meta" set:html={metaJson}></script>
+<script>
+  import { getReadItems, getSavedItems, type ShelfItem } from '../../scripts/shelf';
+
+  const LABELS: Record<string, string> = {
+    csdn: 'CSDN 题解',
+    note: '笔记试读',
+    repo: '仓库档案',
+    article: '原创长文',
+  };
+  const CODES: Record<string, string> = {
+    csdn: 'OPS',
+    note: 'JAV',
+    repo: 'SEC',
+    article: 'AIR',
+  };
+  // 与 sections.ts 的色标对应，让「类型」与「方向」共享同一套蓝图配色。
+  const KIND_COLOR: Record<string, string> = {
+    csdn: 'var(--ops)',
+    note: 'var(--jav)',
+    repo: 'var(--sec)',
+    article: 'var(--air)',
+  };
+  const KIND_TINT: Record<string, string> = {
+    csdn: 'var(--ops-l)',
+    note: 'var(--jav-l)',
+    repo: 'var(--sec-l)',
+    article: 'var(--air-l)',
+  };
+  const KINDS = ['csdn', 'note', 'repo', 'article'] as const;
+
+  const metaNode = document.getElementById('report-meta');
+  const meta = metaNode ? JSON.parse(metaNode.textContent || '{}') : { totals: {}, minutesByKind: {} };
+  const totals: Record<string, number> = meta.totals ?? {};
+  const minutesByKind: Record<string, number> = meta.minutesByKind ?? {};
+  const allTotal = KINDS.reduce((s, k) => s + (Number(totals[k]) || 0), 0);
+
+  const read = getReadItems();
+  const saved = getSavedItems();
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const num = (id: string, value: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  function elNode<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function emptyBox(title: string, detail: string, links: Array<[string, string]> = []) {
+    const box = elNode('div', 'report-empty');
+    const mark = elNode('span', 'report-empty-mark', '+');
+    mark.setAttribute('aria-hidden', 'true');
+    const body = elNode('div', 'report-empty-body');
+    body.append(elNode('p', 'report-empty-title', title));
+    if (detail) body.append(elNode('p', 'report-empty-detail', detail));
+    if (links.length) {
+      const row = elNode('div', 'report-empty-links');
+      for (const [label, href] of links) {
+        const a = elNode('a', 'report-empty-link', label);
+        a.href = href;
+        row.append(a);
+      }
+      body.append(row);
+    }
+    box.append(mark, body);
+    return box;
+  }
+
+  // —— 总量：数字滚动入场（respect reduced-motion）——
+  const estMinutes = read.reduce((sum, item) => sum + (Number(minutesByKind[item.kind]) || 0), 0);
+  const coveragePct = allTotal > 0 ? Math.min(100, Math.round((read.length / allTotal) * 100)) : 0;
+  const stats: Array<[string, number, (v: number) => string]> = [
+    ['report-read-total', read.length, (v) => String(Math.round(v))],
+    ['report-saved-total', saved.length, (v) => String(Math.round(v))],
+    ['report-minutes', estMinutes, (v) => {
+      const m = Math.round(v);
+      return m >= 60 ? `${Math.floor(m / 60)} 时 ${m % 60} 分` : `${m} 分`;
+    }],
+    ['report-coverage', coveragePct, (v) => `${Math.round(v)}%`],
+  ];
+  for (const [id, target, format] of stats) {
+    const node = el(id);
+    if (!node) continue;
+    if (reduceMotion || target === 0) { node.textContent = format(target); continue; }
+    const t0 = performance.now();
+    const DUR = 600;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - t0) / DUR);
+      const eased = 1 - Math.pow(1 - p, 3);
+      node.textContent = format(target * eased);
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  num('report-generated', new Date().toLocaleString('zh-CN', { hour12: false }));
+
+  // —— 覆盖环 + 全站构成 ——
+  num('report-coverage-stamp', `${read.length} / ${allTotal}`);
+  num('report-progress-pct', `${coveragePct}%`);
+  for (const k of KINDS) num(`report-total-${k}`, String(Number(totals[k]) || 0));
+  const arc = el('report-progress-arc');
+  if (arc) {
+    const R = 56;
+    const C = 2 * Math.PI * R;
+    arc.style.strokeDasharray = `${C} ${C}`;
+    if (!reduceMotion) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          arc.style.strokeDashoffset = String(C * (1 - coveragePct / 100));
+        });
+      });
+    } else {
+      arc.style.strokeDashoffset = String(C * (1 - coveragePct / 100));
+    }
+  }
+
+  // —— 都读了什么：环形图 + 图例行 ——
+  const kindsBox = el('report-kinds');
+  const donutSegs = el('report-donut-segments');
+  const donutNum = el('report-donut-num');
+  const kindCounts = KINDS.map((k) => ({ kind: k, count: read.filter((i) => i.kind === k).length, total: Number(totals[k]) || 0 }));
+  const shown = kindCounts.reduce((s, k) => s + k.count, 0);
+
+  if (donutSegs) {
+    donutSegs.replaceChildren();
+    const R = 46;
+    const C = 2 * Math.PI * R;
+    if (shown > 0) {
+      const order = [...kindCounts].sort((a, b) => b.count - a.count);
+      let offset = 0;
+      for (const { kind, count } of order) {
+        if (!count) continue;
+        const frac = count / shown;
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', '60');
+        circle.setAttribute('cy', '60');
+        circle.setAttribute('r', String(R));
+        circle.setAttribute('stroke-dasharray', `${frac * C} ${C}`);
+        circle.setAttribute('stroke-dashoffset', String(-offset));
+        circle.setAttribute('stroke', KIND_COLOR[kind]);
+        circle.classList.add('report-donut-seg');
+        circle.dataset.kind = kind;
+        if (!reduceMotion) {
+          circle.style.strokeDasharray = `0 ${C}`;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              circle.style.strokeDasharray = `${frac * C} ${C}`;
+              circle.style.strokeDashoffset = String(-offset);
+            });
+          });
+        }
+        donutSegs.appendChild(circle);
+        offset += frac * C;
+      }
+    }
+    if (donutNum) donutNum.textContent = String(shown);
+  }
+
+  if (kindsBox) {
+    kindsBox.replaceChildren();
+    if (!shown) {
+      kindsBox.appendChild(emptyBox('还没有读过任何详情页', '打开任意详情页即记入本机已读，这里是空的。', [
+        ['CSDN 题解', '/csdn/'],
+        ['笔记试读', '/notes/'],
+        ['原创长文', '/articles/'],
+      ]));
+    } else {
+      kindsBox.setAttribute('role', 'list');
+    }
+    for (const { kind, count, total } of kindCounts) {
+      const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+      const row = elNode('div', 'report-kind-row');
+      row.setAttribute('role', 'listitem');
+      row.style.setProperty('--kind', KIND_COLOR[kind]);
+      row.style.setProperty('--kind-tint', KIND_TINT[kind]);
+      const code = elNode('span', 'report-kind-code', CODES[kind]);
+      code.setAttribute('aria-label', LABELS[kind]);
+      const name = elNode('span', 'report-kind-name', LABELS[kind]);
+      const barWrap = elNode('span', 'report-kind-bar');
+      const fill = elNode('span', 'report-kind-bar-fill');
+      fill.style.width = `${total > 0 ? Math.max(0, Math.min(100, (count / total) * 100)) : 0}%`;
+      barWrap.appendChild(fill);
+      const val = elNode('span', 'report-kind-val');
+      val.append(elNode('b', '', String(count)), elNode('span', 'report-kind-val-total', ` / ${total}`));
+      const share = elNode('span', 'report-kind-share', `${pct}%`);
+      row.append(code, name, barWrap, val, share);
+      row.title = `${LABELS[kind]}：已读 ${count} 篇，全站 ${total} 篇（${pct}%）`;
+      kindsBox.appendChild(row);
+    }
+  }
+
+  // —— 最近 30 天热力网格 ——
+  const heat = el('report-heatmap');
+  const heatSummary = el('report-heat-summary');
+  if (heat) {
+    heat.replaceChildren();
+    const dayCounts = new Map<string, number>();
+    for (const item of read) {
+      if (!item.seenAt) continue;
+      const key = new Date(item.seenAt).toISOString().slice(0, 10);
+      dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
+    }
+    const max = Math.max(1, ...dayCounts.values());
+    const today = new Date();
+    const cells: HTMLElement[] = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      const count = dayCounts.get(key) ?? 0;
+      const level = count === 0 ? 0 : count >= max ? 3 : count >= max * 0.66 ? 2 : 1;
+      const cell = elNode('span', 'report-heat-cell');
+      cell.dataset.level = String(level);
+      cell.dataset.count = String(count);
+      cell.dataset.date = key;
+      cell.tabIndex = -1;
+      cell.setAttribute('role', 'gridcell');
+      cell.setAttribute('aria-label', `${key}，打开 ${count} 次`);
+      cell.addEventListener('focus', () => cell.classList.add('is-focus'));
+      cell.addEventListener('blur', () => cell.classList.remove('is-focus'));
+      cells.push(cell);
+      heat.appendChild(cell);
+    }
+    // Roving tabindex：整张热力图只占一个 Tab 停靠点，方向键在格间移动焦点。
+    if (cells.length) cells[0].tabIndex = 0;
+    for (const cell of cells) {
+      cell.addEventListener('keydown', (event) => {
+        const idx = cells.indexOf(cell);
+        let next = -1;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = Math.min(cells.length - 1, idx + 1);
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = Math.max(0, idx - 1);
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = cells.length - 1;
+        if (next >= 0) {
+          event.preventDefault();
+          cell.tabIndex = -1;
+          cells[next].tabIndex = 0;
+          cells[next].focus();
+        }
+      });
+    }
+    const activeDays = dayCounts.size;
+    const inRange = cells.reduce((sum, c) => sum + Number(c.dataset.count || 0), 0);
+    if (heatSummary) {
+      heatSummary.textContent = activeDays
+        ? `近 30 天里有 ${activeDays} 天打开过，共 ${inRange} 次；单日最多 ${max} 次。`
+        : '最近 30 天还没有打开记录。';
+    }
+  }
+
+  // —— 最近在看 ——
+  const recent = el('report-recent');
+  if (recent) {
+    recent.replaceChildren();
+    const items = read.slice(0, 8) as ShelfItem[];
+    if (!items.length) {
+      recent.appendChild(emptyBox('还没有打开记录', '在任意详情页停留一下，打开即记入本机已读。', [
+        ['去刷题', '/csdn/'],
+        ['去笔记', '/notes/'],
+      ]));
+    } else {
+      items.forEach((item, index) => {
+        const row = elNode('a', 'report-recent-row');
+        row.href = item.url;
+        row.style.setProperty('--delay', `${Math.min(index * 40, 320)}ms`);
+        row.style.setProperty('--kind', KIND_COLOR[item.kind] ?? 'var(--ink-3)');
+        row.style.setProperty('--kind-tint', KIND_TINT[item.kind] ?? 'var(--etc-l)');
+        const idx = elNode('span', 'report-recent-no', String(index + 1).padStart(2, '0'));
+        idx.setAttribute('aria-hidden', 'true');
+        const main = elNode('span', 'report-recent-main');
+        const head = elNode('span', 'report-recent-head');
+        const badge = elNode('span', 'report-recent-badge', LABELS[item.kind] || item.kind);
+        const when = elNode('span', 'report-recent-when', item.seenAt ? new Date(item.seenAt).toLocaleDateString('zh-CN') : '');
+        head.append(badge, when);
+        const title = elNode('span', 'report-recent-title', item.title);
+        main.append(head, title);
+        const go = elNode('span', 'report-recent-go', '→');
+        go.setAttribute('aria-hidden', 'true');
+        row.append(idx, main, go);
+        recent.appendChild(row);
+      });
+    }
+  }
+
+  // —— 方向偏好：从收藏条目的 meta 里解析方向词（详情页 meta 形如「安全攻防 · ¥9.99」）——
+  const taste = el('report-taste');
+  if (taste) {
+    taste.replaceChildren();
+    const counts = new Map<string, number>();
+    for (const item of saved) {
+      const m = (item.meta ?? '').match(/^([^·]+?)\s*·/);
+      const dir = m ? m[1].trim() : '未标方向';
+      counts.set(dir, (counts.get(dir) ?? 0) + 1);
+    }
+    if (!saved.length) {
+      taste.appendChild(emptyBox('书架还是空的', '在详情页点「加入书架」后，这里会出现方向偏好。', [
+        ['去逛逛笔记', '/notes/'],
+      ]));
+    } else {
+      const total = saved.length;
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      const max = sorted[0][1];
+      sorted.forEach(([dir, count], index) => {
+        const row = elNode('div', 'report-taste-row');
+        row.style.setProperty('--delay', `${Math.min(index * 40, 320)}ms`);
+        const name = elNode('span', 'report-taste-name', dir);
+        const barWrap = elNode('span', 'report-taste-bar');
+        const fill = elNode('span', 'report-taste-bar-fill');
+        fill.style.width = `${Math.round((count / max) * 100)}%`;
+        barWrap.appendChild(fill);
+        const val = elNode('span', 'report-taste-count');
+        val.append(elNode('b', '', String(count)), elNode('span', 'report-taste-total', ` / ${total}`));
+        row.append(name, barWrap, val);
+        taste.appendChild(row);
+      });
+    }
+  }
+</script>
