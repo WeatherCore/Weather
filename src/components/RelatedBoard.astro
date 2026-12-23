@@ -1,0 +1,40 @@
+---
+// src/components/RelatedBoard.astro
+// 详情页底部的「相关内容」区块：构建期由 src/data/related.ts 派生，纯静态。
+import type { RelatedItem } from '../data/related';
+import { sections } from '../data/sections';
+
+interface Props {
+  items: RelatedItem[];
+  accent: string;
+  tint: string;
+}
+const { items, accent, tint } = Astro.props;
+const KIND_MARK: Record<RelatedItem['kind'], string> = {
+  note: 'NOTE',
+  repo: 'REPO',
+  csdn: 'SOL',
+  article: 'ART',
+};
+---
+
+{items.length > 0 && (
+  <section class="panel related-board" style="margin-top:12px;--accent:{accent};--tint:{tint}">
+    <div class="panel-head">
+      <span class="idx">RELATED /</span><span class="title">同方向，还可以看</span>
+      <span class="spacer"></span>
+      <span class="stamp">构建期静态生成</span>
+    </div>
+    <div class="panel-body tight">
+      <div class="related-grid">
+        {items.map((item) => (
+          <a class="related-cell" href={item.href}>
+            <span class="related-mark">{KIND_MARK[item.kind]}</span>
+            <span class="related-title">{item.title}</span>
+            <span class="related-meta">{item.meta}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+)}
