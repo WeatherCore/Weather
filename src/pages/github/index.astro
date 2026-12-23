@@ -9,6 +9,16 @@ import { readmeCount } from '../../data/readme';
 
 const cached = String(githubMeta?.cachedAt ?? '').slice(0, 16).replace('T', ' ');
 const errors = (githubMeta?.lastErrors ?? []) as string[];
+
+// 数据新鲜度：缓存距今多少天；超过阈值时在「数据状态」面板提示沿用旧缓存。
+const STALE_DAYS = 14;
+const cacheAgeDays = (() => {
+  if (!githubMeta?.cachedAt) return null;
+  const t = new Date(String(githubMeta.cachedAt)).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+})();
+const stale = cacheAgeDays !== null && cacheAgeDays > STALE_DAYS;
 ---
 <BaseLayout title="更多仓库" description="按 6 个方向分区的 GitHub 仓库档案，README 可在站内直接阅读。" current="github" ogImage="/og/github.png">
   <div class="section-head">
@@ -24,7 +34,10 @@ const errors = (githubMeta?.lastErrors ?? []) as string[];
     <div class="panel-head">
       <span class="idx">DATA /</span><span class="title">数据状态</span>
       <span class="spacer"></span>
-      <span class="stamp">缓存于 {cached || '未知'}</span>
+      <span class={`stamp${stale ? ' is-stale' : ''}`}>
+        {cached ? `缓存于 ${cached}` : '缓存时间未知'}
+        {cacheAgeDays !== null ? ` · ${cacheAgeDays === 0 ? '今天刷新' : `${cacheAgeDays} 天前`}` : ''}
+      </span>
     </div>
     <div class="panel-body tight">
       <div class="contacts">
@@ -40,6 +53,15 @@ const errors = (githubMeta?.lastErrors ?? []) as string[];
           <div>
             <h3>本次刷新未取到新数据，沿用上一次真实读取的缓存</h3>
             <p>{errors.join('；')}。数据仍是真实的，不是占位内容；网络恢复后重新构建即会刷新。</p>
+          </div>
+        </div>
+      )}
+      {stale && errors.length === 0 && (
+        <div class="empty" style="border-top:1px solid var(--line-soft)">
+          <div class="empty-mark">⏱</div>
+          <div>
+            <h3>缓存已超过 {STALE_DAYS} 天</h3>
+            <p>star 数、最近 push 等元信息可能已过时；重新构建即会自动刷新。</p>
           </div>
         </div>
       )}
