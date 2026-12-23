@@ -264,8 +264,9 @@ async function main() {
     }));
 
   // 2) 专栏页 → 文章归属（专栏页同样受安全验证保护，Cookie 由主页下发）
+  // 按专栏分别记录抓取结果：某个专栏失败时只回退该专栏，其余专栏的归属按本次结果更新。
   const membership = new Map();
-  let membershipOk = true;
+  const columnOk = new Map();
   const membershipFailures = [];
   for (const c of columns) {
     try {
@@ -279,12 +280,14 @@ async function main() {
         membership.get(id).add(c.id);
       }
       if (!ids.length) throw new Error('专栏列表里没有匹配到已知文章');
+      columnOk.set(c.id, true);
     } catch (e) {
-      membershipOk = false;
+      columnOk.set(c.id, false);
       membershipFailures.push(`${c.title}: ${e.message}`);
-      console.warn(`[csdn] 专栏页抓取失败（${c.title}），沿用缓存归属：${e.message}`);
+      console.warn(`[csdn] 专栏页抓取失败（${c.title}），沿用该专栏缓存归属：${e.message}`);
     }
   }
+  const membershipOk = membershipFailures.length === 0;
   if (!membershipOk && columns.length) console.warn(`[csdn] 专栏归属不完整（${membershipFailures.length}/${columns.length} 失败）`);
 
   const latestIds = new Set(lately.map((a) => articleId(a.url)).filter(Boolean));
@@ -297,9 +300,15 @@ async function main() {
     if (!id) continue;
     const prev = posts[id] || {};
     const updateTime = numeric(a.updateTime, numeric(a.postTime, numeric(a.createTime, 0)));
-    const columnsFor = membershipOk
-      ? [...(membership.get(id) || [])]
-      : (prev.columns || [...(membership.get(id) || [])]);
+    const prevColumns = Array.isArray(prev.columns) ? prev.columns : [];
+    const freshColumns = membership.get(id);
+    const columnsFor = columns
+      .filter((c) =>
+        columnOk.get(c.id)
+          ? Boolean(freshColumns && freshColumns.has(c.id))
+          : prevColumns.includes(c.id),
+      )
+      .map((c) => c.id);
     posts[id] = {
       ...prev,
       id,
