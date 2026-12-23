@@ -1,6 +1,6 @@
 // src/pages/search-index.json.ts
 // 构建时生成静态索引文件 /search-index.json，纯前端检索用，无后端。
-// 覆盖：笔记（标题/标签/目录）、仓库（描述/README 纯文本）、原创长文（标题/摘要/正文纯文本）。
+// 覆盖：笔记（标题/标签/目录/商品说明）、仓库（描述/README 纯文本）、原创长文、CSDN 刷题镜像全文。
 import type { APIRoute } from 'astro';
 import { notes } from '../data/notes';
 import { allRepos } from '../data/github';
@@ -8,6 +8,7 @@ import cache from '../data/github.json';
 import { sectionBySlug } from '../data/sections';
 import { getArticles, trackLabel } from '../data/articles';
 import { markdownToPlain } from '../data/text';
+import { csdnPosts } from '../data/csdn';
 
 const readmes = (cache.readmes ?? {}) as Record<string, string | null>;
 
@@ -65,6 +66,20 @@ export const GET: APIRoute = () => {
       url: `/articles/${a.slug}/`,
       plain: a.plain,
       text: [a.title, a.type, trackLabel[a.track], ...a.tags, a.summary ?? '', a.plain].join(' '),
+    })),
+    csdn: csdnPosts.map((p) => ({
+      kind: 'csdn' as const,
+      track: 'tech',
+      title: p.displayTitle,
+      fullTitle: p.title,
+      section: 'csdn',
+      sectionName: p.primaryColumnTitle,
+      type: 'CSDN 题解',
+      date: p.updatedAt,
+      summary: p.summary,
+      url: `/csdn/${p.id}/`,
+      plain: p.plain,
+      text: [p.title, p.displayTitle, p.summary, ...p.columnTitles, p.plain, 'CSDN 刷题'].join(' '),
     })),
   };
   return new Response(JSON.stringify(payload), {
