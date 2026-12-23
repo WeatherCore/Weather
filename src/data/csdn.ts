@@ -130,9 +130,44 @@ function extractToc(html: string): CsdnTocItem[] {
   return items;
 }
 
+function headingSlug(text: string): string {
+  const base = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+  return base || 'section';
+}
+
+/**
+ * 有些 CSDN 镜像正文的 h2/h3 只有文字没有 id（如 162514082、162516642），
+ * 导致目录为空、标题也无法锚点定位。这里只给缺 id 的标题补上稳定锚点，已有 id 保持不变。
+ */
+function ensureHeadingIds(html: string): string {
+  if (!/<h[23]\b/i.test(html)) return html;
+  const used = new Set<string>();
+  for (const m of html.matchAll(/\bid=(["'])([^"']+)\1/gi)) used.add(m[2]);
+  return html.replace(/<h([23])\b([^>]*)>([\s\S]*?)<\/h\1>/gi, (whole, level: string, attrs: string, inner: string) => {
+    if (/\bid=(["'])([^"']+)\1/i.test(attrs)) return whole;
+    const text = htmlToPlain(inner);
+    if (!text) return whole;
+    const base = headingSlug(text);
+    let id = base;
+    let n = 1;
+    while (used.has(id)) {
+      id = base + '-' + n;
+      n++;
+    }
+    used.add(id);
+    const cleanAttrs = attrs.replace(/\s+$/, '');
+    return '<h' + level + cleanAttrs + ' id="' + id + '">' + inner + '</h' + level + '>';
+  });
+}
+
 export const csdnPosts: CsdnPost[] = Object.values(cache.posts ?? {})
   .map((p: any) => {
-    const html = normalizeAnchors(typeof p.html === 'string' ? p.html : '');
+    const html = ensureHeadingIds(normalizeAnchors(typeof p.html === 'string' ? p.html : ''));
     const plain = htmlToPlain(html);
     const columns: string[] = Array.isArray(p.columns) ? p.columns.map(String) : [];
     const columnTitles = columns.map((id) => columnById.get(id)?.title).filter((x): x is string => Boolean(x));
