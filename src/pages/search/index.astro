@@ -1,18 +1,19 @@
 ---
 // src/pages/search/index.astro
 // 全站检索台：懒加载构建时生成的 /search-index.json，纯前端过滤与高亮。
-// 覆盖笔记、仓库与原创长文；支持按类型与轨道筛选。
+// 覆盖笔记、仓库、原创长文与 CSDN 刷题；只按类型筛选。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { githubStats } from '../../data/github';
 import { notes } from '../../data/notes';
 import { readmeCount } from '../../data/readme';
 import { getArticles } from '../../data/articles';
+import { csdnPosts } from '../../data/csdn';
 
 const articles = getArticles();
 ---
 <BaseLayout
   title="全站检索台"
-  description="全站检索：笔记、GitHub 仓库、README 全文与原创长文，一个输入框全搜。"
+  description="全站检索：笔记、GitHub 仓库、README、原创长文与 CSDN 刷题全文，一个输入框全搜。"
   current="search"
   ogImage="/og/search.png"
 >
@@ -22,7 +23,7 @@ const articles = getArticles();
       <h1>全站检索台</h1>
       <div class="code">IDX / SEARCH · 纯前端索引 · 无后端</div>
     </div>
-    <div class="desc">{readmeCount} 份 README 全文、{githubStats.displayCount} 个仓库描述、{notes.length} 份笔记与 {articles.length} 篇长文，一个输入框全搜。</div>
+    <div class="desc">{readmeCount} 份 README 全文、{githubStats.displayCount} 个仓库描述、{notes.length} 份笔记、{articles.length} 篇长文与 {csdnPosts.length} 篇刷题，一个输入框全搜。</div>
   </div>
 
   <section class="panel" style="margin-top:12px">
@@ -36,7 +37,7 @@ const articles = getArticles();
         <input id="search-input" class="search-input" type="text" placeholder="例如：Milvus、Lua 脚本、ThreadLocal、艾尔登法环…" autocomplete="off" spellcheck="false" aria-label="搜索全站内容" />
         <span id="search-status" class="search-status" aria-live="polite">索引按需加载</span>
       </div>
-      <div class="search-hint">支持标题、标签、目录、仓库描述、README 全文与原创长文。首次输入时加载索引，之后即时过滤。</div>
+      <div class="search-hint">支持标题、标签、目录、仓库描述、README 全文、原创长文与 CSDN 刷题全文。首次输入时加载索引，之后即时过滤。</div>
 
       <div class="search-filters" id="search-filters" role="group" aria-label="筛选检索结果">
         <span class="kicker">类型</span>
@@ -44,10 +45,7 @@ const articles = getArticles();
         <button class="matrix-btn" data-kind="note" type="button" aria-pressed="false">笔记</button>
         <button class="matrix-btn" data-kind="repo" type="button" aria-pressed="false">仓库</button>
         <button class="matrix-btn" data-kind="article" type="button" aria-pressed="false">长文</button>
-        <span class="kicker search-track-label">轨道</span>
-        <button class="matrix-btn on" data-track="all" type="button" aria-pressed="true">全部</button>
-        <button class="matrix-btn" data-track="tech" type="button" aria-pressed="false">技术</button>
-        <button class="matrix-btn" data-track="narrative" type="button" aria-pressed="false">叙事</button>
+        <button class="matrix-btn" data-kind="csdn" type="button" aria-pressed="false">刷题</button>
       </div>
 
       <div id="search-results" class="search-results">
@@ -56,6 +54,13 @@ const articles = getArticles();
           <div>
             <h3>等待关键词</h3>
             <p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p>
+            <div class="search-examples">
+              <span class="kicker">试试：</span>
+              <button class="search-example" type="button" data-example="Milvus">Milvus</button>
+              <button class="search-example" type="button" data-example="Lua 脚本">Lua 脚本</button>
+              <button class="search-example" type="button" data-example="ThreadLocal">ThreadLocal</button>
+              <button class="search-example" type="button" data-example="艾尔登法环">艾尔登法环</button>
+            </div>
           </div>
         </div>
       </div>
@@ -70,13 +75,24 @@ const articles = getArticles();
   const filters = document.getElementById('search-filters') as HTMLElement;
   let index: any = null;
   let kind = 'all';
-  let track = 'all';
   let loading: Promise<any> | null = null;
-
-  const EMPTY_HTML = '<div class="empty"><div class="empty-mark">/</div><div><h3>等待关键词</h3><p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p></div></div>';
+  const KINDS = ['all', 'note', 'repo', 'article', 'csdn'];
+  function normalizeKind(value: string | null): string {
+    return value && KINDS.includes(value) ? value : 'all';
+  }
 
   function esc(s: string): string {
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
+  }
+
+  const EXAMPLES = ['Milvus', 'Lua 脚本', 'ThreadLocal', '艾尔登法环'];
+  function examplesHtml(): string {
+    return '<div class="search-examples"><span class="kicker">试试：</span>' +
+      EXAMPLES.map((q) => `<button class="search-example" type="button" data-example="${esc(q)}">${esc(q)}</button>`).join('') +
+      '</div>';
+  }
+  function emptyHtml(): string {
+    return '<div class="empty"><div class="empty-mark">/</div><div><h3>等待关键词</h3><p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p>' + examplesHtml() + '</div></div>';
   }
   function hl(s: string, q: string): string {
     if (!q) return esc(s);
@@ -112,13 +128,14 @@ const articles = getArticles();
       })
       .then((data) => {
         index = data;
-        const total = data.notes.length + data.repos.length + (data.articles?.length ?? 0);
-        status.textContent = `索引就绪 · ${data.notes.length} 笔记 / ${data.repos.length} 仓库 / ${data.articles?.length ?? 0} 长文 · 共 ${total} 条`;
+        const csdnCount = data.csdn?.length ?? 0;
+        const total = data.notes.length + data.repos.length + (data.articles?.length ?? 0) + csdnCount;
+        status.textContent = `索引就绪 · ${data.notes.length} 笔记 / ${data.repos.length} 仓库 / ${data.articles?.length ?? 0} 长文${csdnCount ? ` / ${csdnCount} 刷题` : ''} · 共 ${total} 条`;
         return index;
       })
       .catch(() => {
         status.textContent = '索引加载失败';
-        index = { notes: [], repos: [], articles: [] };
+        index = { notes: [], repos: [], articles: [], csdn: [] };
         return index;
       })
       .finally(() => { loading = null; });
@@ -128,12 +145,13 @@ const articles = getArticles();
   function metaOf(item: any): string {
     if (item.kind === 'repo') return `${item.sectionName} · ${item.type} · ${item.language ?? '未标语言'} · ★ ${item.star}`;
     if (item.kind === 'article') return `${item.sectionName} · ${item.type} · ${item.trackName}轨${item.date ? ` · ${item.date}` : ''}`;
+    if (item.kind === 'csdn') return `${item.sectionName} · CSDN · ${item.date}`;
     return `${item.sectionName} · ¥${item.price.toFixed(2)} · ${item.tags.slice(0, 3).join(' / ')}`;
   }
 
   function row(item: any, q: string): string {
-    const kindLabel = item.kind === 'repo' ? 'REPO' : item.kind === 'article' ? 'ART' : 'NOTE';
-    const lead = item.kind === 'article' ? (item.summary ?? '') : (item.description ?? '');
+    const kindLabel = item.kind === 'csdn' ? 'CSDN' : item.kind === 'repo' ? 'REPO' : item.kind === 'article' ? 'ART' : 'NOTE';
+    const lead = item.kind === 'article' || item.kind === 'csdn' ? (item.summary ?? '') : (item.description ?? '');
     const snip = snippet(item.plain ?? item.readme ?? '', q) || (lead ? snippet(lead, q) : '');
     return `<a class="search-row" href="${item.url}">
       <span class="search-kind search-kind-${item.kind}">${kindLabel}</span>
@@ -149,27 +167,28 @@ const articles = getArticles();
   function render() {
     const q = input.value.trim();
     if (!q) {
-      results.innerHTML = EMPTY_HTML;
+      results.innerHTML = emptyHtml();
       return;
     }
     const all = [
       ...(index?.notes ?? []),
       ...(index?.repos ?? []),
       ...(index?.articles ?? []),
+      ...(index?.csdn ?? []),
     ];
     const ql = q.toLowerCase();
-    const pool = all.filter((x: any) =>
-      (kind === 'all' || x.kind === kind) && (track === 'all' || x.track === track));
+    const pool = all.filter((x: any) => kind === 'all' || x.kind === kind);
     const hits = pool.filter((x: any) => String(x.text ?? '').toLowerCase().includes(ql)).slice(0, 90);
     if (!hits.length) {
-      const filteredHint = kind !== 'all' || track !== 'all' ? '试试放宽类型 / 轨道筛选。' : '';
-      results.innerHTML = `<div class="empty"><div class="empty-mark">0</div><div><h3>没有命中</h3><p>索引里没有包含「${esc(q)}」的内容，换个关键词试试。${filteredHint}</p></div></div>`;
+      const filteredHint = kind !== 'all' ? '也可以放宽类型筛选。' : '';
+      results.innerHTML = `<div class="empty"><div class="empty-mark">0</div><div><h3>没有命中</h3><p>索引里没有包含「${esc(q)}」的内容，换个关键词试试。${filteredHint}</p>${examplesHtml()}</div></div>`;
       return;
     }
-    const groups: Array<[string, 'note' | 'repo' | 'article']> = [
+    const groups: Array<[string, 'note' | 'repo' | 'article' | 'csdn']> = [
       ['笔记', 'note'],
       ['仓库', 'repo'],
       ['原创长文', 'article'],
+      ['刷题', 'csdn'],
     ];
     const html = groups
       .map(([title, k]) => {
@@ -178,17 +197,13 @@ const articles = getArticles();
         return `<div class="search-group"><div class="search-group-head">${title} · ${list.length}</div>${list.map((x: any) => row(x, q)).join('')}</div>`;
       })
       .join('');
-    results.innerHTML = html;
+    const countLine = `<div class="search-count">命中 <b>${hits.length}</b> 条${hits.length >= 90 ? ' · 仅显示前 90 条' : ''} · 按来源分组</div>`;
+    results.innerHTML = countLine + html;
   }
 
   function syncPressed(): void {
     filters.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach((b) => {
       const on = b.dataset.kind === kind;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', String(on));
-    });
-    filters.querySelectorAll<HTMLButtonElement>('button[data-track]').forEach((b) => {
-      const on = b.dataset.track === track;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
@@ -199,7 +214,6 @@ const articles = getArticles();
     const q = input.value.trim();
     if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
     if (kind !== 'all') url.searchParams.set('kind', kind); else url.searchParams.delete('kind');
-    if (track !== 'all') url.searchParams.set('track', track); else url.searchParams.delete('track');
     history.replaceState(null, '', url.toString());
   }
 
@@ -207,10 +221,18 @@ const articles = getArticles();
     const btn = (e.target as HTMLElement).closest('button');
     if (!btn) return;
     if (btn.dataset.kind) kind = btn.dataset.kind;
-    if (btn.dataset.track) track = btn.dataset.track;
     syncPressed();
     writeUrl();
     if (index) render();
+  });
+
+  results.addEventListener('click', (e) => {
+    const ex = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-example]');
+    if (!ex) return;
+    input.value = ex.dataset.example || '';
+    input.focus();
+    writeUrl();
+    load().then(() => render());
   });
 
   input.addEventListener('focus', () => { load().then(() => render()); });
@@ -219,11 +241,10 @@ const articles = getArticles();
     load().then(() => render());
   });
 
-  // 支持 /search/?q=...&kind=...&track=... 分享链接
+  // 支持 /search/?q=...&kind=... 分享链接
   const initial = new URLSearchParams(window.location.search);
   if (initial.get('q')) input.value = initial.get('q')!;
-  if (initial.get('kind')) kind = initial.get('kind')!;
-  if (initial.get('track')) track = initial.get('track')!;
+  if (initial.get('kind')) kind = normalizeKind(initial.get('kind'));
   syncPressed();
   if (input.value.trim()) load().then(() => render());
 </script>
