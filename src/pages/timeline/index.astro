@@ -7,10 +7,11 @@ import { allRepos } from '../../data/github';
 import { notes } from '../../data/notes';
 import { sectionBySlug } from '../../data/sections';
 import { getArticles, trackLabel } from '../../data/articles';
+import { csdnPosts } from '../../data/csdn';
 
 type Event = {
   date: string;
-  kind: 'PUSH' | 'CREATE' | '长文';
+  kind: 'PUSH' | 'CREATE' | '长文' | '刷题';
   name: string;
   sectionName: string;
   color: string;
@@ -36,7 +37,18 @@ const articleEvents: Event[] = getArticles()
     type: a.type,
     url: `/articles/${a.slug}/`,
   }));
-const events: Event[] = [...repoEvents, ...articleEvents]
+const csdnEvents: Event[] = csdnPosts
+  .filter((p) => p.updatedAt)
+  .map((p) => ({
+    date: p.updatedAt,
+    kind: '刷题' as const,
+    name: p.displayTitle,
+    sectionName: p.primaryColumnTitle || '未分组',
+    color: '#185fa5',
+    type: 'CSDN',
+    url: `/csdn/${p.id}/`,
+  }));
+const events: Event[] = [...repoEvents, ...articleEvents, ...csdnEvents]
   .filter((e) => e.date)
   .sort((a, b) => b.date.localeCompare(a.date));
 
@@ -54,14 +66,14 @@ const span = events.length
   ? `${events[events.length - 1].date.slice(0, 10)} → ${events[0].date.slice(0, 10)}`
   : '—';
 ---
-<BaseLayout title="时间线" current="timeline" ogImage="/og/timeline.png" description="按仓库的真实 push / 创建时间与长文发布日期排的刻度尺。">
+<BaseLayout title="时间线" current="timeline" ogImage="/og/timeline.png" description="按仓库的真实 push / 创建时间、长文发布日期与 CSDN 更新日期排的刻度尺。">
   <div class="section-head">
     <span class="swatch" style="background:var(--ops)"></span>
     <div>
       <h1>时间机器</h1>
       <div class="code">IDX / TIMELINE · {events.length} 个真实时间戳 · {months.size} 个月份</div>
     </div>
-    <div class="desc">按仓库真实的 push / 创建时间与长文发布日期排的刻度尺，看某个月在折腾什么；笔记只有相对角标，不编日期。</div>
+    <div class="desc">按仓库真实的 push / 创建时间、长文发布日期与 CSDN 更新日期排的刻度尺，看某个月在折腾什么；笔记只有相对角标，不编日期。</div>
   </div>
 
   <section class="panel" style="margin-top:12px">
@@ -74,7 +86,7 @@ const span = events.length
         <div class="contact"><div class="label">仓库</div><span style="font-size:18px;font-family:var(--mono)">{allRepos.length}</span></div>
         <div class="contact"><div class="label">时间戳</div><span style="font-size:18px;font-family:var(--mono)">{events.length}</span></div>
         <div class="contact"><div class="label">月份</div><span style="font-size:18px;font-family:var(--mono)">{months.size}</span></div>
-        <div class="contact"><div class="label">数据来源</div><span style="font-size:12px;font-family:var(--mono)">GitHub · pushed_at / created_at / 长文 date</span></div>
+        <div class="contact"><div class="label">数据来源</div><span style="font-size:12px;font-family:var(--mono)">GitHub · pushed_at / created_at / 长文 date / CSDN updateTime</span></div>
       </div>
     </div>
   </section>
