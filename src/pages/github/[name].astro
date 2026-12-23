@@ -9,6 +9,8 @@ import { sectionBySlug } from '../../data/sections';
 import { getReadme, renderReadme } from '../../data/readme';
 import { projectCases } from '../../data/projects';
 import ShelfActions from '../../components/ShelfActions.astro';
+import { relatedForRepo } from '../../data/related';
+import RelatedBoard from '../../components/RelatedBoard.astro';
 
 export function getStaticPaths() {
   return allRepos.map((repo) => ({ params: { name: repo.name }, props: { repo } }));
@@ -22,6 +24,7 @@ const html = rendered?.html ?? null;
 const toc = rendered?.toc ?? [];
 const lines = raw ? raw.split('\n').length : 0;
 const caseStudy = projectCases.find((c) => c.repo === repo.name);
+const relatedItems = relatedForRepo(repo);
 ---
 <BaseLayout
   title={repo.name}
@@ -29,6 +32,9 @@ const caseStudy = projectCases.find((c) => c.repo === repo.name);
   current="github"
   ogImage={`/og/repo-${repo.name}.png`}
   ogType="article"
+  accent={section.color}
+  tint={section.light}
+  reading
 >
   <div class="section-head">
     <span class="swatch" style={`background:${section.color}`}></span>
@@ -124,4 +130,6 @@ const caseStudy = projectCases.find((c) => c.repo === repo.name);
       </aside>
     </div>
   </section>
+
+  <RelatedBoard items={relatedItems} accent={section.color} tint={section.light} />
 </BaseLayout>
