@@ -8,6 +8,8 @@ import ListenButton from '../../components/ListenButton.astro';
 import ShelfActions from '../../components/ShelfActions.astro';
 import { csdnPosts, csdnProfileName, csdnProfileUrl, csdnSeriesNav, type CsdnPost } from '../../data/csdn';
 import { highlightCsdnHtml } from '../../data/code';
+import { relatedForCsdn } from '../../data/related';
+import RelatedBoard from '../../components/RelatedBoard.astro';
 
 export function getStaticPaths() {
   return csdnPosts.map((post) => ({ params: { id: post.id }, props: { post } }));
@@ -18,6 +20,7 @@ const seriesLabel = post.columnTitles.length ? post.columnTitles.join('、') : '
 const hasBody = post.contentStatus === 'synced' && post.html.trim().length > 0;
 const bodyHtml = hasBody ? await highlightCsdnHtml(post.html) : '';
 const nav = csdnSeriesNav(post);
+const relatedItems = relatedForCsdn(post);
 ---
 <BaseLayout
   title={post.title}
@@ -26,6 +29,9 @@ const nav = csdnSeriesNav(post);
   ogImage={`/og/csdn-${post.id}.png`}
   ogType="article"
   canonicalUrl={post.sourceMissing ? undefined : post.url}
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+  reading
 >
   <div class="section-head">
     <span class="swatch" style="background:var(--ops)"></span>
@@ -134,4 +140,6 @@ const nav = csdnSeriesNav(post);
       </aside>
     </div>
   </section>
+
+  <RelatedBoard items={relatedItems} accent="var(--ops)" tint="var(--ops-l)" />
 </BaseLayout>
