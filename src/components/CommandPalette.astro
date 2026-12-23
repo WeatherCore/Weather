@@ -5,14 +5,16 @@
 import { notes } from '../data/notes';
 import { allRepos } from '../data/github';
 import { getArticles } from '../data/articles';
+import { csdnPosts } from '../data/csdn';
 
 const articles = getArticles();
 const items = [
   ...notes.map((n) => ({ name: n.title, url: `/notes/${n.id}/`, kind: 'note' })),
   ...allRepos.map((r) => ({ name: r.name, url: `/github/${r.name}/`, kind: 'repo' })),
   ...articles.map((a) => ({ name: a.title, url: `/articles/${a.slug}/`, kind: 'article' })),
+  ...csdnPosts.map((p) => ({ name: p.title, url: `/csdn/${p.id}/`, kind: 'csdn' })),
 ];
-const counts = { note: notes.length, repo: allRepos.length, article: articles.length };
+const counts = { note: notes.length, repo: allRepos.length, article: articles.length, csdn: csdnPosts.length };
 ---
 <div class="cmd-backdrop" id="cmd-backdrop" aria-hidden="true">
   <div class="cmd-panel" role="dialog" aria-modal="true" aria-labelledby="cmd-title">
@@ -24,7 +26,7 @@ const counts = { note: notes.length, repo: allRepos.length, article: articles.le
     <div class="cmd-out" id="cmd-out" role="status" aria-live="polite">输入 help 查看命令。↑ 可重复上一条命令。</div>
     <div class="cmd-bar">
       <span class="prompt" aria-hidden="true">$</span>
-      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" aria-label="命令行输入" placeholder="help / ls notes / ls articles / open <名称> / random" />
+      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" aria-label="命令行输入" placeholder="help / ls notes / ls csdn / ls articles / open <名称> / random" />
     </div>
   </div>
 </div>
@@ -79,6 +81,7 @@ const counts = { note: notes.length, repo: allRepos.length, article: articles.le
     `ls notes — 列出 ${counts.note} 份笔记<br>`,
     `ls repos — 列出 ${counts.repo} 个仓库<br>`,
     `ls articles — 列出 ${counts.article} 篇长文<br>`,
+    `ls csdn — 列出 ${counts.csdn} 篇刷题<br>`,
     'ls — 列出全部<br>',
     'open &lt;名称&gt; — 模糊匹配并打开<br>',
     'random — 随机漫游<br>',
@@ -99,8 +102,9 @@ const counts = { note: notes.length, repo: allRepos.length, article: articles.le
         if (arg === 'notes') print(listing('note'));
         else if (arg === 'repos') print(listing('repo'));
         else if (arg === 'articles') print(listing('article'));
+        else if (arg === 'csdn') print(listing('csdn'));
         else if (arg === '') print(listing('all'));
-        else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos / articles`);
+        else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos / articles / csdn`);
         break;
       case 'open': {
         if (!arg) { print('open: 需要名称，例如 open Code-Probe'); break; }
