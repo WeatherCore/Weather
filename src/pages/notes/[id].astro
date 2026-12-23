@@ -7,6 +7,8 @@ import ListenButton from '../../components/ListenButton.astro';
 import ShelfActions from '../../components/ShelfActions.astro';
 import { notes, type Note } from '../../data/notes';
 import { sectionBySlug, sections } from '../../data/sections';
+import { relatedForNote } from '../../data/related';
+import RelatedBoard from '../../components/RelatedBoard.astro';
 
 export function getStaticPaths() {
   return notes.map((note) => ({ params: { id: note.id }, props: { note } }));
@@ -21,6 +23,7 @@ const snapshot = [
   note.wantCount !== null ? `${note.wantCount} 人想要` : '',
   note.viewCount !== null ? `${note.viewCount} 浏览` : '',
 ].filter(Boolean).join(' · ');
+const relatedItems = relatedForNote(note);
 ---
 <BaseLayout
   title={displayTitle}
@@ -144,4 +147,6 @@ const snapshot = [
       </aside>
     </div>
   </section>
+
+  <RelatedBoard items={relatedItems} accent={section.color} tint={section.light} />
 </BaseLayout>
