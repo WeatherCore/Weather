@@ -31,6 +31,21 @@ function seriesTone(series: { title: string; unassigned?: boolean }, index: numb
   return SERIES_TONES[index % SERIES_TONES.length];
 }
 const seriesWithTone = csdnSeries.map((series, index) => ({ ...series, tone: seriesTone(series, index) }));
+
+// 数据新鲜度：镜像快照距今多少天。静态站没有运行时时钟，以构建时刻为「现在」。
+const STALE_DAYS = 14;
+const syncAgeDays = (() => {
+  if (!csdnSyncedAt) return null;
+  const t = new Date(csdnSyncedAt).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+})();
+const stale = syncAgeDays !== null && syncAgeDays > STALE_DAYS;
+const freshnessLabel = syncAgeDays === null
+  ? '镜像快照时间未知'
+  : syncAgeDays === 0
+    ? '镜像快照同步于今天'
+    : `镜像快照同步于 ${syncDate}（${syncAgeDays} 天前）`;
 ---
 <BaseLayout
   title="刷题"
@@ -83,9 +98,9 @@ const seriesWithTone = csdnSeries.map((series, index) => ({ ...series, tone: ser
             <span class="hub-ext" aria-hidden="true">↗</span>
           </a>
           {syncDate && (
-            <span class="hub-foot-item">
+            <span class={`hub-foot-item${stale ? ' is-stale' : ''}`} title="镜像数据由构建时脚本从 CSDN 同步；重新构建即会刷新">
               <span class="hub-foot-label">快照</span>
-              {syncDate}
+              {freshnessLabel}
             </span>
           )}
         </div>
