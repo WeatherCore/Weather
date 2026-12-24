@@ -1,19 +1,60 @@
 ---
 // src/pages/index.astro
-// 身份型首页（共识 Q7/Q17/Q23，板块 02/03 顺序按用户要求对调）：定位句 → GitHub → 技术版图 → 精选·最新 → 原创长文 → 关于与联系。
+// 身份型首页：定位句 → GitHub → 技术版图 → 精选·最新笔记 → 原创长文 → 最近刷题 · CSDN → 关于与联系。
 import BaseLayout from '../layouts/BaseLayout.astro';
 import MatrixBoard from '../components/MatrixBoard.astro';
 import NoteCards from '../components/NoteCards.astro';
 import PinnedCards from '../components/PinnedCards.astro';
 import { site } from '../data/site';
 import { notes } from '../data/notes';
-import { sections } from '../data/sections';
+import { sections, sectionBySlug } from '../data/sections';
 import { getArticles } from '../data/articles';
 import { githubStats } from '../data/github';
+import { csdnLatest, csdnPosts, csdnSeries } from '../data/csdn';
+import { dailyIndexForDateKey, shanghaiDateKey } from '../data/daily';
+import { sqlExercises, sqlDifficultyLabels } from '../data/sql-practice';
 
 const featured = notes.filter((n) => n.badges.length > 0).slice(0, 6);
 const articles = getArticles();
 const priceList = notes.map((n) => n.price);
+const csdnColumnCount = csdnSeries.filter((s) => !s.unassigned).length;
+const clip = (text: string, max = 180) => {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+};
+const dailyPool = [
+  ...csdnPosts.map((p) => ({
+    kind: 'csdn',
+    badge: 'CSDN 题解',
+    title: p.displayTitle,
+    summary: clip(p.summary),
+    meta: `${p.updatedAt} · ${p.primaryColumnTitle}`,
+    url: `/csdn/${p.id}/`,
+  })),
+  ...notes
+    .filter((n) => n.status !== 'removed')
+    .map((n) => ({
+      kind: 'note',
+      badge: '笔记试读',
+      title: n.detailTitle ?? n.title,
+      summary: clip(n.description ?? ''),
+      meta: `${sectionBySlug.get(n.section)?.name ?? n.section} · ¥${n.price.toFixed(2)}`,
+      url: `/notes/${n.id}/`,
+    })),
+];
+const dailyDate = shanghaiDateKey();
+const dailyItem = dailyPool[dailyIndexForDateKey(dailyDate, dailyPool.length)];
+const dailyJson = JSON.stringify(dailyPool).replace(/</g, '\\u003c');
+const sqlRunnable = sqlExercises
+  .filter((exercise) => exercise.mode === 'run')
+  .sort((a, b) => a.planOrder - b.planOrder);
+const dailySqlPool = sqlRunnable.map((exercise) => ({
+  slug: exercise.slug,
+  title: exercise.title,
+  meta: `${sqlDifficultyLabels[exercise.difficulty]} · SQL 50 #${exercise.planOrder}`,
+}));
+const dailySqlItem = dailySqlPool[dailyIndexForDateKey(dailyDate, dailySqlPool.length)];
+const dailySqlJson = JSON.stringify(dailySqlPool).replace(/</g, '\\u003c');
 ---
 <BaseLayout current="home">
   <section class="panel">
@@ -29,7 +70,7 @@ const priceList = notes.map((n) => n.price);
         <div class="identity-line">{site.tagline} &nbsp;/&nbsp; {site.location} &nbsp;/&nbsp; 公开单人作者</div>
       </div>
       <div class="identity-side">
-        <div class="metric"><div class="metric-label">NOTES IN STOCK</div><div class="metric-value">{notes.length} <small>份</small></div></div>
+        <div class="metric"><div class="metric-label">NOTES IN CATALOG</div><div class="metric-value">{notes.length} <small>份</small></div></div>
         <div class="metric"><div class="metric-label">DIRECTIONS</div><div class="metric-value">{sections.length} <small>个</small></div></div>
         <div class="metric"><div class="metric-label">PRICE RANGE</div><div class="metric-value">¥{Math.min(...priceList).toFixed(2)}<small> – </small>{Math.max(...priceList).toFixed(2)}</div></div>
         <div class="metric"><div class="metric-label">ARTICLES</div><div class="metric-value">{articles.length} <small>篇</small></div></div>
@@ -43,6 +84,7 @@ const priceList = notes.map((n) => n.price);
       <span class="kicker">{githubStats.pinnedCount} 置顶 · {githubStats.displayCount} 合规 · {githubStats.skillCount} skill</span>
       <span class="spacer"></span>
       <a class="stamp" href="/github/" style="color:var(--ops);border-color:var(--ops)">更多仓库 →</a>
+      <a class="stamp" href="/projects/" style="color:var(--ops);border-color:var(--ops)">工具与案例 →</a>
     </div>
     <PinnedCards />
   </section>
@@ -60,7 +102,7 @@ const priceList = notes.map((n) => n.price);
     <div class="panel-head">
       <span class="idx">04 /</span><span class="title">精选 · 最新笔记</span>
       <span class="spacer"></span>
-      <a class="stamp" href="/notes/">查看全部 {notes.length} 份 →</a>
+      <a class="stamp" href="/notes/">查看全部 {notes.length} 条 →</a>
     </div>
     <NoteCards items={featured} />
   </section>
@@ -97,15 +139,135 @@ const priceList = notes.map((n) => n.price);
 
   <section class="panel">
     <div class="panel-head">
-      <span class="idx">06 /</span><span class="title">关于与联系</span>
+      <span class="idx">06 /</span><span class="title">最近刷题 · CSDN</span>
+      <span class="kicker">{csdnPosts.length} 篇 · {csdnColumnCount} 个专栏</span>
+      <span class="spacer"></span>
+      <a class="stamp" href="/sql/" style="color:var(--ops);border-color:var(--ops)">SQL 练习室 →</a>
+      <a class="stamp" href="/csdn/" style="color:var(--ops);border-color:var(--ops)">全部刷题 →</a>
+    </div>
+    <div class="panel-body tight">
+      {csdnLatest.length > 0 ? (
+        csdnLatest.map((p) => (
+          <a class="csdn-home-row" href={`/csdn/${p.id}/`}>
+            <div class="csdn-home-head">
+              <span class="csdn-home-title">{p.displayTitle}</span>
+              <span class="csdn-home-meta">{p.updatedAt} · {p.primaryColumnTitle}</span>
+            </div>
+            <div class="csdn-home-summary">{p.summary}</div>
+            {p.sourceMissing && <span class="badge" style="border-color:var(--sec);color:var(--sec);background:var(--sec-l)">CSDN 原文已失效</span>}
+            {!p.sourceMissing && p.contentStatus !== 'synced' && <span class="badge">全文暂未同步</span>}
+          </a>
+        ))
+      ) : (
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>刷题板块正在同步</h3>
+            <p>构建时会从 CSDN 拉取题解；本次没有可用数据，页面会直接收起这个板块的空态。</p>
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">07 /</span><span class="title">每日一题 · 每日一练</span>
+      <span class="kicker">每天换一篇内容，再练一道 SQL</span>
+      <span class="spacer"></span>
+      <span class="stamp" id="daily-date">TODAY / {dailyDate}</span>
+    </div>
+    <div class="panel-body tight">
+      <a class="daily-card" id="daily-card" href={dailyItem.url}>
+        <div class="daily-head">
+          <span class={`daily-kind daily-kind-${dailyItem.kind}`} id="daily-kind">{dailyItem.badge}</span>
+          <span class="kicker" id="daily-meta">{dailyItem.meta}</span>
+        </div>
+        <div class="daily-title" id="daily-title">{dailyItem.title}</div>
+        <div class="daily-summary" id="daily-summary">{dailyItem.summary}</div>
+        <div class="daily-more">打开这一篇 →</div>
+      </a>
+      <a class="daily-sql-row" id="daily-sql-card" href={`/sql/?ex=${dailySqlItem.slug}`}>
+        <span class="daily-kind daily-kind-sql">每日一练</span>
+        <span class="daily-sql-main">
+          <span class="daily-sql-title" id="daily-sql-title">{dailySqlItem.title}</span>
+          <span class="kicker" id="daily-sql-meta">{dailySqlItem.meta}</span>
+        </span>
+        <span class="daily-more">去练习室 →</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">08 /</span><span class="title">关于与联系</span>
       <span class="spacer"></span>
       <span class="stamp">轻互动 · 无评论无后台</span>
     </div>
     <div class="contacts">
       <div class="contact"><div class="label">GITHUB</div><a href={site.links.github} target="_blank" rel="noopener">{site.links.github} ↗</a></div>
       <div class="contact"><div class="label">闲鱼店铺</div><a href={site.links.xianyuShop} target="_blank" rel="noopener">湖之利耶尼亚 ↗</a></div>
-      <div class="contact"><div class="label">邮箱</div>{site.links.email ? <a href={`mailto:${site.links.email}`}>{site.links.email}</a> : <span style="color:var(--ink-3)">mincuo869969@163.com</span>}</div>
+      <div class="contact"><div class="label">邮箱</div>{site.links.email ? <a href={`mailto:${site.links.email}`}>{site.links.email}</a> : <span style="color:var(--ink-3)">未填写</span>}</div>
       <div class="contact"><div class="label">状态</div><span>{site.tagline}</span></div>
     </div>
   </section>
 </BaseLayout>
+
+<script type="application/json" id="daily-pool" set:html={dailyJson}></script>
+<script type="application/json" id="daily-sql-pool" set:html={dailySqlJson}></script>
+<script>
+  const poolNode = document.getElementById('daily-pool');
+  const dailyPoolClient = poolNode ? JSON.parse(poolNode.textContent || '[]') : [];
+  if (dailyPoolClient.length) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date());
+    const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
+    const dateKey = `${get('year')}-${get('month')}-${get('day')}`;
+    const [year, month, day] = dateKey.split('-').map(Number);
+    const epochDay = Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+    const index = ((epochDay % dailyPoolClient.length) + dailyPoolClient.length) % dailyPoolClient.length;
+    const item = dailyPoolClient[index];
+    const card = document.getElementById('daily-card');
+    if (card && item) {
+      card.setAttribute('href', item.url);
+      const kind = document.getElementById('daily-kind');
+      const meta = document.getElementById('daily-meta');
+      const title = document.getElementById('daily-title');
+      const summary = document.getElementById('daily-summary');
+      const date = document.getElementById('daily-date');
+      if (kind) {
+        kind.textContent = item.badge;
+        kind.className = `daily-kind daily-kind-${item.kind}`;
+      }
+      if (meta) meta.textContent = item.meta;
+      if (title) title.textContent = item.title;
+      if (summary) summary.textContent = item.summary;
+      if (date) date.textContent = `TODAY / ${dateKey}`;
+    }
+  }
+</script>
+
+<script>
+  const sqlPoolNode = document.getElementById('daily-sql-pool');
+  const sqlPoolClient = sqlPoolNode ? JSON.parse(sqlPoolNode.textContent || '[]') : [];
+  if (sqlPoolClient.length) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date());
+    const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
+    const dateKey = `${get('year')}-${get('month')}-${get('day')}`;
+    const [year, month, day] = dateKey.split('-').map(Number);
+    const epochDay = Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+    const index = ((epochDay % sqlPoolClient.length) + sqlPoolClient.length) % sqlPoolClient.length;
+    const item = sqlPoolClient[index];
+    const card = document.getElementById('daily-sql-card');
+    if (card && item) {
+      card.setAttribute('href', `/sql/?ex=${item.slug}`);
+      const title = document.getElementById('daily-sql-title');
+      const meta = document.getElementById('daily-sql-meta');
+      if (title) title.textContent = item.title;
+      if (meta) meta.textContent = item.meta;
+    }
+  }
+</script>
