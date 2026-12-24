@@ -6,7 +6,8 @@ import type { DisplayRepo } from '../data/github';
 interface Props { items: DisplayRepo[] }
 const { items } = Astro.props;
 ---
-<table class="note-table">
+<div class="table-scroll">
+<table class="note-table repo-table">
   <thead>
     <tr>
       <th>NO.</th>
@@ -38,3 +39,4 @@ const { items } = Astro.props;
     ))}
   </tbody>
 </table>
+</div>
