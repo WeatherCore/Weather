@@ -95,6 +95,16 @@ import { allRepos } from '../data/github';
     root.querySelectorAll<HTMLElement>('.matrix-cell').forEach((cell) => {
       cell.addEventListener('click', () => {
         section = section === cell.dataset.section ? 'all' : (cell.dataset.section ?? 'all');
+        const color = cell.querySelector<HTMLElement>('.bar')?.style.background;
+        const count = cell.querySelector<HTMLElement>('.count');
+        if (section === 'all') {
+          document.body.style.removeProperty('--theme');
+          document.body.style.removeProperty('--theme-l');
+        } else if (color) {
+          document.body.style.setProperty('--theme', color);
+          const tint = count?.style.background;
+          if (tint) document.body.style.setProperty('--theme-l', tint);
+        }
         root!.querySelectorAll<HTMLElement>('[data-section="all"]').forEach((b) => b.classList.toggle('on', section === 'all'));
         apply();
       });
@@ -103,6 +113,8 @@ import { allRepos } from '../data/github';
       btn.addEventListener('click', () => {
         if (btn.dataset.section) {
           section = 'all';
+          document.body.style.removeProperty('--theme');
+          document.body.style.removeProperty('--theme-l');
           root!.querySelectorAll<HTMLElement>('[data-section="all"]').forEach((b) => b.classList.add('on'));
         } else if (btn.dataset.type) {
           type = btn.dataset.type;
