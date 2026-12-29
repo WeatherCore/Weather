@@ -1,0 +1,816 @@
+---
+// src/pages/articles/constellation/index.astro
+// 湖上星座：19 篇长文之间没被作者明说的词句重叠网络。
+// 构建期计算 n-gram 相似度、真实共享短语与确定性力导向坐标，SSR 直接画出完整 SVG 星图。
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { getArticles } from '../../../data/articles';
+import { buildConstellation, strokeWidthForWeight, CANVAS_W, CANVAS_H } from '../../../lib/constellation';
+import '../../../styles/constellation.css';
+
+const articles = getArticles();
+const data = buildConstellation(
+  articles.map((a) => ({
+    slug: a.slug,
+    title: a.title,
+    track: a.track,
+    tags: a.tags,
+    plain: a.plain,
+    raw: a.raw,
+  })),
+);
+
+const nodeBySlug = new Map(data.nodes.map((n) => [n.slug, n]));
+const maxDegree = Math.max(1, ...data.nodes.map((n) => n.degree));
+const radiusOf = (degree: number) =>
+  maxDegree <= 1 ? 10 : Math.round((7 + ((degree - 1) / (maxDegree - 1)) * 7) * 10) / 10;
+const labelCenter = (n: { labelX: number; labelY: number; labelW: number; labelH: number }) => ({
+  cx: Math.round((n.labelX + n.labelW / 2) * 10) / 10,
+  cy: Math.round((n.labelY + n.labelH / 2) * 10) / 10,
+});
+
+// 初始引导：挑 5 条彼此端点尽量不重复的强边，让第一次来的人一眼看到不同星群的共享短语。
+const featuredEdges: typeof data.edges = [];
+const featuredUsed = new Set<string>();
+for (const e of data.edges) {
+  if (featuredEdges.length >= 5) break;
+  if (featuredUsed.has(e.a) || featuredUsed.has(e.b)) continue;
+  featuredEdges.push(e);
+  featuredUsed.add(e.a);
+  featuredUsed.add(e.b);
+}
+for (const e of data.edges) {
+  if (featuredEdges.length >= 5) break;
+  if (!featuredEdges.includes(e)) featuredEdges.push(e);
+}
+
+const payload = {
+  nodes: data.nodes.map((n) => ({ slug: n.slug, title: n.title, shortLabel: n.shortLabel, degree: n.degree })),
+  edges: data.edges,
+  contexts: data.contexts,
+};
+const payloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+
+// 坐标刻度参考字母与数字（纯装饰，不做真实经纬度宣称）
+const gridCols = ['A', 'B', 'C', 'D', 'E'];
+const gridRows = ['01', '02', '03', '04'];
+const colXs = [230, 430, 630, 830, 1030];
+const rowYs = [160, 320, 480, 640];
+---
+
+<BaseLayout
+  title="湖上星座"
+  description="19 篇长文之间没有明说的词句重叠：点连线看两篇文章共用过的短语，再跳回两边原文。"
+  current="articles"
+  ogImage="/og/articles.png"
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <div class="constel-page" id="constel-page">
+    <header class="constel-hero">
+      <div class="constel-hero-main">
+        <p class="constel-eyebrow">
+          <span class="constel-eyebrow-code">IDX / CONSTELLATION</span>
+          <span class="constel-eyebrow-rule" aria-hidden="true"></span>
+          <span>WORDS / OVERLAP</span>
+        </p>
+        <div class="constel-title-row">
+          <span class="constel-title-mark" aria-hidden="true"></span>
+          <h1>湖上星座</h1>
+        </div>
+        <p class="constel-tagline">不是推荐，是你写过什么。</p>
+        <p class="constel-intro">
+          19 篇长文，不写提纲对读，只看文本本身。去掉虚词以后，比对 2 到 4 字的片段，把共享词句多的两篇连成线；线越粗，它们之间撞在一起的词句越多。这些词你大概没想过它们会碰上。
+        </p>
+
+        <dl class="constel-metrics" aria-label="星图数据概览">
+          <div class="constel-metric">
+            <dt>长文节点数</dt>
+            <dd data-stat="nodes">{data.stats.articleCount}</dd>
+          </div>
+          <div class="constel-metric">
+            <dt>星图连线数</dt>
+            <dd data-stat="edges">{data.stats.edgeCount}</dd>
+          </div>
+          <div class="constel-metric">
+            <dt>共享短语证据数</dt>
+            <dd data-stat="phrases">{data.stats.phraseEvidenceCount}</dd>
+          </div>
+          <div class="constel-metric">
+            <dt>平均每篇连线数</dt>
+            <dd data-stat="avg">{data.stats.avgDegree}</dd>
+          </div>
+        </dl>
+
+        <div class="constel-hero-links">
+          <a class="constel-text-link" href="/articles/">← 返回长文档案</a>
+          <a class="constel-text-link" href="/articles/play/">去剪报机拼一首诗 →</a>
+          <a class="constel-text-link" href="/articles/collections/">看手写专题路线 →</a>
+        </div>
+      </div>
+
+      <aside class="constel-hero-plate" aria-label="读图说明">
+        <span class="constel-plate-code">PLATE / STAR CHART · 共 {data.stats.uniquePhraseCount} 个不同共享短语</span>
+        <svg class="constel-plate-diagram" viewBox="0 0 200 128" aria-hidden="true">
+          <rect x="1" y="1" width="198" height="126" fill="#0b1e36" stroke="#2b4c73" />
+          <line x1="40" y1="84" x2="100" y2="36" stroke="#9fe0ff" stroke-width="2.4" />
+          <line x1="100" y1="36" x2="162" y2="74" stroke="rgba(159,224,255,.38)" stroke-width="1.4" />
+          <line x1="40" y1="84" x2="118" y2="98" stroke="rgba(159,224,255,.32)" stroke-width="1.2" />
+          <line x1="118" y1="98" x2="162" y2="74" stroke="rgba(159,224,255,.25)" stroke-width="1.2" />
+          <circle cx="40" cy="84" r="7" fill="#eaf3ff" />
+          <circle cx="100" cy="36" r="9" fill="#9fe0ff" />
+          <circle cx="162" cy="74" r="6" fill="#eaf3ff" />
+          <circle cx="118" cy="98" r="5" fill="#eaf3ff" />
+        </svg>
+        <p class="constel-plate-caption">
+          专题是人挑出来的路线，这里只认字里行间的重合。每个短语都在两边原文里逐字核对过。
+        </p>
+      </aside>
+    </header>
+
+    <div class="constel-layout">
+      <section class="constel-stage" id="constel-stage" aria-label="湖上星座星图">
+        <div class="constel-stage-bar">
+          <div class="constel-stage-bar-left">
+            <span class="constel-stage-code">SKY MAP · 1200 × 760</span>
+            <span>{data.stats.articleCount} 颗星 · {data.stats.edgeCount} 条连线</span>
+          </div>
+          <button type="button" class="constel-reset-btn" id="constel-reset">看全部星图</button>
+        </div>
+
+        <div class="constel-svg-wrap">
+          <svg
+            class="constel-svg"
+            id="constel-svg"
+            viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+            role="group"
+            aria-label="湖上星座关系图：星点按钮可聚焦单篇长文连线，连线按钮可查看两篇共享短语，标题链接直接进入文章"
+          >
+            <defs>
+              <pattern id="constel-grid-minor" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(159,224,255,0.055)" stroke-width="1" />
+              </pattern>
+              <pattern id="constel-grid-major" width="200" height="200" patternUnits="userSpaceOnUse">
+                <path d="M 200 0 L 0 0 0 200" fill="none" stroke="rgba(159,224,255,0.12)" stroke-width="1" />
+              </pattern>
+            </defs>
+
+            {/* 深蓝天图纸与极淡坐标格 */}
+            <rect x="0" y="0" width={CANVAS_W} height={CANVAS_H} fill="#0b1e36" aria-hidden="true" />
+            <rect x="0" y="0" width={CANVAS_W} height={CANVAS_H} fill="url(#constel-grid-minor)" aria-hidden="true" />
+            <rect x="0" y="0" width={CANVAS_W} height={CANVAS_H} fill="url(#constel-grid-major)" aria-hidden="true" />
+
+            {/* 经纬刻度参考线与图纸编号 */}
+            <g aria-hidden="true" class="constel-graticule">
+              {colXs.map((x) => (
+                <line x1={x} y1="28" x2={x} y2="36" stroke="rgba(159,224,255,.4)" stroke-width="1" />
+              ))}
+              {rowYs.map((y) => (
+                <line x1="28" y1={y} x2="36" y2={y} stroke="rgba(159,224,255,.4)" stroke-width="1" />
+              ))}
+              {gridCols.map((code, i) => (
+                <text x={colXs[i] - 4} y="20" fill="rgba(159,224,255,.5)" font-size="11" font-family="ui-monospace, monospace">{code}</text>
+              ))}
+              {gridRows.map((code, i) => (
+                <text x="14" y={rowYs[i] + 4} fill="rgba(159,224,255,.5)" font-size="11" font-family="ui-monospace, monospace">{code}</text>
+              ))}
+              <path d="M 60 610 Q 380 430 650 520 T 1130 260" fill="none" stroke="rgba(159,224,255,.07)" stroke-width="1" stroke-dasharray="4 8" />
+              <path d="M 90 150 Q 520 310 1080 140" fill="none" stroke="rgba(159,224,255,.06)" stroke-width="1" stroke-dasharray="2 9" />
+            </g>
+
+            {/* 四角蓝图角标 */}
+            <g aria-hidden="true" fill="none" stroke="#9fe0ff" stroke-opacity=".6" stroke-width="1.6">
+              <path d="M 18 40 L 18 18 L 40 18" />
+              <path d="M 1160 18 L 1182 18 L 1182 40" />
+              <path d="M 18 720 L 18 742 L 40 742" />
+              <path d="M 1160 742 L 1182 742 L 1182 720" />
+            </g>
+
+            {/* 连线层：命中宽线 + 可见细线同在 <g role="button"> 内，位于标签底层 */}
+            <g class="constel-edges" id="constel-edges">
+              {data.edges.map((e) => {
+                const na = nodeBySlug.get(e.a)!;
+                const nb = nodeBySlug.get(e.b)!;
+                const sw = strokeWidthForWeight(e.weight, data.minWeight, data.maxWeight);
+                return (
+                  <g
+                    class="constel-edge"
+                    data-edge-id={e.id}
+                    data-a={e.a}
+                    data-b={e.b}
+                    tabindex="0"
+                    role="button"
+                    aria-pressed="false"
+                    aria-label={`连线：${na.title} 与 ${nb.title}，共享片段数 ${e.sharedCount}`}
+                  >
+                    <line
+                      class="constel-line"
+                      x1={na.x}
+                      y1={na.y}
+                      x2={nb.x}
+                      y2={nb.y}
+                      stroke="rgba(159,224,255,.32)"
+                      stroke-width={sw}
+                    />
+                    <line
+                      class="constel-hit-line"
+                      x1={na.x}
+                      y1={na.y}
+                      x2={nb.x}
+                      y2={nb.y}
+                      stroke="transparent"
+                      stroke-width="16"
+                    />
+                  </g>
+                );
+              })}
+            </g>
+
+            {/* 引线：画在标签实色背板下方，只露出星点与背板之间的线段 */}
+            <g class="constel-leaders" aria-hidden="true">
+              {data.nodes.map((n) => {
+                const { cx, cy } = labelCenter(n);
+                return <line x1={n.x} y1={n.y} x2={cx} y2={cy} />;
+              })}
+            </g>
+
+            {/* 标签层：实色 #0b1e36 背板遮挡背后的线，点击直达文章 */}
+            <g class="constel-labels">
+              {data.nodes.map((n) => (
+                <a
+                  class="constel-node-label"
+                  data-slug={n.slug}
+                  href={`/articles/${n.slug}/`}
+                  aria-label={`阅读长文：${n.title}`}
+                  transform={`translate(${n.labelX}, ${n.labelY})`}
+                >
+                  <title>{n.title}</title>
+                  <rect class="constel-label-bg" x="0" y="0" width={n.labelW} height={n.labelH} rx="0" />
+                  <text class="constel-label-text" x="11" y="22">{n.shortLabel}</text>
+                </a>
+              ))}
+            </g>
+
+            {/* 星点按钮层：最高层，点星聚焦它的所有连线 */}
+            <g class="constel-stars">
+              {data.nodes.map((n) => (
+                <g
+                  class="constel-star"
+                  data-slug={n.slug}
+                  transform={`translate(${n.x}, ${n.y})`}
+                  tabindex="0"
+                  role="button"
+                  aria-pressed="false"
+                  aria-label={`聚焦星点：${n.title}，共 ${n.degree} 条连线`}
+                >
+                  <circle class="constel-star-halo" cx="0" cy="0" r={radiusOf(n.degree) + 7} />
+                  <circle class="constel-star-ring" cx="0" cy="0" r={radiusOf(n.degree) + 3} />
+                  <circle class="constel-star-dot" cx="0" cy="0" r={radiusOf(n.degree)} />
+                  <circle class="constel-star-hit" cx="0" cy="0" r="24" />
+                </g>
+              ))}
+            </g>
+          </svg>
+        </div>
+
+        <div class="constel-stage-foot">
+          <div class="constel-legend" aria-label="星图图例">
+            <span class="constel-legend-item">
+              <span class="constel-legend-swatch" aria-hidden="true"></span>
+              <span>细线：共享较少</span>
+            </span>
+            <span class="constel-legend-item">
+              <span class="constel-legend-swatch thick" aria-hidden="true"></span>
+              <span>粗线：共享词句多</span>
+            </span>
+            <span class="constel-legend-item">
+              <span class="constel-legend-dot" aria-hidden="true"></span>
+              <span>星点大小 = 连线多少</span>
+            </span>
+          </div>
+          <span>点连线看短语 · 点星点聚焦 · 点标签读原文</span>
+        </div>
+        <p class="constel-sr-status" id="constel-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <aside class="constel-panel" id="constel-panel" aria-label="连线详情与共享短语">
+        <div class="constel-panel-inner" id="constel-panel-body">
+          <p class="constel-panel-kicker">ORBIT / 观测指南</p>
+          <h2 class="constel-panel-title">选一条线，看两篇文章共用过的词句</h2>
+          <p class="constel-panel-desc">
+            这里不做「猜你喜欢」。每条线只说明一件事：两篇不同的文章里，出现过同一批具体词句。先试试下面这 {featuredEdges.length} 处撞得最巧的重叠，或者直接在图上点一条线。
+          </p>
+          <div class="constel-featured" role="group" aria-label="精选共享词句入口">
+            <ul class="constel-featured-list">
+              {featuredEdges.map((e, idx) => {
+                const na = nodeBySlug.get(e.a)!;
+                const nb = nodeBySlug.get(e.b)!;
+                return (
+                  <li>
+                    <button type="button" class="constel-featured-btn" data-edge-id={e.id} aria-pressed="false">
+                      <span class="constel-featured-titles">{idx + 1}. {na.shortLabel} · {nb.shortLabel}</span>
+                      <span class="constel-featured-preview">「{e.phrases.slice(0, 2).join('」「')}」等 {e.phrases.length} 个短语</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="constel-bottom-grid">
+      <details class="constel-details-panel constel-all-edges" id="constel-all-edges">
+        <summary class="constel-details-summary">
+          <span>全部 {data.edges.length} 条连线（键盘与触屏等价入口）</span>
+        </summary>
+        <div class="constel-details-body">
+          <div class="constel-all-edge-list">
+            {data.edges.map((e) => {
+              const na = nodeBySlug.get(e.a)!;
+              const nb = nodeBySlug.get(e.b)!;
+              return (
+                <button type="button" class="constel-all-edge-btn" data-edge-id={e.id} aria-pressed="false">
+                  {na.shortLabel} · {nb.shortLabel}（{e.phrases.length} 个短语）
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </details>
+
+      <details class="constel-details-panel constel-star-index" id="constel-star-index" open>
+        <summary class="constel-details-summary">
+          <span>19 颗星索引（聚焦单篇或阅读全文）</span>
+        </summary>
+        <div class="constel-details-body">
+          <div class="constel-star-chip-list">
+            {data.nodes.map((n) => (
+              <span class="constel-star-chip" data-star-chip={n.slug}>
+                <button
+                  type="button"
+                  class="constel-star-chip-btn"
+                  data-focus-star={n.slug}
+                  aria-pressed="false"
+                  aria-label={`聚焦 ${n.title} 的连线`}
+                >
+                  {n.shortLabel}（{n.degree}）
+                </button>
+                <a class="constel-star-chip-link" href={`/articles/${n.slug}/`} aria-label={`阅读 ${n.title}`}>读</a>
+              </span>
+            ))}
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <p class="constel-foot-note">
+      <span>算法口径：切掉停用词后比对 2–4 字片段的 IDF 加权重叠；展示的短语均为两篇原文里逐字存在的子串，跨 2–5 篇文章才入选。</span>
+      <span>
+        <a href="/bottle/">把撞见的那句装进漂流瓶 →</a>
+      </span>
+    </p>
+
+    <script is:inline type="application/json" id="constel-data" set:html={payloadJson}></script>
+  </div>
+
+  <script>
+    (() => {
+      interface ClientNode { slug: string; title: string; shortLabel: string; degree: number }
+      interface ClientEdge { id: string; a: string; b: string; weight: number; sharedCount: number; phrases: string[] }
+      interface ClientPayload {
+        nodes: ClientNode[];
+        edges: ClientEdge[];
+        contexts: Record<string, Record<string, { a: string; b: string }>>;
+      }
+
+      const dataEl = document.getElementById('constel-data');
+      const panelBody = document.getElementById('constel-panel-body');
+      const svg = document.getElementById('constel-svg');
+      const resetBtn = document.getElementById('constel-reset');
+      const statusEl = document.getElementById('constel-status');
+      if (!dataEl || !panelBody || !svg) return;
+
+      let payload: ClientPayload;
+      try {
+        payload = JSON.parse(dataEl.textContent || '{}') as ClientPayload;
+      } catch {
+        return;
+      }
+      const nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+      const edges = Array.isArray(payload.edges) ? payload.edges : [];
+      const contexts = payload.contexts || {};
+      const nodeMap = new Map<string, ClientNode>(nodes.map((n) => [n.slug, n]));
+      const edgeMap = new Map<string, ClientEdge>(edges.map((e) => [e.id, e]));
+
+      // 保存 SSR 默认引导面板标记，重置时原样恢复（我们自己写死的静态标记，不含外部输入）。
+      const initialGuideMarkup = panelBody.innerHTML;
+
+      let activeMode: 'none' | 'edge' | 'star' = 'none';
+      let activeEdgeId = '';
+      let activeStarSlug = '';
+
+      const reduceMotion = () =>
+        Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+      const requestEgg = () => {
+        document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'constellation' } }));
+      };
+
+      const make = <K extends keyof HTMLElementTagNameMap>(
+        tag: K,
+        className?: string,
+        text?: string,
+      ): HTMLElementTagNameMap[K] => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      };
+
+      const appendHighlightedContext = (pEl: HTMLParagraphElement, text: string, phrase: string) => {
+        const idx = text.indexOf(phrase);
+        if (idx < 0) {
+          pEl.textContent = text;
+          return;
+        }
+        pEl.appendChild(document.createTextNode(text.slice(0, idx)));
+        const mark = document.createElement('mark');
+        mark.textContent = phrase;
+        pEl.appendChild(mark);
+        pEl.appendChild(document.createTextNode(text.slice(idx + phrase.length)));
+      };
+
+      const updateUrl = (edgeId: string) => {
+        try {
+          const url = new URL(window.location.href);
+          if (edgeId) url.searchParams.set('edge', edgeId);
+          else url.searchParams.delete('edge');
+          window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        } catch {}
+      };
+
+      const applyVisualState = () => {
+        const relatedEdgeIds = new Set<string>();
+        const relatedSlugs = new Set<string>();
+        const dimEdgeIds = new Set<string>();
+        const dimSlugs = new Set<string>();
+
+        if (activeMode === 'edge' && edgeMap.has(activeEdgeId)) {
+          const e = edgeMap.get(activeEdgeId)!;
+          relatedEdgeIds.add(e.id);
+          relatedSlugs.add(e.a);
+          relatedSlugs.add(e.b);
+          for (const other of edges) if (other.id !== e.id) dimEdgeIds.add(other.id);
+          for (const n of nodes) if (!relatedSlugs.has(n.slug)) dimSlugs.add(n.slug);
+        } else if (activeMode === 'star' && nodeMap.has(activeStarSlug)) {
+          relatedSlugs.add(activeStarSlug);
+          for (const e of edges) {
+            if (e.a === activeStarSlug || e.b === activeStarSlug) {
+              relatedEdgeIds.add(e.id);
+              relatedSlugs.add(e.a);
+              relatedSlugs.add(e.b);
+            } else {
+              dimEdgeIds.add(e.id);
+            }
+          }
+          for (const n of nodes) if (!relatedSlugs.has(n.slug)) dimSlugs.add(n.slug);
+        }
+
+        svg.querySelectorAll<SVGGElement>('.constel-edge').forEach((g) => {
+          const id = g.getAttribute('data-edge-id') || '';
+          const active = relatedEdgeIds.has(id);
+          g.classList.toggle('is-active', active);
+          g.classList.toggle('is-dim', dimEdgeIds.has(id));
+          g.setAttribute('aria-pressed', activeMode === 'edge' && id === activeEdgeId ? 'true' : 'false');
+        });
+
+        svg.querySelectorAll<SVGGElement>('.constel-star').forEach((g) => {
+          const slug = g.getAttribute('data-slug') || '';
+          g.classList.toggle('is-active', activeMode === 'star' && slug === activeStarSlug);
+          g.classList.toggle('is-related', activeMode !== 'none' && relatedSlugs.has(slug) && !(activeMode === 'star' && slug === activeStarSlug));
+          g.classList.toggle('is-dim', dimSlugs.has(slug));
+          g.setAttribute('aria-pressed', activeMode === 'star' && slug === activeStarSlug ? 'true' : 'false');
+        });
+
+        svg.querySelectorAll<SVGAElement>('.constel-node-label').forEach((a) => {
+          const slug = a.getAttribute('data-slug') || '';
+          a.classList.toggle('is-active', activeMode === 'star' && slug === activeStarSlug);
+          a.classList.toggle('is-related', activeMode === 'edge' && relatedSlugs.has(slug));
+        });
+
+        document.querySelectorAll<HTMLButtonElement>('.constel-all-edge-btn').forEach((btn) => {
+          btn.setAttribute('aria-pressed', activeMode === 'edge' && btn.getAttribute('data-edge-id') === activeEdgeId ? 'true' : 'false');
+        });
+        document.querySelectorAll<HTMLElement>('[data-star-chip]').forEach((chip) => {
+          const slug = chip.getAttribute('data-star-chip') || '';
+          chip.dataset.active = activeMode === 'star' && slug === activeStarSlug ? 'true' : 'false';
+          const b = chip.querySelector<HTMLButtonElement>('.constel-star-chip-btn');
+          if (b) b.setAttribute('aria-pressed', activeMode === 'star' && slug === activeStarSlug ? 'true' : 'false');
+        });
+      };
+
+      const renderEdgeDetail = (e: ClientEdge) => {
+        const na = nodeMap.get(e.a);
+        const nb = nodeMap.get(e.b);
+        if (!na || !nb) return;
+
+        const topRow = make('div', 'constel-panel-toprow');
+        topRow.appendChild(make('p', 'constel-panel-kicker', 'LINK / 共享词句连线'));
+        const resetInPanel = make('button', 'constel-panel-reset', '看全部星图');
+        resetInPanel.type = 'button';
+        resetInPanel.setAttribute('data-action', 'reset');
+        topRow.appendChild(resetInPanel);
+
+        const title = make('h2', 'constel-panel-title', '两篇都写过的句子，在这里碰上');
+
+        const sideList = make('div', 'constel-side-list');
+        ([
+          { tag: 'A 篇', node: na },
+          { tag: 'B 篇', node: nb },
+        ] as const).forEach(({ tag, node }) => {
+          const row = make('div', 'constel-side-row');
+          row.appendChild(make('span', 'constel-side-tag', tag));
+          const link = make('a', 'constel-article-link', node.title);
+          link.href = `/articles/${node.slug}/`;
+          row.appendChild(link);
+          sideList.appendChild(row);
+        });
+
+        const facts = make('dl', 'constel-facts');
+        ([
+          ['共享片段数', String(e.sharedCount)],
+          ['连线权重', String(e.weight)],
+          ['短语证据', `${Math.min(10, e.phrases.length)} 个`],
+        ] as const).forEach(([dtText, ddText]) => {
+          const wrap = make('div');
+          const dt = make('dt', undefined, dtText);
+          const dd = make('dd', undefined, ddText);
+          wrap.append(dt, dd);
+          facts.appendChild(wrap);
+        });
+
+        const subhead = make('p', 'constel-subhead', '两篇文章都用过的短语');
+        const subnote = make('p', 'constel-subnote', '点短语可展开两边原文的前后对照；点「A / B 篇里这句」直接跳回原文并自动标亮。');
+
+        const list = make('ul', 'constel-phrase-list');
+        const listPhrases = e.phrases.slice(0, 10);
+        listPhrases.forEach((phrase, idx) => {
+          const li = make('li', 'constel-phrase-item');
+          li.setAttribute('data-phrase', phrase);
+
+          const ctxId = `constel-ctx-${e.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${idx}`;
+          const toggle = make('button', 'constel-phrase-toggle');
+          toggle.type = 'button';
+          toggle.setAttribute('aria-expanded', 'false');
+          toggle.setAttribute('aria-controls', ctxId);
+          toggle.appendChild(make('span', 'constel-phrase-text', phrase));
+          toggle.appendChild(make('span', 'constel-phrase-caret', '对照'));
+
+          const box = make('div', 'constel-context-box');
+          box.id = ctxId;
+          box.hidden = true;
+
+          const ctx = contexts[e.id]?.[phrase] || { a: phrase, b: phrase };
+          ([
+            { tag: 'A 篇', text: ctx.a },
+            { tag: 'B 篇', text: ctx.b },
+          ] as const).forEach(({ tag, text }) => {
+            const row = make('div', 'constel-context-row');
+            row.appendChild(make('span', 'constel-context-tag', tag));
+            const p = make('p', 'constel-context-text');
+            appendHighlightedContext(p, text, phrase);
+            row.appendChild(p);
+            box.appendChild(row);
+          });
+
+          const jumps = make('div', 'constel-jump-links');
+          const hrefA = `/articles/${e.a}/?phrase=${encodeURIComponent(phrase)}`;
+          const hrefB = `/articles/${e.b}/?phrase=${encodeURIComponent(phrase)}`;
+          const linkA = make('a', 'constel-jump-link', 'A 篇里这句 →');
+          linkA.href = hrefA;
+          const linkB = make('a', 'constel-jump-link', 'B 篇里这句 →');
+          linkB.href = hrefB;
+          jumps.append(linkA, linkB);
+
+          li.append(toggle, box, jumps);
+          list.appendChild(li);
+        });
+
+        panelBody.replaceChildren(topRow, title, sideList, facts, subhead, subnote, list);
+      };
+
+      const renderStarDetail = (slug: string) => {
+        const node = nodeMap.get(slug);
+        if (!node) return;
+
+        const topRow = make('div', 'constel-panel-toprow');
+        topRow.appendChild(make('p', 'constel-panel-kicker', 'STAR / 星点聚焦'));
+        const resetInPanel = make('button', 'constel-panel-reset', '看全部星图');
+        resetInPanel.type = 'button';
+        resetInPanel.setAttribute('data-action', 'reset');
+        topRow.appendChild(resetInPanel);
+
+        const title = make('h2', 'constel-panel-title', node.title);
+        const desc = make('p', 'constel-panel-desc', `这篇在星图上共连出 ${node.degree} 条线，下面按连线权重从高到低排列。点「看这条线」展开两篇的完整共享短语。`);
+
+        const readLink = make('a', 'constel-text-link', '直接读这篇原文 →');
+        readLink.href = `/articles/${node.slug}/`;
+        readLink.style.marginBottom = '12px';
+
+        const incident = edges
+          .filter((e) => e.a === slug || e.b === slug)
+          .sort((a, b) => b.weight - a.weight || b.sharedCount - a.sharedCount);
+
+        const list = make('ul', 'constel-star-edge-list');
+        for (const e of incident) {
+          const otherSlug = e.a === slug ? e.b : e.a;
+          const other = nodeMap.get(otherSlug);
+          if (!other) continue;
+
+          const li = make('li', 'constel-star-edge-item');
+          const row = make('div', 'constel-side-row');
+          row.appendChild(make('span', 'constel-side-tag', '对端'));
+          const link = make('a', 'constel-article-link', other.title);
+          link.href = `/articles/${other.slug}/`;
+          row.appendChild(link);
+
+          const minis = make('div', 'constel-mini-phrases');
+          for (const p of e.phrases.slice(0, 3)) {
+            minis.appendChild(make('span', 'constel-mini-phrase', p));
+          }
+
+          const btn = make('button', 'constel-view-edge-btn', '看这条线');
+          btn.type = 'button';
+          btn.setAttribute('data-edge-id', e.id);
+
+          li.append(row, minis, btn);
+          list.appendChild(li);
+        }
+
+        panelBody.replaceChildren(topRow, title, desc, readLink, list);
+      };
+
+      const selectEdge = (id: string, opts: { updateUrl?: boolean; egg?: boolean } = {}) => {
+        const edge = edgeMap.get(id);
+        if (!edge) return;
+        activeMode = 'edge';
+        activeEdgeId = id;
+        activeStarSlug = '';
+        renderEdgeDetail(edge);
+        applyVisualState();
+        if (opts.updateUrl !== false) updateUrl(id);
+        if (statusEl) {
+          const a = nodeMap.get(edge.a)?.title || edge.a;
+          const b = nodeMap.get(edge.b)?.title || edge.b;
+          statusEl.textContent = `已选中连线：${a} 与 ${b}，共享片段数 ${edge.sharedCount}，列出 ${Math.min(10, edge.phrases.length)} 个短语。`;
+        }
+        if (opts.egg !== false) requestEgg();
+      };
+
+      const selectStar = (slug: string, opts: { updateUrl?: boolean; egg?: boolean } = {}) => {
+        const node = nodeMap.get(slug);
+        if (!node) return;
+        if (activeMode === 'star' && activeStarSlug === slug) {
+          resetSelection();
+          return;
+        }
+        activeMode = 'star';
+        activeStarSlug = slug;
+        activeEdgeId = '';
+        renderStarDetail(slug);
+        applyVisualState();
+        if (opts.updateUrl !== false) updateUrl('');
+        if (statusEl) statusEl.textContent = `已聚焦星点：${node.title}，共 ${node.degree} 条相关连线。`;
+        if (opts.egg !== false) requestEgg();
+      };
+
+      const resetSelection = () => {
+        activeMode = 'none';
+        activeEdgeId = '';
+        activeStarSlug = '';
+        panelBody.innerHTML = initialGuideMarkup;
+        applyVisualState();
+        updateUrl('');
+        if (statusEl) statusEl.textContent = '已恢复全部星图视图。';
+      };
+
+      // 面板内事件委托（短语展开、跳原文彩蛋、看这条线、重置）
+      panelBody.addEventListener('click', (event) => {
+        const target = event.target as Element | null;
+        if (!target || !(target instanceof Element)) return;
+
+        const toggle = target.closest<HTMLButtonElement>('.constel-phrase-toggle');
+        if (toggle) {
+          const expanded = toggle.getAttribute('aria-expanded') === 'true';
+          toggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+          const controls = toggle.getAttribute('aria-controls');
+          const box = controls ? document.getElementById(controls) : null;
+          if (box) box.hidden = expanded;
+          const item = toggle.closest<HTMLElement>('.constel-phrase-item');
+          const phraseText = item?.querySelector('.constel-phrase-text')?.textContent?.trim();
+          if (phraseText) {
+            const caret = toggle.querySelector('.constel-phrase-caret');
+            if (caret) caret.textContent = expanded ? '对照' : '收起';
+          }
+          requestEgg();
+          return;
+        }
+
+        if (target.closest('.constel-jump-link')) {
+          requestEgg();
+          return;
+        }
+
+        const actionReset = target.closest<HTMLElement>('[data-action="reset"]');
+        if (actionReset) {
+          resetSelection();
+          return;
+        }
+
+        const edgeBtn = target.closest<HTMLElement>('[data-edge-id]');
+        if (edgeBtn) {
+          const id = edgeBtn.getAttribute('data-edge-id') || '';
+          if (edgeMap.has(id)) selectEdge(id);
+        }
+      });
+
+      // SVG 图上点击：边命中线、星点按钮；标签 <a> 不在两者内部，保持正常跳转文章
+      svg.addEventListener('click', (event) => {
+        const target = event.target as Element | null;
+        if (!target || !(target instanceof Element)) return;
+        const starEl = target.closest('.constel-star');
+        if (starEl) {
+          selectStar(starEl.getAttribute('data-slug') || '');
+          return;
+        }
+        const edgeEl = target.closest('.constel-edge');
+        if (edgeEl) {
+          selectEdge(edgeEl.getAttribute('data-edge-id') || '');
+        }
+      });
+
+      // SVG role="button" 的键盘触发：Enter / Space（防 Space 滚页）
+      svg.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const target = event.target as Element | null;
+        if (!target || !(target instanceof Element)) return;
+        const starEl = target.closest('.constel-star');
+        if (starEl) {
+          event.preventDefault();
+          selectStar(starEl.getAttribute('data-slug') || '');
+          return;
+        }
+        const edgeEl = target.closest('.constel-edge');
+        if (edgeEl) {
+          event.preventDefault();
+          selectEdge(edgeEl.getAttribute('data-edge-id') || '');
+        }
+      });
+
+      resetBtn?.addEventListener('click', () => resetSelection());
+
+      // 全部连线列表（原生 <details> 内按钮）
+      document.getElementById('constel-all-edges')?.addEventListener('click', (event) => {
+        const target = event.target as Element | null;
+        const btn = target && target instanceof Element ? target.closest<HTMLElement>('[data-edge-id]') : null;
+        if (!btn) return;
+        const id = btn.getAttribute('data-edge-id') || '';
+        if (edgeMap.has(id)) selectEdge(id);
+      });
+
+      // 19 颗星索引：聚焦按钮 + 读全文链接
+      document.getElementById('constel-star-index')?.addEventListener('click', (event) => {
+        const target = event.target as Element | null;
+        const btn = target && target instanceof Element ? target.closest<HTMLElement>('[data-focus-star]') : null;
+        if (!btn) return;
+        const slug = btn.getAttribute('data-focus-star') || '';
+        if (nodeMap.has(slug)) {
+          selectStar(slug);
+          const panel = document.getElementById('constel-panel');
+          if (panel) {
+            panel.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+          }
+        }
+      });
+
+      // Escape 取消聚焦（按规范让位于输入框、命令行与灯箱）
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.closest('input, textarea, select, [contenteditable="true"]')) return;
+        if (document.querySelector('.cmd-backdrop.open') || document.body.classList.contains('trial-lightbox-open')) return;
+        if (activeMode !== 'none') resetSelection();
+      });
+
+      // 支持 ?edge=<a>--<b> 分享定位某条连线（长度与结构校验）
+      try {
+        const rawEdge = new URLSearchParams(window.location.search).get('edge') || '';
+        if (rawEdge.length >= 3 && rawEdge.length <= 120 && edgeMap.has(rawEdge)) {
+          selectEdge(rawEdge, { updateUrl: false, egg: false });
+        }
+      } catch {}
+    })();
+  </script>
+</BaseLayout>
