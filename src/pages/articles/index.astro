@@ -4,10 +4,10 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getArticles, trackLabel } from '../../data/articles';
 import audioManifest from '../../data/audio.json';
+import { getResolvedCollections } from '../../lib/articles-collections';
 
 const articles = getArticles();
 const latest = articles[0];
-const rest = articles.slice(1);
 const audioOf = (slug: string) => Boolean((audioManifest as Record<string, string>)[slug]);
 const audioCount = articles.filter((article) => audioOf(article.slug)).length;
 const totalMinutes = articles.reduce((sum, article) => sum + article.minutes, 0);
@@ -15,6 +15,29 @@ const trackText = [...new Set(articles.map((article) => `${trackLabel[article.tr
 const accentFor = (track: string) => (track === 'tech' ? 'var(--ops)' : 'var(--air)');
 const tintFor = (track: string) => (track === 'tech' ? 'var(--ops-l)' : 'var(--air-l)');
 const boardNumber = (n: number) => String(n).padStart(2, '0');
+const collections = getResolvedCollections();
+const collectionCount = collections.length;
+const articleData = articles.map((article) => ({
+  slug: article.slug,
+  title: article.title,
+  type: article.type,
+  track: article.track,
+  summary: article.summary ?? '',
+  tags: article.tags,
+  date: article.date ?? null,
+  minutes: article.minutes,
+  audio: audioOf(article.slug),
+}));
+const articleDataJson = JSON.stringify(articleData).replace(/</g, '\\u003c');
+// 题材筛选项：从真实 tags 计数，只列出现两次及以上的主题材；其余标签仍在卡片上展示。
+const tagCounts = new Map<string, number>();
+for (const article of articles) for (const tag of article.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+const filterTags = [...tagCounts.entries()]
+  .filter(([, count]) => count >= 2)
+  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  .map(([tag, count]) => ({ tag, count }));
+const popularTags = filterTags.slice(0, 6);
+const moreTags = filterTags.slice(6);
 ---
 <BaseLayout
   title="原创长文"
@@ -66,32 +89,37 @@ const boardNumber = (n: number) => String(n).padStart(2, '0');
             </span>
           )}
           <span class="essays-foot-item">
-            <span class="essays-foot-label">排序</span>按发布时间倒序
+            <span class="essays-foot-label">排序</span>页首每 10 秒随机轮播 · 其余按发布时间倒序
           </span>
+          {collectionCount > 0 && (
+            <a class="essays-foot-item essays-foot-link" href="/articles/collections/">
+              <span class="essays-foot-label">专题</span>{collectionCount} 条对读路线 →
+            </a>
+          )}
         </div>
       </div>
 
       {latest && (
         <aside
           class="essays-lead"
-          aria-label="最新长文"
+          aria-label="随机轮播"
+          data-lead
+          data-lead-slug={latest.slug}
           style={`--accent:${accentFor(latest.track)};--tint:${tintFor(latest.track)}`}
         >
           <div class="essays-lead-top">
-            <span class="essays-lead-code">LATEST / 01 · {latest.type} · {trackLabel[latest.track]}轨</span>
-            <span class="essays-lead-date">{latest.date ?? '未标注日期'}</span>
+            <span class="essays-lead-code" data-lead-code>RANDOM / PICK · {latest.type} · {trackLabel[latest.track]}轨</span>
+            <span class="essays-lead-date" data-lead-date>{latest.date ?? '未标注日期'}</span>
           </div>
           <h2 class="essays-lead-title">
-            <a href={`/articles/${latest.slug}/`} title={latest.title}>{latest.title}</a>
+            <a href={`/articles/${latest.slug}/`} title={latest.title} data-lead-title>{latest.title}</a>
           </h2>
-          {latest.summary && <p class="essays-lead-summary">{latest.summary}</p>}
-          {latest.tags.length > 0 && (
-            <div class="essays-lead-tags">
-              {latest.tags.map((tag) => <span class="tag">{tag}</span>)}
-            </div>
-          )}
+          <p class="essays-lead-summary" data-lead-summary hidden={!latest.summary}>{latest.summary ?? ''}</p>
+          <div class="essays-lead-tags" data-lead-tags hidden={latest.tags.length === 0}>
+            {latest.tags.map((tag) => <span class="tag">{tag}</span>)}
+          </div>
           <div class="essays-lead-foot">
-            <span class="essays-lead-meta">
+            <span class="essays-lead-meta" data-lead-meta>
               约 {latest.minutes} 分钟{audioOf(latest.slug) ? ' · 语音版' : ''}
             </span>
             <span class="essays-lead-cta" aria-hidden="true">
@@ -102,26 +130,58 @@ const boardNumber = (n: number) => String(n).padStart(2, '0');
       )}
     </header>
 
-    {rest.length > 0 ? (
+    {articles.length > 1 ? (
       <section class="panel essays-archive" aria-labelledby="essays-archive-title">
         <header class="essays-archive-head">
           <h2 class="essays-archive-title" id="essays-archive-title">
-            <span class="essays-archive-code">ARCHIVE /</span> 往期长文
+            <span class="essays-archive-code">ARCHIVE /</span> 长文档案
           </h2>
           <p class="essays-archive-meta">
-            共 {articles.length} 篇 · 最新 1 篇在页首 · 按发布时间倒序
+            共 {articles.length} 篇 · 页首每 10 秒随机轮播 1 篇 · 按发布时间倒序
           </p>
+          <div class="essays-archive-links">
+            <a class="essays-archive-collections essays-archive-item" href="/articles/collections/">
+              <span aria-hidden="true">▤</span> 长文专题 · {collectionCount} 条路线
+            </a>
+            <a class="essays-archive-collections essays-archive-item" href="/articles/constellation/">
+              <span aria-hidden="true">◇</span> 湖上星座
+            </a>
+            <a class="essays-archive-collections essays-archive-item" href="/articles/play/">
+              <span aria-hidden="true">▤</span> 剪报机
+            </a>
+          </div>
         </header>
-        <div class="essays-grid">
-          {rest.map((article, index) => {
+        {filterTags.length > 0 && (
+          <div class="essays-filter" id="essays-filter" role="group" aria-label="按题材筛选长文">
+            <span class="essays-filter-label">题材</span>
+            <button class="matrix-btn on" type="button" data-tag="all" aria-pressed="true">全部 <b>{articles.length}</b></button>
+            {popularTags.map(({ tag, count }) => (
+              <button class="matrix-btn" type="button" data-tag={tag} aria-pressed="false">{tag} <b>{count}</b></button>
+            ))}
+            {moreTags.length > 0 && (
+              <details class="essays-filter-more">
+                <summary class="matrix-btn">{moreTags.length} 个更多题材 ▾</summary>
+                <div class="essays-filter-more-list">
+                  {moreTags.map(({ tag, count }) => (
+                    <button class="matrix-btn" type="button" data-tag={tag} aria-pressed="false">{tag} <b>{count}</b></button>
+                  ))}
+                </div>
+              </details>
+            )}
+            <span class="essays-filter-count kicker" id="essays-filter-count" role="status" aria-live="polite">显示 {articles.length} / {articles.length} 篇</span>
+          </div>
+        )}
+        <div class="essays-grid" id="essays-grid">
+          {articles.map((article, index) => {
             const accent = accentFor(article.track);
             return (
               <article
                 class="essay-card"
+                data-tags={article.tags.join('|')}
                 style={`--accent:${accent};--tint:${tintFor(article.track)}`}
               >
                 <div class="essay-card-top">
-                  <span class="essay-card-no" aria-hidden="true">{boardNumber(index + 2)}</span>
+                  <span class="essay-card-no" aria-hidden="true">{boardNumber(index + 1)}</span>
                   <span class="essay-card-kind">{article.type} · {trackLabel[article.track]}轨</span>
                   <span class="essay-card-date">{article.date ?? '未标注日期'}</span>
                 </div>
@@ -158,4 +218,117 @@ const boardNumber = (n: number) => String(n).padStart(2, '0');
       </section>
     ) : null}
   </div>
+  <script is:inline type="application/json" id="articles-random-data" set:html={articleDataJson}></script>
+  <script is:inline>
+    (() => {
+      const run = () => {
+        const dataEl = document.getElementById('articles-random-data');
+        const lead = document.querySelector('[data-lead]');
+        if (!dataEl || !lead) return;
+        let articles = [];
+        try {
+          articles = JSON.parse(dataEl.textContent || '[]');
+        } catch {
+          return;
+        }
+        if (!Array.isArray(articles) || articles.length === 0) return;
+        let currentSlug = lead.getAttribute('data-lead-slug');
+        const render = () => {
+          const pool = articles.filter((article) => article.slug !== currentSlug);
+          const source = pool.length ? pool : articles;
+          const pick = source[Math.floor(Math.random() * source.length)];
+          if (!pick) return;
+          currentSlug = pick.slug;
+          lead.setAttribute('data-lead-slug', pick.slug);
+          const track = pick.track === 'tech' ? '技术' : '叙事';
+          lead.style.setProperty('--accent', pick.track === 'tech' ? 'var(--ops)' : 'var(--air)');
+          lead.style.setProperty('--tint', pick.track === 'tech' ? 'var(--ops-l)' : 'var(--air-l)');
+          const code = lead.querySelector('[data-lead-code]');
+          if (code) code.textContent = `RANDOM / PICK · ${pick.type} · ${track}轨`;
+          const date = lead.querySelector('[data-lead-date]');
+          if (date) date.textContent = pick.date ?? '未标注日期';
+          const link = lead.querySelector('[data-lead-title]');
+          if (link) {
+            link.textContent = pick.title;
+            link.setAttribute('title', pick.title);
+            link.setAttribute('href', `/articles/${pick.slug}/`);
+          }
+          const summary = lead.querySelector('[data-lead-summary]');
+          if (summary) {
+            summary.textContent = pick.summary ?? '';
+            summary.hidden = !pick.summary;
+          }
+          const tags = lead.querySelector('[data-lead-tags]');
+          if (tags) {
+            tags.replaceChildren(...(Array.isArray(pick.tags) ? pick.tags : []).map((tag) => {
+              const span = document.createElement('span');
+              span.className = 'tag';
+              span.textContent = tag;
+              return span;
+            }));
+            tags.hidden = !(Array.isArray(pick.tags) && pick.tags.length);
+          }
+          const meta = lead.querySelector('[data-lead-meta]');
+          if (meta) meta.textContent = `约 ${pick.minutes} 分钟${pick.audio ? ' · 语音版' : ''}`;
+        };
+        render();
+        window.setInterval(render, 10000);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+      else run();
+    })();
+  </script>
+  <style>
+    .essays-lead-summary[hidden],
+    .essays-lead-tags[hidden] { display: none !important; }
+    .essays-archive-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+    .essays-archive-item { margin-left: 0; }
+    @media (max-width: 860px) {
+      .essays-archive-links { margin-left: 0; }
+    }
+  </style>
+  <script is:inline>
+    (() => {
+      const filter = document.getElementById('essays-filter');
+      const grid = document.getElementById('essays-grid');
+      const countEl = document.getElementById('essays-filter-count');
+      if (!filter || !grid) return;
+      const buttons = [...filter.querySelectorAll('[data-tag]')];
+      const cards = [...grid.querySelectorAll('.essay-card')];
+      const moreDetails = filter.querySelector('.essays-filter-more');
+      const moreSummary = moreDetails?.querySelector('summary');
+      const moreCount = moreDetails ? moreDetails.querySelectorAll('[data-tag]').length : 0;
+      let active = 'all';
+
+      const apply = () => {
+        let shown = 0;
+        cards.forEach((card) => {
+          const tags = (card.getAttribute('data-tags') || '').split('|').filter(Boolean);
+          const ok = active === 'all' || tags.includes(active);
+          card.hidden = !ok;
+          if (ok) shown++;
+        });
+        buttons.forEach((btn) => {
+          const on = btn.getAttribute('data-tag') === active;
+          btn.classList.toggle('on', on);
+          btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        const activeInMore = buttons.some((btn) => btn.getAttribute('data-tag') === active && btn.closest('.essays-filter-more-list'));
+        if (moreDetails) moreDetails.open = activeInMore;
+        if (moreSummary) {
+          moreSummary.classList.toggle('on', activeInMore);
+          moreSummary.textContent = activeInMore ? `${active} ✓` : `${moreCount} 个更多题材 ▾`;
+          moreSummary.setAttribute('aria-label', activeInMore ? `已选更多题材：${active}，点击展开` : `展开另外 ${moreCount} 个题材`);
+        }
+        if (countEl) countEl.textContent = `显示 ${shown} / ${cards.length} 篇`;
+      };
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          active = btn.getAttribute('data-tag') || 'all';
+          apply();
+        });
+      });
+      apply();
+    })();
+  </script>
 </BaseLayout>
