@@ -1,0 +1,541 @@
+---
+// src/pages/listening/index.astro
+// 湖的「朗读会」：只有一句「今晚，把湖读完。」、一张全湖总时长图与 19 块真实时长。
+// 点任意块从那一篇开始线性连播（ended 接下一段，第 19 篇结束不绕回），无其它按钮、无说明文案。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { radioEpisodes, radioTotalDuration } from '../../data/radio';
+import { getArticles } from '../../data/articles';
+import { buildReadingCues, buildPrefixDurations, formatHMS, formatMS } from '../../lib/listening-plan';
+import '../../styles/listening.css';
+
+const episodes = radioEpisodes;
+const totalSec = Math.round(radioTotalDuration);
+const totalHMS = formatHMS(totalSec);
+const durations = episodes.map((e) => e.duration);
+const maxDuration = Math.max(1, ...durations);
+const prefix = buildPrefixDurations(durations);
+
+const articleBySlug = new Map(getArticles().map((a) => [a.slug, a]));
+const clientData = JSON.stringify(
+  episodes.map((ep) => ({
+    slug: ep.slug,
+    title: ep.title,
+    src: ep.src,
+    duration: ep.duration,
+    cues: buildReadingCues(articleBySlug.get(ep.slug)?.plain ?? '', ep.duration),
+  })),
+).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="湖的朗读会"
+  description="今晚，把湖读完。"
+  ogImage="/og/default.png"
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <section class="listening" id="listening" aria-labelledby="listening-title">
+    <div class="listening-stage" id="listening-stage" data-state="idle">
+      <div class="listening-corners" aria-hidden="true">
+        <span class="listening-corner listening-corner-tl"></span>
+        <span class="listening-corner listening-corner-tr"></span>
+        <span class="listening-corner listening-corner-bl"></span>
+        <span class="listening-corner listening-corner-br"></span>
+      </div>
+
+      <header class="listening-head">
+        <h1 class="listening-title" id="listening-title">今晚，把湖读完。</h1>
+        <div class="listening-readout">
+          <span class="listening-readout-cur" id="listening-cur">00:00:00</span>
+          <span class="listening-readout-sep" aria-hidden="true"> / </span>
+          <span class="listening-readout-total" id="listening-total">{totalHMS}</span>
+        </div>
+      </header>
+
+      <div class="listening-master-block">
+        <div class="listening-master" id="listening-master-wrap">
+          <div class="listening-master-track" aria-hidden="true">
+            {episodes.map((ep) => (
+              <span class="listening-master-seg" style={`width: ${(ep.duration / totalSec) * 100}%;`}></span>
+            ))}
+          </div>
+          <div class="listening-master-fill" aria-hidden="true"></div>
+          <div class="listening-master-seams" aria-hidden="true">
+            {prefix.slice(1, -1).map((p) => (
+              <i class="listening-master-seam" style={`left: ${(p / totalSec) * 100}%;`}></i>
+            ))}
+          </div>
+          <div class="listening-resume-mark" id="listening-resume-mark" title="上次听到这里" aria-hidden="true" hidden></div>
+          <div class="listening-master-handle" aria-hidden="true"></div>
+          <input
+            type="range"
+            id="listening-master"
+            class="listening-master-input"
+            min="0"
+            max={totalSec}
+            step="1"
+            value="0"
+            aria-label="全湖时间轴"
+          />
+        </div>
+        <div class="listening-scale" aria-hidden="true">
+          <span class="listening-scale-start">0:00</span>
+          <span class="listening-scale-total">{totalHMS}</span>
+        </div>
+      </div>
+
+      <div
+        class="listening-caption is-empty"
+        id="listening-caption"
+        title="按原文句长节奏估算的跟读位置（非逐句音频对轴）"
+        aria-label="跟读字幕：按原文句长节奏估算时间，非精确对轴"
+      >
+        <span
+          class="listening-caption-approx"
+          aria-hidden="true"
+          title="按原文句长节奏估算的跟读位置（非逐句音频对轴）"
+        >≈</span>
+        <div class="listening-caption-line is-prev" id="listening-caption-prev"></div>
+        <div class="listening-caption-line is-current" id="listening-caption-current"></div>
+        <div class="listening-caption-line is-next" id="listening-caption-next"></div>
+      </div>
+
+      <div class="listening-blocks" role="group" aria-label="十九篇真实时长地图">
+        {episodes.map((ep, i) => (
+          <button
+            type="button"
+            class="listening-block"
+            data-index={i}
+            data-slug={ep.slug}
+            style={`--dur-pct: ${((ep.duration / maxDuration) * 100).toFixed(4)}%; --fill: 0%;`}
+            title={ep.title}
+            aria-label={`从第 ${i + 1} 篇开始播放：${ep.title}（${formatMS(ep.duration)}）`}
+          >
+            <span class="listening-block-fill" aria-hidden="true"></span>
+            <span class="listening-block-info">
+              <span class="listening-block-no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span class="listening-block-title">{ep.title}</span>
+            </span>
+            <span class="listening-block-time" data-dur={formatMS(ep.duration)}>{formatMS(ep.duration)}</span>
+          </button>
+        ))}
+      </div>
+
+      <audio id="listening-audio" class="listening-audio" preload="metadata" tabindex="-1" aria-hidden="true"></audio>
+    </div>
+  </section>
+
+  <script type="application/json" id="listening-data" set:html={clientData}></script>
+</BaseLayout>
+
+<script>
+  import { buildPrefixDurations, findCueIndex, formatHMS, formatMS, locateGlobalTime } from '../../lib/listening-plan';
+
+  interface CueItem {
+    text: string;
+    start: number;
+    end: number;
+  }
+  interface EpisodeItem {
+    slug: string;
+    title: string;
+    src: string;
+    duration: number;
+    cues: CueItem[];
+  }
+  interface SavedListening {
+    slug?: unknown;
+    time?: unknown;
+    updatedAt?: unknown;
+  }
+
+  const STORAGE_KEY = 'liyenia-listening-v1';
+  const dataNode = document.getElementById('listening-data');
+  const episodes: EpisodeItem[] = dataNode ? JSON.parse(dataNode.textContent || '[]') : [];
+  const section = document.getElementById('listening');
+  const stage = document.getElementById('listening-stage');
+  const audio = document.getElementById('listening-audio') as HTMLAudioElement | null;
+  const masterInput = document.getElementById('listening-master') as HTMLInputElement | null;
+  const masterWrap = document.getElementById('listening-master-wrap');
+  const resumeMark = document.getElementById('listening-resume-mark');
+  const curClock = document.getElementById('listening-cur');
+  const totalClock = document.getElementById('listening-total');
+  const captionBox = document.getElementById('listening-caption');
+  const capPrev = document.getElementById('listening-caption-prev');
+  const capCur = document.getElementById('listening-caption-current');
+  const capNext = document.getElementById('listening-caption-next');
+  const blocks = Array.from(section?.querySelectorAll<HTMLButtonElement>('.listening-block') ?? []);
+
+  if (audio && masterInput && episodes.length) {
+    const durations = episodes.map((e) => e.duration);
+    const prefix = buildPrefixDurations(durations);
+    const totalSec = prefix[prefix.length - 1];
+    const totalRounded = Math.round(totalSec);
+
+    let currentIndex = -1;
+    let loadToken = 0;
+    let pendingSeek: { token: number; time: number } | null = null;
+    let playIntent = false;
+    let isFinishedAll = false;
+    let isPointerDownOnMaster = false;
+    let lastMasterEventVal: number | null = null;
+    let lastSavedAt = 0;
+    let savedOnceAfterLoad = false;
+    let passedSet = new Set<number>();
+    let resumeState: { index: number; time: number } | null = null;
+    let lastCapKey = '__init__';
+
+    function effectiveDuration(): number {
+      if (audio && Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+      return currentIndex >= 0 ? episodes[currentIndex].duration : 0;
+    }
+
+    function persistSaved(slug: string, time: number): void {
+      try {
+        const cleanTime = Math.max(0, Number.isFinite(time) ? time : 0);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug, time: cleanTime, updatedAt: Date.now() }));
+        lastSavedAt = Date.now();
+        savedOnceAfterLoad = true;
+      } catch {}
+    }
+
+    function readSaved(): SavedListening {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw) as unknown;
+        return parsed && typeof parsed === 'object' ? (parsed as SavedListening) : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function isResumableTime(time: unknown, dur: number): time is number {
+      return typeof time === 'number' && Number.isFinite(time) && time >= 2 && time < dur - 3;
+    }
+
+    function clearResumeMarkerUI(): void {
+      if (resumeMark) resumeMark.hidden = true;
+      for (const btn of blocks) btn.classList.remove('is-resume-point');
+    }
+
+    function safePlay(): void {
+      if (!audio || !playIntent || isFinishedAll) return;
+      try {
+        const attempt = audio.play();
+        if (attempt && typeof attempt.catch === 'function') {
+          attempt.catch(() => {
+            // 加载被新的 load() 打断与浏览器拦截自动播放都静默回到真实播放状态；
+            // 真正的媒体 error 会落在 audio.error 上，解除播放意图避免反复重试。
+            if (!audio) return;
+            if (audio.error) playIntent = false;
+            syncUI();
+          });
+        }
+      } catch {
+        if (audio && audio.error) playIntent = false;
+        syncUI();
+      }
+    }
+
+    function applyPendingSeek(): void {
+      if (!audio || !pendingSeek) return;
+      if (pendingSeek.token !== loadToken) {
+        pendingSeek = null;
+        return;
+      }
+      const targetTime = pendingSeek.time;
+      pendingSeek = null;
+      const dur = effectiveDuration();
+      const clamped = dur > 0 ? Math.min(targetTime, Math.max(0, dur - 0.25)) : targetTime;
+      try {
+        audio.currentTime = Math.max(0, clamped);
+      } catch {}
+    }
+
+    function load(index: number, timeOffset = 0, autoplay = true): void {
+      if (!audio || index < 0 || index >= episodes.length) return;
+      const ep = episodes[index];
+      currentIndex = index;
+      isFinishedAll = false;
+      playIntent = autoplay;
+      loadToken++;
+      const token = loadToken;
+      pendingSeek = timeOffset > 0 ? { token, time: timeOffset } : null;
+
+      // 立刻落一条本机记录保证 key 存在；首次 timeupdate 再写入真实播放秒数，之后每 3 秒节流。
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug: ep.slug, time: timeOffset, updatedAt: Date.now() }));
+      } catch {}
+      lastSavedAt = Date.now();
+      savedOnceAfterLoad = false;
+
+      if (audio.getAttribute('src') !== ep.src) {
+        audio.src = ep.src;
+        try {
+          audio.load();
+        } catch {}
+      }
+      if (pendingSeek && audio.readyState >= 1) applyPendingSeek();
+      // 带非零起点的换期：若元数据未就绪，等 loadedmetadata 先把 currentTime 落准再 play，
+      // 避免续播时先从头播放零点几秒；从头起播则立刻 play() 让暂停态同步翻绿。
+      const deferPlayUntilSeek = pendingSeek !== null && audio.readyState < 1;
+      if (autoplay && !deferPlayUntilSeek) safePlay();
+      syncUI();
+    }
+
+    function localRatio(): number {
+      if (currentIndex < 0) return 0;
+      const ep = episodes[currentIndex];
+      const dur = effectiveDuration() || ep.duration || 1;
+      let t = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+      if (pendingSeek && pendingSeek.token === loadToken) t = pendingSeek.time;
+      return Math.max(0, Math.min(1, t / dur));
+    }
+
+    function globalPosition(): number {
+      if (isFinishedAll) return totalSec;
+      if (currentIndex < 0) return 0;
+      const r = localRatio();
+      return prefix[currentIndex] + r * (prefix[currentIndex + 1] - prefix[currentIndex]);
+    }
+
+    function syncCaption(): void {
+      if (!audio || currentIndex < 0 || !episodes[currentIndex].cues.length) {
+        captionBox?.classList.add('is-empty');
+        if (lastCapKey !== '') {
+          lastCapKey = '';
+          if (capPrev) capPrev.textContent = '';
+          if (capCur) capCur.textContent = '';
+          if (capNext) capNext.textContent = '';
+        }
+        return;
+      }
+      captionBox?.classList.remove('is-empty');
+      const cues = episodes[currentIndex].cues;
+      const t = isFinishedAll
+        ? cues[cues.length - 1].end
+        : Number.isFinite(audio.currentTime)
+          ? audio.currentTime
+          : 0;
+      let idx = findCueIndex(cues, t);
+      if (idx < 0) idx = t < cues[0].start ? 0 : cues.length - 1;
+      const key = `${currentIndex}:${idx}`;
+      if (key === lastCapKey) return;
+      lastCapKey = key;
+      if (capPrev) capPrev.textContent = idx > 0 ? cues[idx - 1].text : '';
+      if (capCur) capCur.textContent = cues[idx].text;
+      if (capNext) capNext.textContent = idx + 1 < cues.length ? cues[idx + 1].text : '';
+    }
+
+    function syncUI(): void {
+      const isPlayingNow = Boolean(audio && currentIndex >= 0 && !isFinishedAll && !audio.paused && !audio.ended && playIntent);
+      if (stage) stage.dataset.state = isFinishedAll ? 'done' : currentIndex < 0 ? 'idle' : isPlayingNow ? 'playing' : 'paused';
+
+      for (let i = 0; i < blocks.length; i++) {
+        const btn = blocks[i];
+        const ep = episodes[i];
+        if (!ep) continue;
+        const isCur = i === currentIndex && !isFinishedAll;
+        const isPassed = passedSet.has(i) || isFinishedAll;
+        const playingThis = isCur && isPlayingNow;
+
+        btn.classList.toggle('is-playing', isCur);
+        btn.classList.toggle('is-paused', isCur && !playingThis);
+        btn.classList.toggle('is-passed', isPassed);
+
+        if (isPassed && !isCur) btn.style.setProperty('--fill', '100%');
+        else if (isCur) btn.style.setProperty('--fill', `${(localRatio() * 100).toFixed(3)}%`);
+        else btn.style.setProperty('--fill', '0%');
+
+        if (isCur) {
+          btn.setAttribute('aria-current', 'true');
+          const shownSec = audio && Number.isFinite(audio.currentTime) ? Math.min(ep.duration, audio.currentTime) : 0;
+          const shownText = `${formatMS(pendingSeek && pendingSeek.token === loadToken ? pendingSeek.time : shownSec)} / ${formatMS(ep.duration)}`;
+          const timeEl = btn.querySelector<HTMLElement>('.listening-block-time');
+          if (timeEl && timeEl.textContent !== shownText) timeEl.textContent = shownText;
+          btn.setAttribute('aria-label', playingThis ? `暂停第 ${i + 1} 篇：${ep.title}` : `继续播放第 ${i + 1} 篇：${ep.title}`);
+        } else {
+          btn.removeAttribute('aria-current');
+          const timeEl = btn.querySelector<HTMLElement>('.listening-block-time');
+          const durText = formatMS(ep.duration);
+          if (timeEl && timeEl.textContent !== durText) timeEl.textContent = durText;
+          btn.setAttribute('aria-label', `从第 ${i + 1} 篇开始播放：${ep.title}（${durText}）`);
+        }
+      }
+
+      const gPos = globalPosition();
+      const pct = totalSec > 0 ? Math.max(0, Math.min(100, (gPos / totalSec) * 100)) : 0;
+      if (masterWrap) masterWrap.style.setProperty('--master-pct', `${pct.toFixed(4)}%`);
+      if (masterInput) {
+        if (!isPointerDownOnMaster) masterInput.value = String(Math.min(totalRounded, Math.max(0, Math.round(gPos))));
+        masterInput.setAttribute('aria-valuetext', `${formatHMS(gPos)} / ${formatHMS(totalSec)}`);
+      }
+      if (curClock) curClock.textContent = formatHMS(gPos);
+      if (totalClock) totalClock.textContent = formatHMS(totalSec);
+
+      syncCaption();
+    }
+
+    function seekToGlobal(targetSec: number): void {
+      if (!audio || !Number.isFinite(targetSec)) return;
+      const { index, offset } = locateGlobalTime(prefix, targetSec);
+      resumeState = null;
+      clearResumeMarkerUI();
+      if (index === currentIndex && !isFinishedAll) {
+        loadToken++;
+        pendingSeek = null;
+        const dur = effectiveDuration();
+        const localTarget = dur > 0 ? Math.max(0, Math.min(offset, Math.max(0, dur - 0.25))) : Math.max(0, offset);
+        try {
+          audio.currentTime = localTarget;
+        } catch {}
+        playIntent = true;
+        safePlay();
+        persistSaved(episodes[index].slug, localTarget);
+        syncUI();
+      } else {
+        passedSet.delete(index);
+        load(index, offset, true);
+      }
+    }
+
+    // 本机续播刻度：不自动出声，只在水尺上留下一颗浅色坐标与对应块的虚线刻度。
+    const saved = readSaved();
+    const savedIdx = typeof saved.slug === 'string' ? episodes.findIndex((e) => e.slug === saved.slug) : -1;
+    if (savedIdx >= 0 && isResumableTime(saved.time, episodes[savedIdx].duration)) {
+      resumeState = { index: savedIdx, time: saved.time };
+      const globalResume = prefix[savedIdx] + saved.time;
+      const leftPct = totalSec > 0 ? (globalResume / totalSec) * 100 : 0;
+      if (resumeMark) {
+        resumeMark.style.left = `${leftPct.toFixed(4)}%`;
+        resumeMark.hidden = false;
+      }
+      blocks[savedIdx]?.classList.add('is-resume-point');
+    }
+
+    for (let i = 0; i < blocks.length; i++) {
+      blocks[i].addEventListener('click', () => {
+        if (!audio) return;
+        const ep = episodes[i];
+        if (i === currentIndex && !isFinishedAll) {
+          if (!audio.paused && !audio.ended) {
+            playIntent = false;
+            try {
+              audio.pause();
+            } catch {}
+            if (audio.currentTime > 0) persistSaved(ep.slug, audio.currentTime);
+          } else {
+            if (audio.ended) {
+              try {
+                audio.currentTime = 0;
+              } catch {}
+            }
+            playIntent = true;
+            safePlay();
+          }
+          syncUI();
+          return;
+        }
+
+        let offset = 0;
+        if (resumeState && resumeState.index === i && isResumableTime(resumeState.time, ep.duration)) {
+          offset = resumeState.time;
+        }
+        resumeState = null;
+        clearResumeMarkerUI();
+        passedSet.delete(i);
+        load(i, offset, true);
+      });
+    }
+
+    masterInput.addEventListener('pointerdown', () => {
+      isPointerDownOnMaster = true;
+    });
+    window.addEventListener('pointerup', () => {
+      if (!isPointerDownOnMaster) return;
+      isPointerDownOnMaster = false;
+      syncUI();
+    });
+    window.addEventListener('pointercancel', () => {
+      if (!isPointerDownOnMaster) return;
+      isPointerDownOnMaster = false;
+      syncUI();
+    });
+    masterInput.addEventListener('input', () => {
+      const v = Number(masterInput.value);
+      lastMasterEventVal = v;
+      seekToGlobal(v);
+    });
+    masterInput.addEventListener('change', () => {
+      const v = Number(masterInput.value);
+      if (v !== lastMasterEventVal) {
+        lastMasterEventVal = v;
+        seekToGlobal(v);
+      }
+      if (!isPointerDownOnMaster) syncUI();
+    });
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (pendingSeek && pendingSeek.token === loadToken) applyPendingSeek();
+      if (playIntent && !isFinishedAll && audio.paused) safePlay();
+      syncUI();
+    });
+    audio.addEventListener('play', syncUI);
+    audio.addEventListener('playing', syncUI);
+    audio.addEventListener('seeked', () => {
+      if (audio && currentIndex >= 0 && !isFinishedAll && audio.currentTime > 0) {
+        persistSaved(episodes[currentIndex].slug, audio.currentTime);
+      }
+      syncUI();
+    });
+    audio.addEventListener('pause', syncUI);
+    audio.addEventListener('timeupdate', () => {
+      syncUI();
+      if (!audio || currentIndex < 0 || isFinishedAll) return;
+      if (pendingSeek && pendingSeek.token === loadToken) return;
+      const t = audio.currentTime;
+      const dur = effectiveDuration();
+      if (t <= 0.2 || (dur > 0 && t >= dur - 2)) return;
+      const now = Date.now();
+      if (!savedOnceAfterLoad || now - lastSavedAt >= 3000) {
+        persistSaved(episodes[currentIndex].slug, t);
+      }
+    });
+    audio.addEventListener('ended', () => {
+      if (currentIndex < 0 || !audio) return;
+      const finishedIdx = currentIndex;
+      passedSet.add(finishedIdx);
+      if (finishedIdx < episodes.length - 1) {
+        load(finishedIdx + 1, 0, true);
+      } else {
+        // 第 19 篇读完：停在最后一期末尾，不绕回第 1 篇，总条走到 100%，全部留下水痕。
+        isFinishedAll = true;
+        playIntent = false;
+        loadToken++;
+        pendingSeek = null;
+        for (let i = 0; i < episodes.length; i++) passedSet.add(i);
+        try {
+          audio.pause();
+        } catch {}
+        persistSaved(episodes[finishedIdx].slug, 0);
+        syncUI();
+      }
+    });
+    audio.addEventListener('error', () => {
+      if (audio && audio.error) {
+        playIntent = false;
+        pendingSeek = null;
+        syncUI();
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (!audio || currentIndex < 0 || isFinishedAll) return;
+      const dur = effectiveDuration();
+      const t = audio.currentTime;
+      if (t > 0.5 && (dur <= 0 || t < dur - 2)) persistSaved(episodes[currentIndex].slug, t);
+    });
+
+    syncUI();
+  }
+</script>
