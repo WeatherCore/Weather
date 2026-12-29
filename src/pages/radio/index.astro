@@ -1,0 +1,1530 @@
+---
+// src/pages/radio/index.astro
+// 湖上电台 · 「听湖」：把 19 条预生成语音版按真实时长切开后铺成一整面湖，可手划切期跳点，也可连播与续播。
+// 纯静态页面，播放与进度都在浏览器里完成（音频为 /audio/articles/*.mp3）。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { radioEpisodes, radioTotalDuration, radioTotalBytes, formatDuration, formatClock } from '../../data/radio';
+import '../../styles/radio-ext.css';
+import '../../styles/radio-surface.css';
+
+const episodes = radioEpisodes;
+const totalSec = radioTotalDuration;
+const totalMinRounded = Math.round(totalSec / 60);
+const totalClock = formatClock(totalSec);
+const totalMb = (radioTotalBytes / 1024 / 1024).toFixed(0);
+const first = episodes[0];
+
+function hashSlug(str: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 由 slug 字符 hash 生成确定性平滑水位高度序列（0.35..1），画成湖底声波地形 SVG path。
+function buildTerrain(slug: string, duration: number): { line: string; area: string } {
+  const rand = mulberry32(hashSlug(slug));
+  const n = Math.max(14, Math.min(40, Math.round(duration / 24)));
+  let raw = Array.from({ length: n }, () => 0.35 + rand() * 0.65);
+  for (let pass = 0; pass < 2; pass++) {
+    raw = raw.map((v, i) => {
+      const l = i > 0 ? raw[i - 1] : v;
+      const r = i < raw.length - 1 ? raw[i + 1] : v;
+      return l * 0.25 + v * 0.5 + r * 0.25;
+    });
+  }
+  const min = Math.min(...raw);
+  const max = Math.max(...raw);
+  const span = max - min || 1;
+  const heights = raw.map((v) => 0.35 + ((v - min) / span) * 0.65);
+  const pts = heights.map((h, i) => ({ x: (i / (heights.length - 1)) * 100, y: 90 - h * 74 }));
+  let line = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    line += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+  }
+  return { line, area: `${line} L 100 100 L 0 100 Z` };
+}
+
+const segments = episodes.map((ep, i) => {
+  const pct = totalSec > 0 ? (ep.duration / totalSec) * 100 : 100 / Math.max(1, episodes.length);
+  return {
+    index: i,
+    no: String(i + 1).padStart(2, '0'),
+    slug: ep.slug,
+    title: ep.title,
+    durLabel: formatDuration(ep.duration),
+    pct,
+    pctStyle: `width:${pct}%;flex:0 0 ${pct}%`,
+    titleAttr: `${String(i + 1).padStart(2, '0')} · ${ep.title} · ${ep.date} · ${formatDuration(ep.duration)}`,
+    terrain: buildTerrain(ep.slug, ep.duration),
+  };
+});
+
+// 蓝图经纬尺：主刻度每 15 分钟一格，次刻度每 5 分钟一格，末端标出总秒数对应的 m:ss。
+const majorTicks: { sec: number; label: string; left: string; cls: string }[] = [];
+for (let s = 0; s < totalSec; s += 900) {
+  majorTicks.push({
+    sec: s,
+    label: formatDuration(s),
+    left: `${(s / totalSec) * 100}%`,
+    cls: s === 0 ? 'is-first' : '',
+  });
+}
+majorTicks.push({ sec: totalSec, label: formatDuration(totalSec), left: '100%', cls: 'is-last' });
+const minorTicks: string[] = [];
+for (let s = 300; s < totalSec; s += 300) {
+  if (s % 900 !== 0) minorTicks.push(`${(s / totalSec) * 100}%`);
+}
+
+function fmtCnDuration(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+}
+const initialAriaValueText = first
+  ? `第 1 期 ${first.title}，已播 ${fmtCnDuration(0)}，共 ${fmtCnDuration(first.duration)}`
+  : '';
+
+const clientData = JSON.stringify(
+  episodes.map((e, i) => ({ index: i, slug: e.slug, title: e.title, type: e.type, date: e.date, duration: e.duration, src: e.src })),
+).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="湖上电台"
+  description="原创长文的预生成语音版，按真实时长铺成可手划的湖面时间轴；记住上次听到的位置，也可以订阅播客 RSS。"
+  current="radio"
+  ogImage="/og/radio.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="radio radio-surface-root">
+    <header class="lake-wave-intro">
+      <div class="lake-wave-intro-main">
+        <p class="lake-wave-eyebrow">
+          <span class="radio-eyebrow-code">IDX / RADIO</span>
+          <span class="lake-wave-rule" aria-hidden="true"></span>
+          <span>LIYENIA RADIO / PODCAST</span>
+        </p>
+        <div class="lake-wave-title-row">
+          <h1>湖上电台</h1>
+          <p class="lake-wave-tagline">把一篇文章听完，再走到下一篇。</p>
+        </div>
+        <p class="lake-wave-intro-desc">
+          听湖是一整条按时间切开的湖：19 段水位各按真实时长占位。在湖面上按住划开，松手后船就摇到那一期那一秒；划过的水路留下船痕，正在播的水面亮成浅青。
+        </p>
+        <dl class="lake-wave-intro-metrics" aria-label="湖上电台概览">
+          <div class="lake-wave-intro-metric">
+            <dt>期语音版</dt>
+            <dd>{String(episodes.length).padStart(2, '0')}</dd>
+          </div>
+          <div class="lake-wave-intro-metric">
+            <dt>总时长</dt>
+            <dd>{totalMinRounded} 分钟 <small>{totalClock}</small></dd>
+          </div>
+          <div class="lake-wave-intro-metric">
+            <dt>音频体积</dt>
+            <dd>约 {totalMb} MB</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="lake-wave-intro-side">
+        <div class="lake-wave-links">
+          <a class="radio-feed-link" href="/podcast.xml">播客 RSS /podcast.xml ↗</a>
+          <a class="radio-feed-link" href="/voice/">语音实验室 →</a>
+          <a class="radio-feed-link" href="/listening/">湖的朗读会 →</a>
+        </div>
+        <span class="lake-wave-total-badge">全湖 {totalSec} 秒 · {totalMinRounded} 分钟 · 音频只在你的浏览器里播放</span>
+      </div>
+    </header>
+
+    <aside class="radio-now lake-wave-panel" id="radio-panel" data-state="idle" aria-label="当前播放">
+      <div class="lake-wave-hud">
+        <div class="lake-wave-hud-main">
+          <div class="radio-now-top">
+            <span class="radio-now-code">
+              <span class="radio-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              NOW / <span id="radio-state-text">待机</span>
+            </span>
+            <span class="radio-now-count" id="radio-now-count">{first ? `01 / ${String(episodes.length).padStart(2, '0')}` : `0 / ${episodes.length}`}</span>
+            <span class="lake-wave-coord">湖面坐标 <strong id="lake-wave-global-cur">0:00</strong> / {formatDuration(totalSec)}</span>
+          </div>
+          <a class="radio-now-title" id="radio-now-title" href={first ? `/articles/${first.slug}/` : '/articles/'}>
+            {first ? first.title : '还没有语音版'}
+          </a>
+          <p class="radio-now-meta" id="radio-now-meta">
+            {first ? `${first.date} · ${first.type} · ${formatDuration(first.duration)}` : '等待音频'}
+          </p>
+        </div>
+        <div class="lake-wave-hud-side">
+          <div class="radio-controls">
+            <button class="btn secondary radio-btn" id="radio-prev" type="button" aria-label="上一期"><span aria-hidden="true">←</span> 上一期</button>
+            <button class="btn radio-btn radio-btn-main" id="radio-toggle" type="button" aria-label="播放当前一期"><span class="radio-btn-icon" id="radio-toggle-icon" aria-hidden="true">▶</span><span id="radio-toggle-text">播放</span></button>
+            <button class="btn secondary radio-btn" id="radio-next" type="button" aria-label="下一期">下一期 <span aria-hidden="true">→</span></button>
+          </div>
+          <div class="lake-wave-status-line">
+            <span class="radio-now-status" id="radio-status" role="status" aria-live="polite">已就绪</span>
+            <span class="lake-wave-global-mini">←/→ 15s · Shift 60s · Space 播放/暂停</span>
+          </div>
+        </div>
+      </div>
+
+      <audio id="radio-audio" class="radio-audio" controls preload="metadata" src={first?.src}>
+        你的浏览器不支持音频播放。
+      </audio>
+
+      <div class="radio-deck lake-wave-deck">
+        <div class="radio-deck-top">
+          <span class="radio-deck-time"><span class="radio-deck-cur" id="radio-cur">0:00</span><span class="radio-deck-sep">/</span><span id="radio-total">{first ? formatDuration(first.duration) : '0:00'}</span><span> · 当期时间码</span></span>
+          <span class="radio-deck-note">在湖面上按住拖动切期跳点 · 也可点击任意位置直接落桨</span>
+        </div>
+
+        <div class="lake-wave-frame">
+          <div class="lake-wave-scroll">
+            <div class="lake-wave-track" id="lake-wave-track">
+              <div class="lake-wave-ruler" aria-hidden="true">
+                <span class="lake-wave-ruler-caption">LAKE TIMELINE / 真实时长比例</span>
+                {minorTicks.map((left) => (
+                  <i class="lake-wave-tick-minor" style={`left:${left}`}></i>
+                ))}
+                {majorTicks.map((t) => (
+                  <i class={`lake-wave-tick ${t.cls}`} style={`left:${t.left}`}><span>{t.label}</span></i>
+                ))}
+              </div>
+              <div class="lake-wave-body">
+                <div class="lake-wave-segments" aria-hidden="true">
+                  {segments.map((seg) => (
+                    <div
+                      class="lake-wave-seg"
+                      data-index={seg.index}
+                      data-slug={seg.slug}
+                      data-duration={episodes[seg.index].duration}
+                      style={seg.pctStyle}
+                      title={seg.titleAttr}
+                    >
+                      <svg class="lake-wave-terrain" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        <path class="lake-wave-terrain-area" d={seg.terrain.area} />
+                        <path class="lake-wave-terrain-line" d={seg.terrain.line} vector-effect="non-scaling-stroke" />
+                      </svg>
+                      <div class="lake-wave-wake" style="width:0%">
+                        <div class="lake-wave-wake-terrain">
+                          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                            <path class="lake-wave-wake-area" d={seg.terrain.area} />
+                            <path class="lake-wave-wake-line" d={seg.terrain.line} vector-effect="non-scaling-stroke" />
+                          </svg>
+                        </div>
+                      </div>
+                      <div class="lake-wave-seg-label">
+                        <div class="lake-wave-seg-top">
+                          <span class="lake-wave-no">{seg.no}</span>
+                          <span class="lake-wave-dur">{seg.durLabel}</span>
+                        </div>
+                        <div class="lake-wave-seg-title">{seg.title}</div>
+                      </div>
+                      <span class="lake-wave-done-mark">✓</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div class="lake-wave-playhead" id="lake-wave-playhead" aria-hidden="true">
+                <span class="lake-wave-playhead-flag">0:00</span>
+              </div>
+              <div class="lake-wave-preview" id="lake-wave-preview" aria-hidden="true"></div>
+              <div class="lake-wave-tooltip" id="lake-wave-tooltip" aria-hidden="true" hidden></div>
+              <div
+                id="lake-wave-slider"
+                class="lake-wave-slider"
+                role="slider"
+                tabindex="0"
+                aria-label="湖面时间轴：拖动切到任意一期的时间点"
+                aria-valuemin="0"
+                aria-valuemax={Math.round(totalSec)}
+                aria-valuenow="0"
+                aria-valuetext={initialAriaValueText}
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lake-wave-underbar">
+          <div class="lake-wave-fine-row">
+            <label class="lake-wave-fine-label" for="radio-seek">当期细调</label>
+            <input class="radio-seek" id="radio-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="当期细调播放进度" />
+          </div>
+          <div class="lake-wave-underbar-right">
+            <span class="lake-wave-total-readout">全湖总长 <strong>{totalMinRounded} 分钟</strong>（{totalClock} · {totalSec} 秒）· 共 {episodes.length} 段</span>
+            <div class="lake-wave-pan" role="group" aria-label="横移湖面视野">
+              <button class="lake-wave-pan-btn" type="button" data-pan="-1" aria-label="湖面时间轴向开头方向横移">←</button>
+              <button class="lake-wave-pan-btn" type="button" data-pan="1" aria-label="湖面时间轴向结尾方向横移">→</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lake-wave-console">
+        <div class="radio-now-foot">
+          <div class="radio-skip-options">
+            <label class="radio-auto">
+              <input type="checkbox" id="radio-autonext" class="radio-check" checked />
+              <span>播完自动下一期</span>
+            </label>
+            <label class="radio-auto radio-skip-wrap" id="radio-skip-wrap" hidden>
+              <input type="checkbox" id="radio-skip-done" class="radio-check" />
+              <span>只播未听完</span>
+            </label>
+          </div>
+          <span class="lake-wave-coord">拖动水面时只预览不落盘 · 松手即达</span>
+        </div>
+        <div class="lake-wave-console-row">
+          <div class="radio-mix">
+            <span class="radio-mix-label" id="radio-mix-label">音量</span>
+            <input class="radio-volume" id="radio-volume" type="range" min="0" max="1" step="0.05" value="1" aria-labelledby="radio-mix-label" />
+            <span class="radio-mix-val" id="radio-volume-val">100%</span>
+          </div>
+          <div class="radio-sleep" id="radio-sleep" hidden>
+            <label class="radio-sleep-label" for="radio-sleep-select">定时关闭</label>
+            <select class="radio-sleep-select" id="radio-sleep-select" aria-label="定时关闭时长">
+              <option value="0" selected>不定时</option>
+              <option value="15">15 分钟</option>
+              <option value="30">30 分钟</option>
+              <option value="45">45 分钟</option>
+              <option value="60">60 分钟</option>
+            </select>
+            <span class="radio-sleep-count" id="radio-sleep-count" aria-live="off" hidden></span>
+          </div>
+        </div>
+        <div class="radio-resume" id="radio-resume" hidden>
+          <button class="radio-resume-btn" id="radio-resume-btn" type="button"></button>
+          <button class="radio-resume-dismiss" id="radio-resume-dismiss" type="button" aria-label="清除上次记录">×</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel radio-list-panel" aria-labelledby="radio-list-title">
+      <div class="panel-head">
+        <span class="idx">PLAYLIST /</span><span class="title" id="radio-list-title">播放列表</span>
+        <span class="kicker">按发布日期 · 没有排序算法</span>
+        <span class="spacer"></span>
+        <span class="stamp">共 {episodes.length} 期 · {totalClock}</span>
+        <span class="stamp radio-done-summary" id="radio-done-count" hidden>已听完 0 / {episodes.length}</span>
+        <button class="radio-done-clear" id="radio-done-clear" type="button" aria-label="清空听完记录" hidden disabled>清空听完</button>
+      </div>
+      <div class="panel-body tight">
+        {episodes.length > 0 ? (
+          <ol class="radio-list" id="radio-list">
+            {episodes.map((ep, i) => (
+              <li class="radio-row" data-index={i} data-slug={ep.slug}>
+                <button class="radio-row-play" type="button" data-play={i} aria-label={`播放第 ${i + 1} 期：${ep.title}`}>
+                  <span class="radio-row-no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                  <span class="radio-row-main">
+                    <span class="radio-row-title">{ep.title}</span>
+                    <span class="radio-row-meta">{ep.date} · {ep.type} · {ep.summary}</span>
+                    <span class="radio-done-badge" data-done-badge hidden>✓ 已听完</span>
+                  </span>
+                  <span class="radio-row-dur">{formatDuration(ep.duration)}</span>
+                </button>
+                <a class="radio-row-read" href={`/articles/${ep.slug}/`}>读原文 →</a>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div class="empty">
+            <div class="empty-mark">+</div>
+            <div>
+              <h3>还没有预生成语音版</h3>
+              <p>运行 <code>python scripts/gen-article-audio.py</code> 为文章生成 mp3 后，这里会出现播放列表。</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+
+    <section class="panel radio-note-panel" aria-labelledby="radio-note-title">
+      <div class="panel-head">
+        <span class="idx">NOTE /</span><span class="title" id="radio-note-title">怎么听</span>
+        <span class="spacer"></span>
+        <span class="stamp">纯静态 mp3 · 本机记忆</span>
+      </div>
+      <div class="panel-body">
+        <div class="guide">
+          <p>点击任意一期或「播放」，音频会从头开始；播完自动接下一期。播完最后一条「星露谷物语」这一期，整条时间线就走完了：不会绕回第一期。播放进度与「上次听到」只保存在这台设备的浏览器里（<code>localStorage</code>），不上传、不跨设备。</p>
+          <p>「听湖」海面按各期真实时长切分，每段宽度就是它在全湖总时长里的占比。用鼠标或手指按住湖面划到任意一段松手，船就会切到那一期并落到对应秒数；往回拖时当前段水痕随船收回，已经播完的期保留浅船痕，本机听完过的期也留着船痕。键盘聚焦湖面后，左右方向键每次进退 15 秒（按住 Shift 为 60 秒），跨过段界会自动切到相邻一期，Home 回当期开头、End 到当期结尾前 1 秒，空格或 Enter 切换播放暂停。下方「当期细调」滑杆可在当前一期内精细对点。</p>
+          <p>播完的一期会被本机记为「已听完」，和续播进度分开存放；勾选「只播未听完」后，上一期 / 下一期与自动连播会跳过已听完的期，点列表仍可重听任意一期。列表头可以清空听完记录。需要按时睡觉时，用播放器里的「定时关闭」按真实时间倒数，到点自动暂停。</p>
+          <p>想用播客客户端订阅，可以复制播客 RSS 地址：<code>/podcast.xml</code>（含 iTunes 标签与全部 {episodes.length} 条 mp3）。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="application/json" id="radio-data" set:html={clientData}></script>
+</BaseLayout>
+
+<script>
+  interface RadioEpisodeClient {
+    index: number;
+    slug: string;
+    title: string;
+    type: string;
+    date: string;
+    duration: number;
+    src: string;
+  }
+  interface SavedRadioState {
+    slug?: string;
+    time?: number;
+    updatedAt?: number;
+  }
+  type PanelState = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
+
+  const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+  const dataNode = document.getElementById('radio-data');
+  const episodes: RadioEpisodeClient[] = dataNode ? JSON.parse(dataNode.textContent || '[]') : [];
+  const audio = get<HTMLAudioElement>('radio-audio');
+  // 有脚本时改用自绘控制条：移除原生 controls，避免焦点落到看不见的 1×1 原生播放器上。
+  if (audio) audio.removeAttribute('controls');
+  const panel = get<HTMLElement>('radio-panel');
+  const titleEl = get<HTMLAnchorElement>('radio-now-title');
+  const metaEl = get<HTMLElement>('radio-now-meta');
+  const countEl = get<HTMLElement>('radio-now-count');
+  const statusEl = get<HTMLElement>('radio-status');
+  const stateTextEl = get<HTMLElement>('radio-state-text');
+  const toggleBtn = get<HTMLButtonElement>('radio-toggle');
+  const toggleText = get<HTMLElement>('radio-toggle-text');
+  const toggleIcon = get<HTMLElement>('radio-toggle-icon');
+  const prevBtn = get<HTMLButtonElement>('radio-prev');
+  const nextBtn = get<HTMLButtonElement>('radio-next');
+  const autoNext = get<HTMLInputElement>('radio-autonext');
+  const resumeBox = get<HTMLElement>('radio-resume');
+  const resumeBtn = get<HTMLButtonElement>('radio-resume-btn');
+  const resumeDismiss = get<HTMLButtonElement>('radio-resume-dismiss');
+  const seekInput = get<HTMLInputElement>('radio-seek');
+  const curEl = get<HTMLElement>('radio-cur');
+  const totalEl = get<HTMLElement>('radio-total');
+  const volumeInput = get<HTMLInputElement>('radio-volume');
+  const volumeVal = get<HTMLElement>('radio-volume-val');
+  const rows = [...document.querySelectorAll<HTMLElement>('.radio-row')];
+  const doneCountEl = get<HTMLElement>('radio-done-count');
+  const doneClear = get<HTMLButtonElement>('radio-done-clear');
+  const skipWrap = get<HTMLElement>('radio-skip-wrap');
+  const skipDone = get<HTMLInputElement>('radio-skip-done');
+  const sleepRow = get<HTMLElement>('radio-sleep');
+  const sleepSelect = get<HTMLSelectElement>('radio-sleep-select');
+  const sleepCount = get<HTMLElement>('radio-sleep-count');
+
+  // 「听湖」海面时间轴节点
+  const lakeScroll = document.querySelector<HTMLElement>('.lake-wave-scroll');
+  const lakeTrack = get<HTMLElement>('lake-wave-track');
+  const lakeSlider = get<HTMLElement>('lake-wave-slider');
+  const lakePlayhead = document.querySelector<HTMLElement>('.lake-wave-playhead');
+  const lakePlayheadFlag = document.querySelector<HTMLElement>('.lake-wave-playhead-flag');
+  const lakePreview = document.querySelector<HTMLElement>('.lake-wave-preview');
+  const lakeTooltip = get<HTMLElement>('lake-wave-tooltip');
+  const lakeGlobalCur = get<HTMLElement>('lake-wave-global-cur');
+  const segs = [...document.querySelectorAll<HTMLElement>('.lake-wave-seg')];
+  const segWakes = segs.map((s) => s.querySelector<HTMLElement>('.lake-wave-wake'));
+  const segWakeTerrains = segs.map((s) => s.querySelector<HTMLElement>('.lake-wave-wake-terrain'));
+  const panBtns = [...document.querySelectorAll<HTMLButtonElement>('.lake-wave-pan-btn[data-pan]')];
+
+  const STORAGE_KEY = 'liyenia-radio-v1';
+  const DONE_KEY = 'liyenia-radio-done-v1';
+  const SKIP_KEY = 'liyenia-radio-skip-done-v1';
+  const STATE_TEXT: Record<PanelState, string> = {
+    idle: '待机',
+    loading: '载入中',
+    playing: '正在播放',
+    paused: '已暂停',
+    error: '信号中断',
+  };
+
+  // 全局时间轴坐标：第 i 段起点为前 i 段真实时长之和
+  const prefix: number[] = [];
+  let totalSec = 0;
+  for (const ep of episodes) {
+    prefix.push(totalSec);
+    totalSec += Number.isFinite(ep.duration) && ep.duration > 0 ? ep.duration : 0;
+  }
+  if (totalSec <= 0) totalSec = Math.max(1, episodes.length);
+  const reduceMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  let current = 0;
+  let saveTimer = 0;
+  let loadToken = 0;
+  let pending: { time?: number; play?: boolean; token: number } | null = null;
+  let duration = 0;
+  let doneSet = new Set<string>();
+  let sleepDeadline = 0;
+  let sleepTimer = 0;
+  let sleepPauseGuard = false;
+  let sleepGuardTimer = 0;
+  let initialBoot = true;
+
+  // rAF 与拖拽预览状态
+  let lakeRaf = 0;
+  let trackWidthPx = 0;
+  let flagMode: 'center' | 'left' | 'right' = 'center';
+  let dragging = false;
+  let activePointerId: number | null = null;
+  let previewGlobal = 0;
+  let lastDragClientX = 0;
+  let dragScrollRaf = 0;
+  let manualBrowseUntil = 0;
+  let autoScrollTarget: number | null = null;
+  let lastLakeScrollLeft = 0;
+
+  function fmtDuration(sec: number): string {
+    const s = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, '0')}`;
+  }
+
+  function fmtCn(sec: number): string {
+    const s = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
+    return `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+  }
+
+  function shortTitle(title: string): string {
+    const head = (title || '').split(/[：:]/)[0]?.trim() || '';
+    return head.length >= 1 ? head : title;
+  }
+
+  function readState(): SavedRadioState {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeState(patch: { slug?: string; time?: number }): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readState(), ...patch, updatedAt: Date.now() }));
+    } catch {}
+  }
+
+  /* —— 已听完记录：独立的 localStorage key，只接受当前列表里存在的 slug，去重且按播放顺序存 —— */
+  function sanitizeDone(values: unknown[]): string[] {
+    const picked = new Set<string>();
+    for (const value of values) {
+      if (typeof value === 'string' && episodes.some((ep) => ep.slug === value)) picked.add(value);
+    }
+    return episodes.filter((ep) => picked.has(ep.slug)).map((ep) => ep.slug);
+  }
+
+  function readDone(): Set<string> {
+    try {
+      const raw = localStorage.getItem(DONE_KEY);
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      return new Set(sanitizeDone(Array.isArray(parsed) ? parsed : []));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function persistDone(): void {
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify(sanitizeDone([...doneSet])));
+    } catch {}
+  }
+
+  function countDone(): number {
+    return episodes.reduce((n, ep) => n + (doneSet.has(ep.slug) ? 1 : 0), 0);
+  }
+
+  function allDone(): boolean {
+    return episodes.length > 0 && episodes.every((ep) => doneSet.has(ep.slug));
+  }
+
+  function isDone(index: number): boolean {
+    const ep = episodes[index];
+    return !!ep && doneSet.has(ep.slug);
+  }
+
+  function markDone(index: number): void {
+    const ep = episodes[index];
+    if (!ep || doneSet.has(ep.slug)) return;
+    doneSet.add(ep.slug);
+    persistDone();
+    syncDoneUi();
+  }
+
+  // 列表标记、计数、清空按钮与每一行的 aria-label 都以 doneSet 为唯一来源。
+  function syncDoneUi(): void {
+    rows.forEach((row) => {
+      const idx = Number(row.dataset.index);
+      const done = isDone(idx);
+      row.classList.toggle('is-done', done);
+      row.querySelectorAll<HTMLElement>('[data-done-badge]').forEach((badge) => {
+        badge.hidden = !done;
+      });
+    });
+    const done = countDone();
+    if (doneCountEl) doneCountEl.textContent = `已听完 ${done} / ${episodes.length}`;
+    if (doneClear) doneClear.disabled = done === 0;
+    highlight();
+  }
+
+  // 从 from 的相邻位置开始找，最多看一圈（不含 from 自己）：不会死循环，也不会原地重新载入。
+  function findNextUndone(from: number, delta: number): number | null {
+    const total = episodes.length;
+    for (let offset = 1; offset < total; offset++) {
+      const idx = (((from + delta * offset) % total) + total) % total;
+      if (!doneSet.has(episodes[idx].slug)) return idx;
+    }
+    return null;
+  }
+
+  function announceNoUndone(): void {
+    setStatus(allDone() ? `这 ${episodes.length} 期都听完了` : '没有其他未听完的期了');
+  }
+
+  function readSkipPref(): boolean {
+    try {
+      return localStorage.getItem(SKIP_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function persistSkipPref(): void {
+    try {
+      localStorage.setItem(SKIP_KEY, skipDone?.checked ? '1' : '0');
+    } catch {}
+  }
+
+  /* —— 睡前定时：按真实时间（Date.now）倒数，与播放进度无关 —— */
+  function formatCountdown(ms: number): string {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function stopSleepTicker(): void {
+    if (sleepTimer) {
+      window.clearInterval(sleepTimer);
+      sleepTimer = 0;
+    }
+  }
+
+  function clearSleepTimer(): void {
+    stopSleepTicker();
+    sleepDeadline = 0;
+    if (sleepSelect) sleepSelect.value = '0';
+    if (sleepCount) {
+      sleepCount.textContent = '';
+      sleepCount.hidden = true;
+    }
+  }
+
+  function renderSleepCountdown(): void {
+    if (!sleepCount || !sleepDeadline) return;
+    const text = `还有 ${formatCountdown(sleepDeadline - Date.now())}`;
+    if (sleepCount.textContent !== text) sleepCount.textContent = text;
+    sleepCount.hidden = false;
+  }
+
+  function armSleepTicker(): void {
+    stopSleepTicker();
+    sleepTimer = window.setInterval(tickSleep, 250);
+  }
+
+  function tickSleep(): void {
+    if (!sleepDeadline) return;
+    if (Date.now() >= sleepDeadline) {
+      fireSleep();
+      return;
+    }
+    renderSleepCountdown();
+  }
+
+  function fireSleep(): void {
+    if (!sleepDeadline) return;
+    const wasPlaying = !!audio && !audio.paused && !audio.ended;
+    const wasLoading = panel?.dataset.state === 'loading';
+    clearSleepTimer();
+    pending = null;
+    if (audio && !audio.error && (wasPlaying || wasLoading)) {
+      if (wasPlaying) {
+        sleepPauseGuard = true;
+        if (sleepGuardTimer) window.clearTimeout(sleepGuardTimer);
+        sleepGuardTimer = window.setTimeout(() => {
+          sleepPauseGuard = false;
+          sleepGuardTimer = 0;
+        }, 800);
+        try {
+          audio.pause();
+        } catch {
+          sleepPauseGuard = false;
+        }
+      }
+      setPanelState('paused');
+    }
+    setToggle(false);
+    setStatus('定时关闭：已暂停');
+    highlight();
+  }
+
+  function setStatus(text: string): void {
+    if (statusEl) statusEl.textContent = text;
+  }
+
+  function setPanelState(state: PanelState): void {
+    if (panel) panel.dataset.state = state;
+    if (stateTextEl) stateTextEl.textContent = STATE_TEXT[state];
+  }
+
+  function setToggle(playing: boolean): void {
+    if (toggleText) toggleText.textContent = playing ? '暂停' : '播放';
+    if (toggleIcon) toggleIcon.textContent = playing ? '⏸' : '▶';
+    toggleBtn?.setAttribute('aria-label', playing ? '暂停当前一期' : '播放当前一期');
+  }
+
+  function getDuration(): number {
+    if (audio && Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+    return episodes[current]?.duration || 0;
+  }
+
+  // 当前用于湖面读数的当期本地秒数：等待元数据落点期间用目标时间，避免跳点瞬间读数闪回 0。
+  function localSecForUi(): number {
+    if (pending && pending.time !== undefined && Number.isFinite(pending.time)) {
+      return Math.max(0, pending.time);
+    }
+    if (!audio) return 0;
+    return Math.max(0, Math.min(getDuration(), audio.currentTime || 0));
+  }
+
+  function currentGlobalSec(): number {
+    return (prefix[current] ?? 0) + localSecForUi();
+  }
+
+  function syncWakeInnerWidths(): void {
+    for (let i = 0; i < segs.length; i++) {
+      const inner = segWakeTerrains[i];
+      if (!inner) continue;
+      const w = Math.ceil(segs[i].getBoundingClientRect().width);
+      if (w > 0 && inner.style.width !== `${w}px`) inner.style.width = `${w}px`;
+    }
+  }
+
+  function syncLakeProgress(): void {
+    if (!episodes.length || !lakeTrack) return;
+    const localSec = localSecForUi();
+    const globalSec = (prefix[current] ?? 0) + localSec;
+    const ratio = Math.max(0, Math.min(1, globalSec / totalSec));
+
+    if (lakePlayhead) {
+      const leftStr = `${(ratio * 100).toFixed(4)}%`;
+      if (lakePlayhead.style.left !== leftStr) lakePlayhead.style.left = leftStr;
+    }
+    if (lakePlayheadFlag) {
+      const txt = fmtDuration(localSec);
+      if (lakePlayheadFlag.textContent !== txt) lakePlayheadFlag.textContent = txt;
+      const tw = trackWidthPx || lakeTrack.clientWidth || 1;
+      const px = ratio * tw;
+      lakeTrack.classList.toggle('is-flag-near-caption', px < 175);
+      const mode: 'center' | 'left' | 'right' = px < 36 ? 'left' : (tw - px < 36 ? 'right' : 'center');
+      if (mode !== flagMode) {
+        flagMode = mode;
+        lakePlayheadFlag.classList.toggle('is-pin-left', mode === 'left');
+        lakePlayheadFlag.classList.toggle('is-pin-right', mode === 'right');
+      }
+    }
+    if (lakeGlobalCur) {
+      const gtxt = fmtDuration(globalSec);
+      if (lakeGlobalCur.textContent !== gtxt) lakeGlobalCur.textContent = gtxt;
+    }
+
+    // 每段独立按真实已播比例画船痕：走过的段留整条船痕，当前段跟播放头，后面未播段仅已听完的留船痕。
+    for (let i = 0; i < episodes.length; i++) {
+      const wake = segWakes[i];
+      if (!wake) continue;
+      let r = 0;
+      if (i < current || doneSet.has(episodes[i].slug)) r = 1;
+      else if (i === current) {
+        if (audio && audio.ended) r = 1;
+        else {
+          const d = getDuration() || episodes[i].duration || 1;
+          r = Math.max(0, Math.min(1, localSec / d));
+        }
+      } else {
+        r = 0;
+      }
+      const wStr = `${(r * 100).toFixed(2)}%`;
+      if (wake.dataset.w !== wStr) {
+        wake.dataset.w = wStr;
+        wake.style.width = wStr;
+      }
+    }
+
+    if (lakeSlider) {
+      const vn = String(Math.max(0, Math.min(Math.round(totalSec), Math.round(globalSec))));
+      if (lakeSlider.getAttribute('aria-valuenow') !== vn) lakeSlider.setAttribute('aria-valuenow', vn);
+      const ep = episodes[current];
+      if (ep) {
+        const d = getDuration() || ep.duration;
+        const vt = `第 ${current + 1} 期 ${ep.title}，已播 ${fmtCn(localSec)}，共 ${fmtCn(d)}`;
+        if (lakeSlider.getAttribute('aria-valuetext') !== vt) lakeSlider.setAttribute('aria-valuetext', vt);
+      }
+    }
+  }
+
+  function programmaticLakeScroll(target: number, smooth: boolean): void {
+    if (!lakeScroll) return;
+    const maxLeft = Math.max(0, lakeScroll.scrollWidth - lakeScroll.clientWidth);
+    const clamped = Math.max(0, Math.min(maxLeft, target));
+    if (Math.abs(clamped - lakeScroll.scrollLeft) < 2) return;
+    autoScrollTarget = clamped;
+    lastLakeScrollLeft = lakeScroll.scrollLeft;
+    lakeScroll.scrollTo({ left: clamped, behavior: smooth && !reduceMotionMq.matches ? 'smooth' : 'auto' });
+  }
+
+  function ensureSegVisible(index: number, smooth: boolean): void {
+    if (!lakeScroll || !lakeTrack || !segs[index]) return;
+    if (lakeScroll.scrollWidth <= lakeScroll.clientWidth + 2) return;
+    manualBrowseUntil = 0;
+    const seg = segs[index];
+    const segLeft = seg.offsetLeft;
+    const segW = seg.offsetWidth;
+    const viewL = lakeScroll.scrollLeft;
+    const viewW = lakeScroll.clientWidth;
+    if (segLeft >= viewL + 8 && segLeft + segW <= viewL + viewW - 8) return;
+    programmaticLakeScroll(segLeft + segW / 2 - viewW / 2, smooth);
+  }
+
+  function keepPlayheadInView(): void {
+    if (dragging || !lakeScroll || !lakeTrack) return;
+    if (Date.now() < manualBrowseUntil) return;
+    if (lakeScroll.scrollWidth <= lakeScroll.clientWidth + 2) return;
+    const viewL = lakeScroll.scrollLeft;
+    const viewW = lakeScroll.clientWidth;
+    const playX = (currentGlobalSec() / totalSec) * (trackWidthPx || lakeTrack.clientWidth);
+    if (playX > viewL + viewW - 24 || playX < viewL + 8) {
+      programmaticLakeScroll(playX - viewW * 0.25, true);
+    }
+  }
+
+  function lakeFrameTick(): void {
+    lakeRaf = 0;
+    if (!audio || document.hidden || audio.paused || audio.ended) return;
+    syncLakeProgress();
+    keepPlayheadInView();
+    lakeRaf = window.requestAnimationFrame(lakeFrameTick);
+  }
+
+  function startLakeLoop(): void {
+    if (!lakeRaf && !document.hidden) lakeRaf = window.requestAnimationFrame(lakeFrameTick);
+  }
+
+  function stopLakeLoop(): void {
+    if (lakeRaf) {
+      window.cancelAnimationFrame(lakeRaf);
+      lakeRaf = 0;
+    }
+  }
+
+  function updateProgress(): void {
+    if (!audio) return;
+    duration = getDuration();
+    const cur = Math.max(0, Math.min(audio.currentTime || 0, duration || 0));
+    const percent = duration > 0 ? (cur / duration) * 100 : 0;
+    if (seekInput) {
+      seekInput.value = duration > 0 ? String(Math.round((cur / duration) * 1000)) : '0';
+      seekInput.style.setProperty('--p', `${percent}%`);
+      seekInput.setAttribute('aria-valuetext', `${fmtDuration(cur)} / ${fmtDuration(duration)}`);
+    }
+    if (curEl) curEl.textContent = fmtDuration(cur);
+    if (totalEl) totalEl.textContent = fmtDuration(duration);
+    syncLakeProgress();
+  }
+
+  function highlight(): void {
+    rows.forEach((row) => {
+      const idx = Number(row.dataset.index);
+      const isCurrent = idx === current;
+      const playing = isCurrent && !!audio && !audio.paused && !audio.ended;
+      row.classList.toggle('is-current', isCurrent);
+      const btn = row.querySelector<HTMLButtonElement>('.radio-row-play');
+      if (btn) {
+        btn.setAttribute('aria-current', isCurrent ? 'true' : 'false');
+        btn.setAttribute('aria-label', `${playing ? '暂停' : '播放'}第 ${idx + 1} 期：${episodes[idx]?.title ?? ''}${isDone(idx) ? '（已听完）' : ''}`);
+      }
+      const no = row.querySelector<HTMLElement>('.radio-row-no');
+      if (no) no.textContent = playing ? '▶' : String(idx + 1).padStart(2, '0');
+    });
+    segs.forEach((seg, idx) => {
+      seg.classList.toggle('is-active', idx === current);
+      seg.classList.toggle('is-done', isDone(idx));
+    });
+    if (countEl) countEl.textContent = `${String(current + 1).padStart(2, '0')} / ${String(episodes.length).padStart(2, '0')}`;
+    syncLakeProgress();
+  }
+
+  function renderNow(): void {
+    const ep = episodes[current];
+    if (!ep) return;
+    if (titleEl) {
+      titleEl.textContent = ep.title;
+      titleEl.href = `/articles/${ep.slug}/`;
+    }
+    if (metaEl) metaEl.textContent = `${ep.date} · ${ep.type} · ${fmtDuration(getDuration())}`;
+    updateProgress();
+    highlight();
+  }
+
+  function updateUrl(): void {
+    const ep = episodes[current];
+    if (!ep) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('ep', ep.slug);
+      window.history.replaceState({}, '', url);
+    } catch {}
+  }
+
+  function setErrorState(): void {
+    stopLakeLoop();
+    setPanelState('error');
+    setToggle(false);
+    setStatus('音频加载失败，请稍后重试');
+    highlight();
+  }
+
+  function playCurrent(): void {
+    if (!audio) return;
+    if (audio.error) {
+      setErrorState();
+      return;
+    }
+    try {
+      const attempt = audio.play();
+      if (attempt) {
+        attempt.catch(() => {
+          if (audio.error) setErrorState();
+          else if (!sleepPauseGuard) setStatus('点击播放键开始');
+        });
+      }
+    } catch {
+      if (audio.error) setErrorState();
+      else if (!sleepPauseGuard) setStatus('点击播放键开始');
+    }
+  }
+
+  function applyPending(): void {
+    if (!audio || !pending) return;
+    const p = pending;
+    pending = null;
+    if (p.token !== loadToken) return;
+    const ep = episodes[current];
+    if (!ep) return;
+    duration = getDuration();
+    if (p.time !== undefined && Number.isFinite(p.time)) {
+      const targetTime = Math.max(0, Math.min(Math.max(0, duration - 0.25), p.time));
+      try {
+        // 已在预置起点附近（0.2s 内）不重复 seek，避免浏览器多拆一次媒体 range 请求
+        if (Math.abs(targetTime - audio.currentTime) > 0.2) audio.currentTime = targetTime;
+      } catch {}
+    }
+    updateProgress();
+    if (p.play) playCurrent();
+    else {
+      setPanelState('idle');
+      setStatus('已就绪');
+    }
+  }
+
+  function load(index: number, opts: { play?: boolean; time?: number; write?: boolean } = {}): void {
+    if (!audio || !episodes.length) return;
+    const prevIndex = current;
+    current = Math.max(0, Math.min(episodes.length - 1, index));
+    const ep = episodes[current];
+    if (resumeBox && opts.write !== false) resumeBox.hidden = true;
+    // 每次切期都换一个 token：旧的 loadedmetadata 回调即使晚到，也不能把旧进度 seek 到新一期。
+    loadToken++;
+    pending = { time: opts.time, play: opts.play, token: loadToken };
+    setToggle(false);
+    setPanelState('loading');
+    setStatus('载入音频…');
+    audio.src = ep.src;
+    // 预置规范默认播放起点（HAVE_NOTHING 阶段设置 currentTime）：跨期跳中后段时浏览器直接从起点附近拉流，
+    // 减少先拉 0 字节再中途打断重开 range 造成的多次请求；audio.src 保持纯净不带 fragment。
+    if (opts.time !== undefined && Number.isFinite(opts.time) && opts.time > 0) {
+      try { audio.currentTime = opts.time; } catch {}
+    }
+    if (opts.write !== false) writeState({ slug: ep.slug, time: opts.time ?? 0 });
+    updateUrl();
+    try { audio.load(); } catch {}
+    if (opts.time !== undefined && Number.isFinite(opts.time) && opts.time > 0) {
+      try { audio.currentTime = opts.time; } catch {}
+    }
+    renderNow();
+    if (prevIndex !== current) ensureSegVisible(current, !initialBoot);
+    if (audio.readyState >= 1) applyPending();
+  }
+
+  // 全局秒数 -> 落在哪一期、当期第几秒
+  function locateGlobal(globalSec: number): { index: number; offset: number } {
+    if (!episodes.length) return { index: 0, offset: 0 };
+    const g = Math.max(0, Math.min(totalSec, globalSec));
+    let idx = 0;
+    let lo = 0;
+    let hi = episodes.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (prefix[mid] <= g) {
+        idx = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    const dur = Math.max(0.5, episodes[idx].duration || 0.5);
+    if (g >= totalSec) return { index: episodes.length - 1, offset: Math.max(0, episodes[episodes.length - 1].duration - 0.5) };
+    const offset = Math.max(0, Math.min(dur - 0.5, g - prefix[idx]));
+    return { index: idx, offset };
+  }
+
+  // 切期跳时唯一入口：同段内直接改 currentTime 不重下 mp3；跨段走 load() 的 loadToken 防竞态机制。
+  function seekToGlobal(globalTarget: number, opts: { play?: boolean } = {}): void {
+    if (!audio || !episodes.length) return;
+    const targetPlay = opts.play !== false;
+    const loc = locateGlobal(globalTarget);
+    const ep = episodes[loc.index];
+    const offset = Math.max(0, Math.min(Math.max(0, ep.duration - 0.5), loc.offset));
+    if (resumeBox) resumeBox.hidden = true;
+
+    if (loc.index === current) {
+      if (pending) pending = { ...pending, time: offset };
+      try {
+        if (Math.abs(audio.currentTime - offset) > 0.01) audio.currentTime = offset;
+      } catch {}
+      writeState({ slug: ep.slug, time: offset });
+      updateUrl();
+      updateProgress();
+      if (targetPlay) {
+        if (audio.paused || audio.ended) playCurrent();
+      } else if (!audio.paused) {
+        audio.pause();
+      }
+      return;
+    }
+
+    load(loc.index, { play: targetPlay, time: offset, write: true });
+  }
+
+  function step(delta: number): void {
+    if (skipDone && skipDone.checked) {
+      const target = findNextUndone(current, delta);
+      if (target === null) {
+        announceNoUndone();
+        return;
+      }
+      load(target, { play: true });
+      return;
+    }
+    const next = (current + delta + episodes.length) % episodes.length;
+    load(next, { play: true });
+  }
+
+  /* —— 湖面拖拽预览（拖动中绝不改 audio.src，松手才提交一次跳转） —— */
+  function hidePreview(): void {
+    lakePreview?.classList.remove('is-on');
+    if (lakeTooltip) lakeTooltip.hidden = true;
+  }
+
+  function updatePreviewFromClientX(clientX: number): void {
+    if (!lakeTrack || !lakeScroll) return;
+    const rect = lakeTrack.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, rect.width > 0 ? x / rect.width : 0));
+    previewGlobal = ratio * totalSec;
+    const loc = locateGlobal(previewGlobal);
+    const ep = episodes[loc.index];
+
+    if (lakePreview) {
+      lakePreview.style.left = `${(ratio * 100).toFixed(4)}%`;
+      lakePreview.classList.add('is-on');
+    }
+    if (lakeTooltip && ep) {
+      lakeTooltip.hidden = false;
+      lakeTooltip.textContent = `${String(loc.index + 1).padStart(2, '0')} · ${shortTitle(ep.title)} · ${fmtDuration(loc.offset)}`;
+      const tipW = lakeTooltip.offsetWidth || 180;
+      const viewL = lakeScroll.scrollLeft;
+      const viewW = lakeScroll.clientWidth;
+      const minL = viewL + 8;
+      const maxL = Math.max(minL, Math.min(viewL + viewW - tipW - 8, rect.width - tipW - 8));
+      const targetLeft = Math.max(minL, Math.min(maxL, x - tipW / 2));
+      lakeTooltip.style.left = `${Math.round(targetLeft)}px`;
+    }
+  }
+
+  function dragEdgeScrollTick(): void {
+    dragScrollRaf = 0;
+    if (!dragging || !lakeScroll) return;
+    const rect = lakeScroll.getBoundingClientRect();
+    const margin = 40;
+    let stepPx = 0;
+    if (lastDragClientX < rect.left + margin) {
+      stepPx = -Math.min(20, Math.ceil((rect.left + margin - lastDragClientX) / 3));
+    } else if (lastDragClientX > rect.right - margin) {
+      stepPx = Math.min(20, Math.ceil((lastDragClientX - (rect.right - margin)) / 3));
+    }
+    if (stepPx !== 0) {
+      const before = lakeScroll.scrollLeft;
+      const maxLeft = Math.max(0, lakeScroll.scrollWidth - lakeScroll.clientWidth);
+      lakeScroll.scrollLeft = Math.max(0, Math.min(maxLeft, before + stepPx));
+      if (lakeScroll.scrollLeft !== before) updatePreviewFromClientX(lastDragClientX);
+    }
+    dragScrollRaf = window.requestAnimationFrame(dragEdgeScrollTick);
+  }
+
+  function startDragEdgeLoop(): void {
+    if (!dragScrollRaf) dragScrollRaf = window.requestAnimationFrame(dragEdgeScrollTick);
+  }
+
+  function stopDragEdgeLoop(): void {
+    if (dragScrollRaf) {
+      window.cancelAnimationFrame(dragScrollRaf);
+      dragScrollRaf = 0;
+    }
+  }
+
+  if (audio && episodes.length) {
+    audio.addEventListener('loadedmetadata', () => {
+      duration = getDuration();
+      updateProgress();
+      applyPending();
+      if (metaEl && episodes[current]) metaEl.textContent = `${episodes[current].date} · ${episodes[current].type} · ${fmtDuration(getDuration())}`;
+    });
+
+    audio.addEventListener('play', () => {
+      setToggle(true);
+      setPanelState('playing');
+      setStatus('正在播放');
+      highlight();
+      startLakeLoop();
+    });
+    audio.addEventListener('playing', () => {
+      if (audio.error) return;
+      setToggle(true);
+      setPanelState('playing');
+      setStatus('正在播放');
+      highlight();
+      startLakeLoop();
+    });
+    audio.addEventListener('pause', () => {
+      stopLakeLoop();
+      const fromSleep = sleepPauseGuard;
+      if (fromSleep) {
+        sleepPauseGuard = false;
+        if (sleepGuardTimer) {
+          window.clearTimeout(sleepGuardTimer);
+          sleepGuardTimer = 0;
+        }
+      }
+      if (audio.error) { setErrorState(); return; }
+      if (pending) return;
+      setToggle(false);
+      if (audio.ended) return;
+      setPanelState('paused');
+      if (fromSleep) { highlight(); return; }
+      setStatus('已暂停');
+      highlight();
+    });
+    audio.addEventListener('waiting', () => {
+      if (audio.error || pending) return;
+      setPanelState('loading');
+      setStatus('缓冲中…');
+    });
+    audio.addEventListener('ended', () => {
+      stopLakeLoop();
+      updateProgress();
+      const ep = episodes[current];
+      if (!ep) return;
+      markDone(current);
+      const autoOn = !autoNext || autoNext.checked;
+      if (!autoOn) {
+        writeState({ slug: ep.slug, time: 0 });
+        setPanelState('idle');
+        setStatus(current >= episodes.length - 1 ? '全部听完了' : '这一期播完了');
+        setToggle(false);
+        highlight();
+        return;
+      }
+      if (skipDone && skipDone.checked) {
+        const target = findNextUndone(current, 1);
+        if (target === null) {
+          writeState({ slug: ep.slug, time: 0 });
+          setPanelState('idle');
+          setStatus(allDone() ? `这 ${episodes.length} 期都听完了` : '没有其他未听完的期了');
+          setToggle(false);
+          highlight();
+          return;
+        }
+        load(target, { play: true });
+        return;
+      }
+      if (current >= episodes.length - 1) {
+        writeState({ slug: ep.slug, time: 0 });
+        setPanelState('idle');
+        setStatus('全部听完了');
+        setToggle(false);
+        highlight();
+        return;
+      }
+      load(current + 1, { play: true });
+    });
+    audio.addEventListener('error', () => {
+      if (audio.error) setErrorState();
+    });
+    audio.addEventListener('timeupdate', () => {
+      updateProgress();
+      if (!episodes[current] || audio.currentTime < 1) return;
+      const now = Date.now();
+      if (now - saveTimer < 3000) return;
+      saveTimer = now;
+      writeState({ slug: episodes[current].slug, time: audio.currentTime });
+    });
+    audio.addEventListener('seeked', () => {
+      updateProgress();
+    });
+
+    window.addEventListener('pagehide', () => {
+      stopSleepTicker();
+      stopLakeLoop();
+      stopDragEdgeLoop();
+      dragging = false;
+      activePointerId = null;
+      const ep = episodes[current];
+      if (!ep) return;
+      const t = audio.currentTime;
+      if (!audio.ended && t > 1 && t < getDuration() - 3) writeState({ slug: ep.slug, time: t });
+    });
+    window.addEventListener('pageshow', (event) => {
+      syncLakeProgress();
+      if (!audio.paused && !audio.ended) startLakeLoop();
+      if (!event.persisted || !sleepDeadline) return;
+      if (Date.now() >= sleepDeadline) fireSleep();
+      else {
+        renderSleepCountdown();
+        armSleepTicker();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopLakeLoop();
+      } else {
+        syncLakeProgress();
+        if (!audio.paused && !audio.ended) startLakeLoop();
+      }
+    });
+
+    // —— 扩展 UI 初始化：已听完记录、只播未听完、定时关闭 ——
+    doneSet = readDone();
+    skipWrap?.removeAttribute('hidden');
+    sleepRow?.removeAttribute('hidden');
+    doneCountEl?.removeAttribute('hidden');
+    doneClear?.removeAttribute('hidden');
+    if (skipDone) {
+      skipDone.checked = readSkipPref();
+      skipDone.addEventListener('change', () => {
+        persistSkipPref();
+        if (skipDone.checked && audio.paused && allDone()) setStatus(`这 ${episodes.length} 期都听完了`);
+      });
+    }
+    doneClear?.addEventListener('click', () => {
+      if (countDone() === 0) return;
+      let confirmed = false;
+      try {
+        confirmed = window.confirm('确定清空全部「已听完」记录吗？这不会删除续播进度。');
+      } catch {
+        confirmed = false;
+      }
+      if (!confirmed) return;
+      doneSet.clear();
+      persistDone();
+      syncDoneUi();
+      if (audio.paused || audio.ended) setStatus('已清空听完记录');
+    });
+    if (sleepSelect) {
+      sleepSelect.value = '0';
+      sleepSelect.addEventListener('change', () => {
+        const minutes = Number(sleepSelect.value);
+        const hadTimer = sleepDeadline > 0;
+        if (!Number.isFinite(minutes) || minutes <= 0) {
+          clearSleepTimer();
+          if (hadTimer) setStatus('已取消定时关闭');
+          return;
+        }
+        const length = Math.min(60, Math.max(1, Math.round(minutes)));
+        sleepDeadline = Date.now() + length * 60000;
+        renderSleepCountdown();
+        armSleepTicker();
+        setStatus(`定时关闭：${length} 分钟后暂停`);
+      });
+    }
+
+    const initialSlug = new URLSearchParams(window.location.search).get('ep');
+    const saved = readState();
+    const initialIndex = initialSlug ? episodes.findIndex((e) => e.slug === initialSlug) : -1;
+    const startIndex = initialIndex >= 0 ? initialIndex : 0;
+    current = startIndex;
+    if (initialIndex >= 0) load(initialIndex, { play: false, write: false });
+    else renderNow();
+    syncDoneUi();
+    initialBoot = false;
+
+    // 「上次听到」提示条
+    const savedIndex = saved.slug ? episodes.findIndex((e) => e.slug === saved.slug) : -1;
+    const savedEp = savedIndex >= 0 ? episodes[savedIndex] : null;
+    if (savedEp && saved.time && saved.time > 15 && saved.time < savedEp.duration - 3 && resumeBox && resumeBtn) {
+      resumeBtn.textContent = `继续上次：${savedEp.title} · ${fmtDuration(saved.time)}`;
+      resumeBtn.addEventListener('click', () => {
+        load(savedIndex, { play: true, time: saved.time });
+        resumeBox.hidden = true;
+        toggleBtn?.focus();
+      });
+      resumeBox.hidden = false;
+    }
+    resumeDismiss?.addEventListener('click', () => {
+      if (resumeBox) resumeBox.hidden = true;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      toggleBtn?.focus();
+    });
+
+    toggleBtn?.addEventListener('click', () => {
+      if (resumeBox) resumeBox.hidden = true;
+      if (audio.paused) playCurrent();
+      else audio.pause();
+    });
+    prevBtn?.addEventListener('click', () => {
+      if (skipDone && skipDone.checked) {
+        step(-1);
+        return;
+      }
+      if (current === 0 && audio.currentTime > 3) {
+        try { audio.currentTime = 0; } catch {}
+      } else {
+        step(-1);
+      }
+    });
+    nextBtn?.addEventListener('click', () => step(1));
+    rows.forEach((row) => {
+      row.querySelector<HTMLButtonElement>('.radio-row-play')?.addEventListener('click', () => {
+        const idx = Number(row.dataset.index);
+        if (idx === current && !audio.paused && !audio.ended) {
+          audio.pause();
+          if (!pending) {
+            setPanelState('paused');
+            setStatus('已暂停');
+          }
+        } else {
+          load(idx, { play: true });
+        }
+      });
+    });
+
+    seekInput?.addEventListener('input', () => {
+      const d = getDuration();
+      if (d <= 0) return;
+      const target = (Number(seekInput.value) / 1000) * d;
+      try { audio.currentTime = Math.max(0, Math.min(d, target)); } catch {}
+      if (pending && pending.time !== undefined) pending = { ...pending, time: audio.currentTime };
+      updateProgress();
+    });
+
+    if (volumeInput) {
+      const syncVolume = () => {
+        const value = Math.max(0, Math.min(1, audio.volume));
+        if (volumeVal) volumeVal.textContent = `${Math.round(value * 100)}%`;
+        volumeInput.setAttribute('aria-valuetext', `${Math.round(value * 100)}%`);
+      };
+      volumeInput.value = String(audio.volume);
+      syncVolume();
+      volumeInput.addEventListener('input', () => {
+        const value = Math.max(0, Math.min(1, Number(volumeInput.value)));
+        audio.volume = value;
+        syncVolume();
+      });
+    }
+
+    // —— 听湖海面：Pointer 拖拽（鼠标 + 触屏统一）与键盘控制 ——
+    lakeTrack && (trackWidthPx = lakeTrack.clientWidth);
+    syncWakeInnerWidths();
+    if (typeof ResizeObserver !== 'undefined' && lakeTrack) {
+      const ro = new ResizeObserver(() => {
+        trackWidthPx = lakeTrack.clientWidth;
+        syncWakeInnerWidths();
+        syncLakeProgress();
+      });
+      ro.observe(lakeTrack);
+    }
+
+    if (lakeSlider) {
+      lakeSlider.addEventListener('pointerdown', (e) => {
+        if (!lakeTrack || !lakeScroll) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        dragging = true;
+        activePointerId = e.pointerId;
+        lastDragClientX = e.clientX;
+        try { lakeSlider.setPointerCapture(e.pointerId); } catch {}
+        try { lakeSlider.focus({ preventScroll: true }); } catch {}
+        lakeSlider.classList.add('is-dragging');
+        updatePreviewFromClientX(e.clientX);
+        startDragEdgeLoop();
+      });
+
+      // 鼠标未按下时的悬停预览：先看清水下是哪一期，再决定落不落桨
+      lakeSlider.addEventListener('pointermove', (e) => {
+        if (dragging || e.pointerType !== 'mouse' || e.buttons !== 0) return;
+        updatePreviewFromClientX(e.clientX);
+      });
+      lakeSlider.addEventListener('pointerleave', () => {
+        if (!dragging) hidePreview();
+      });
+
+      // 滑块与 window 同时挂移动/抬手监听并用 WeakSet 去重：既支持真实捕获指针，
+      // 也兼容直接 dispatch 到 slider 且 bubbles:false 的合成 PointerEvent。
+      const handledMove = new WeakSet<Event>();
+      const onDragMove = (e: PointerEvent) => {
+        if (handledMove.has(e)) return;
+        handledMove.add(e);
+        if (!dragging || e.pointerId !== activePointerId) return;
+        lastDragClientX = e.clientX;
+        updatePreviewFromClientX(e.clientX);
+      };
+      lakeSlider.addEventListener('pointermove', onDragMove);
+      window.addEventListener('pointermove', onDragMove);
+
+      const finishDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        const pid = activePointerId;
+        activePointerId = null;
+        if (pid !== null) {
+          try { lakeSlider.releasePointerCapture(pid); } catch {}
+        }
+        lakeSlider.classList.remove('is-dragging');
+        stopDragEdgeLoop();
+        hidePreview();
+        const target = previewGlobal;
+        const loc = locateGlobal(target);
+        const ep = episodes[loc.index];
+        seekToGlobal(target, { play: true });
+        if (ep) setStatus(`跳到第 ${loc.index + 1} 期 · ${fmtDuration(loc.offset)}`);
+      };
+
+      const handledEnd = new WeakSet<Event>();
+      const onDragEnd = (e: PointerEvent) => {
+        if (handledEnd.has(e)) return;
+        handledEnd.add(e);
+        if (!dragging || e.pointerId !== activePointerId) return;
+        finishDrag();
+      };
+      lakeSlider.addEventListener('pointerup', onDragEnd);
+      window.addEventListener('pointerup', onDragEnd);
+      lakeSlider.addEventListener('pointercancel', onDragEnd);
+      window.addEventListener('pointercancel', onDragEnd);
+
+      lakeSlider.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          e.stopPropagation();
+          const stepSec = e.shiftKey ? 60 : 15;
+          const delta = e.key === 'ArrowRight' ? stepSec : -stepSec;
+          const nextGlobal = Math.max(0, Math.min(totalSec, currentGlobalSec() + delta));
+          const shouldPlay = (!audio.paused && !audio.ended) || !!(pending && pending.play);
+          seekToGlobal(nextGlobal, { play: shouldPlay });
+          return;
+        }
+        if (e.key === 'Home') {
+          e.preventDefault();
+          e.stopPropagation();
+          const shouldPlay = (!audio.paused && !audio.ended) || !!(pending && pending.play);
+          seekToGlobal(prefix[current] ?? 0, { play: shouldPlay });
+          return;
+        }
+        if (e.key === 'End') {
+          e.preventDefault();
+          e.stopPropagation();
+          const shouldPlay = (!audio.paused && !audio.ended) || !!(pending && pending.play);
+          const dur = episodes[current]?.duration || 1;
+          seekToGlobal((prefix[current] ?? 0) + Math.max(0, dur - 1), { play: shouldPlay });
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (resumeBox) resumeBox.hidden = true;
+          if (audio.paused) playCurrent();
+          else audio.pause();
+        }
+      });
+    }
+
+    if (lakeScroll) {
+      // 用户主动横滚时短暂让位自动跟随，不和人的手抢图纸；按方向区分自动平滑滚动与用户滚动。
+      lakeScroll.addEventListener('wheel', () => {
+        autoScrollTarget = null;
+        manualBrowseUntil = Date.now() + 5000;
+      }, { passive: true });
+      lakeScroll.addEventListener('scroll', () => {
+        if (dragging) return;
+        const sl = lakeScroll.scrollLeft;
+        if (autoScrollTarget !== null) {
+          const distNow = Math.abs(sl - autoScrollTarget);
+          const distPrev = Math.abs(lastLakeScrollLeft - autoScrollTarget);
+          if (distNow <= 4) {
+            autoScrollTarget = null;
+            lastLakeScrollLeft = sl;
+            return;
+          }
+          if (distNow <= distPrev + 2) {
+            lastLakeScrollLeft = sl;
+            return;
+          }
+          autoScrollTarget = null;
+        }
+        manualBrowseUntil = Date.now() + 4500;
+        lastLakeScrollLeft = sl;
+      }, { passive: true });
+    }
+
+    panBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!lakeScroll) return;
+        manualBrowseUntil = Date.now() + 5000;
+        const dir = Number(btn.dataset.pan) || 1;
+        lakeScroll.scrollBy({
+          left: dir * lakeScroll.clientWidth * 0.65,
+          behavior: reduceMotionMq.matches ? 'auto' : 'smooth',
+        });
+      });
+    });
+
+    if (audio.error) setErrorState();
+  }
+</script>
