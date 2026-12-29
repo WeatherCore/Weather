@@ -1,0 +1,681 @@
+---
+// src/pages/articles/play/index.astro
+// 剪报机 / 拼贴诗：把 19 篇长文里写过的句子剪成纸条，拼成一首新的短诗。
+// 全部句子摘自真实长文原文，未改一字；SSR 直接输出一版可读的真实拼贴诗。
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { getArticles } from '../../../data/articles';
+import { sections } from '../../../data/sections';
+import { notes } from '../../../data/notes';
+import {
+  buildCollageLines,
+  composePoem,
+  sourceHref,
+  shanghaiDate,
+  type CollageItem,
+} from '../../../lib/collage';
+import '../../../styles/play.css';
+
+const articles = getArticles();
+const { bank, initial } = buildCollageLines(articles, 5);
+const initialLines: CollageItem[] = initial.length ? initial : composePoem(bank, 5);
+const defaultCount = initialLines.length || 5;
+
+// 与 BaseLayout 顶部比例条同口径：按 6 个方向的真实笔记数计算宽度百分比
+const totalNotes = notes.length || 1;
+const ratioSegments = sections.map((s) => ({
+  color: s.color,
+  pct: (notes.filter((note) => note.section === s.slug).length / totalNotes) * 100,
+}));
+
+// 传给客户端紧凑分组池：{ slug, title, texts }，客户端展开并用 phraseForText 复核 phrase
+const payload = {
+  groups: bank.groups.map((g) => ({ slug: g.slug, title: g.title, texts: g.items.map((it) => it.text) })),
+  initial: initialLines,
+  ratioSegments,
+  articleCount: articles.length,
+};
+const payloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+const ssrDate = shanghaiDate();
+
+const TILTS = [-0.32, 0.26, -0.18, 0.34, -0.24, 0.16];
+const SHIFTS = [0, 12, 4, 18, 6, 14];
+const EDGES = ['#185fa5', '#2b6bb0', '#154f8e', '#3b77b5', '#1d5fa3', '#185fa5'];
+const PAPERS = ['#ffffff', '#f7f9fb', '#ffffff', '#f8fafd', '#ffffff', '#f7f9fb'];
+const lineStyle = (i: number) =>
+  `--tilt:${TILTS[i % TILTS.length]}deg;--shift:${SHIFTS[i % SHIFTS.length]}px;--edge:${EDGES[i % EDGES.length]};--slip-paper:${PAPERS[i % PAPERS.length]}`;
+
+const activeSlugs = new Set(initialLines.map((l) => l.slug));
+const initialSourceSlugs = new Set(initialLines.map((l) => l.slug)).size;
+const counts = [4, 5, 6];
+---
+
+<BaseLayout
+  title="剪报机 · 湖上拼诗"
+  description="把 19 篇长文里写过的句子剪成纸条，拼成一首新的短诗。"
+  current="articles"
+  ogImage="/og/articles.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="play-page" id="play-root">
+    <header class="play-hero">
+      <div class="play-hero-grid">
+        <div class="play-hero-main">
+          <p class="play-eyebrow">
+            <span>ARTICLES / PLAY</span>
+            <span class="play-eyebrow-rule" aria-hidden="true"></span>
+            <span class="play-eyebrow-sub">CUT-UP POEM</span>
+          </p>
+          <div class="play-title-row">
+            <h1 class="play-title">剪报机</h1>
+            <span class="play-title-sub">湖上拼贴诗</span>
+          </div>
+          <p class="play-tagline">这些句子你好像在哪读过。它们本来就写在湖里。</p>
+          <p class="play-intro">
+            {articles.length} 篇长文里的句子，一字未改，只是被剪下来重新排了一次。每一行都能换一句；拼顺了，就复制走或存成一张图。
+          </p>
+        </div>
+
+        <aside class="play-ledger" aria-label="剪报素材账簿">
+          <div class="play-ledger-head">
+            <span>MATERIAL / 素材单</span>
+            <span>NO. CUT</span>
+          </div>
+          <dl class="play-ledger-list">
+            <div class="play-ledger-row">
+              <dt>可剪长文</dt>
+              <dd class="play-ledger-accent">{articles.length} 篇</dd>
+            </div>
+            <div class="play-ledger-row">
+              <dt>备选剪条</dt>
+              <dd>{bank.total} 句</dd>
+            </div>
+            <div class="play-ledger-row">
+              <dt>改写次数</dt>
+              <dd>0 次</dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
+
+      <div class="play-hero-foot">
+        <span class="play-foot-fact">共 {articles.length} 篇长文可剪</span>
+        <span>抽句优先跨篇 · 同一首不重复同一句</span>
+        <nav class="play-hero-links" aria-label="相关页面">
+          <a class="play-text-link" href="/articles/">← 返回长文</a>
+          <a class="play-text-link" href="/articles/constellation/">湖上星座 →</a>
+          <a class="play-text-link play-text-link-muted" href="/bottle/">漂流瓶 →</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="play-layout">
+      <div class="play-rail">
+        <section class="play-panel play-controls" aria-labelledby="play-controls-title">
+          <div class="play-panel-head">
+            <span class="play-panel-code">CTRL /</span>
+            <span class="play-panel-title" id="play-controls-title">剪报控制</span>
+            <span class="play-panel-spacer"></span>
+            <span class="play-panel-code">MIX / POEM</span>
+          </div>
+
+          <div class="play-controls-body">
+            <div class="play-field">
+              <div class="play-field-head">
+                <span class="play-label" id="play-count-label">诗行数</span>
+                <span class="play-hint">换行数保留已排句子</span>
+              </div>
+              <div class="play-seg" role="group" aria-labelledby="play-count-label">
+                {counts.map((n) => (
+                  <button
+                    type="button"
+                    class="play-seg-btn"
+                    data-count={n}
+                    aria-pressed={n === defaultCount ? 'true' : 'false'}
+                  >
+                    {n === 4 ? '四行' : n === 5 ? '五行' : '六行'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="play-field">
+              <button type="button" class="play-btn play-btn-primary play-btn-remix" data-remix>
+                整首重拼
+              </button>
+            </div>
+
+            <div class="play-export-group">
+              <span class="play-export-code">COPY &amp; PRINT / 带走这首诗</span>
+              <button type="button" class="play-btn play-btn-secondary play-btn-block" data-copy>
+                复制诗
+              </button>
+              <label class="play-check">
+                <input type="checkbox" data-copy-source checked />
+                <span>复制时附出处</span>
+              </label>
+              <button type="button" class="play-btn play-btn-secondary play-btn-block" data-save-png>
+                保存成一张图
+              </button>
+              <button type="button" class="play-btn play-btn-quiet" data-save-svg>
+                下载 SVG
+              </button>
+              <p class="play-status" data-play-status role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="play-panel play-index-panel" aria-labelledby="play-index-title">
+          <div class="play-panel-head">
+            <span class="play-panel-code">INDEX /</span>
+            <span class="play-panel-title" id="play-index-title">{articles.length} 篇长文索引</span>
+            <span class="play-panel-spacer"></span>
+            <span class="play-panel-code">句数</span>
+          </div>
+          <div class="play-index-legend">
+            <span class="play-legend-key"><span class="play-sq is-on" aria-hidden="true"></span>正在这首诗里</span>
+            <span class="play-legend-key"><span class="play-sq" aria-hidden="true"></span>池里待剪</span>
+          </div>
+          <ul
+            class="play-index-list"
+            role="region"
+            tabindex="0"
+            aria-label={`${articles.length} 篇可剪长文列表，可上下滚动`}
+          >
+            {bank.groups.map((g) => (
+              <li
+                class={`play-index-item${activeSlugs.has(g.slug) ? ' is-in-poem' : ''}`}
+                data-index-slug={g.slug}
+              >
+                <a class="play-index-link" href={`/articles/${g.slug}/`}>
+                  <span class="play-index-mark" aria-hidden="true"></span>
+                  <span class="play-index-name">{g.title}</span>
+                  <span class="play-index-pool" aria-hidden="true">{g.items.length}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div class="play-index-foot">蓝标为当前诗里用到的文章 · 点标题读原文</div>
+        </section>
+      </div>
+
+      <div class="play-stage">
+        <section class="play-board" aria-label="剪报拼贴诗纸台">
+          <div class="play-masthead">
+            <div class="play-masthead-top">
+              <div class="play-masthead-brand">
+                <span class="play-masthead-cn">湖上剪报</span>
+                <span class="play-masthead-en">LIYENIA CUT-UP</span>
+              </div>
+              <div class="play-masthead-meta">
+                <span class="play-edition">第 <b data-play-edition>01</b> 版</span>
+                <span aria-hidden="true">·</span>
+                <span>{ssrDate}</span>
+                <span class="play-masthead-chip">副刊 · 拼贴诗</span>
+              </div>
+            </div>
+            <div class="play-column-strip" aria-hidden="true">
+              <span class="play-column-label">湖上副刊</span>
+              <span class="play-column-label">长文摘句</span>
+              <span class="play-column-label">随机重排</span>
+              <span class="play-column-label">一字未改</span>
+              <span class="play-column-label">读者自排</span>
+            </div>
+          </div>
+
+          <ol class="play-lines" data-play-lines aria-label="剪贴诗诗句">
+            {initialLines.map((item, index) => (
+              <li
+                class="cut-line"
+                data-line
+                data-index={index}
+                data-slug={item.slug}
+                style={lineStyle(index)}
+              >
+                <div class="cut-slip">
+                  <p class="cut-text" data-line-text>{item.text}</p>
+                </div>
+                <div class="play-line-bar">
+                  <p class="play-source" data-line-source>
+                    <span class="play-source-prefix">摘自</span>
+                    <a class="play-source-book" data-line-book href={sourceHref(item)}>《{item.title}》</a>
+                    <a
+                      class="play-source-jump"
+                      data-line-jump
+                      href={sourceHref(item)}
+                      aria-label={`去原文：摘自《${item.title}》`}
+                      title={`跳到《${item.title}》原文出处`}
+                    >去原文</a>
+                  </p>
+                  <div class="play-line-actions">
+                    <button
+                      type="button"
+                      class="play-btn play-btn-sm play-btn-lock"
+                      data-lock
+                      aria-pressed="false"
+                      title="锁住后，整首重拼不会换掉这一句"
+                    >留住这句</button>
+                    <button
+                      type="button"
+                      class="play-btn play-btn-sm play-btn-swap"
+                      data-swap
+                      aria-label={`更换第 ${index + 1} 行，当前出自《${item.title}》`}
+                    >换一句</button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <div class="play-board-foot">
+            <p class="play-colophon">读者以为是一首新诗，其实是作者写过的字自己走了出来。</p>
+            <p class="play-board-meta" data-play-meta>当前 {initialLines.length} 行 · 来自 {initialSourceSlugs} 篇长文</p>
+          </div>
+
+          <noscript>
+            <p class="play-noscript">当前未启用 JavaScript，上方是一首真实的静态剪报诗，也可以点「摘自」后的文章标题去读原文；启用 JavaScript 后可换句、锁定、复制与存图。</p>
+          </noscript>
+        </section>
+      </div>
+    </div>
+
+    <section class="play-tips" aria-label="剪报玩法小注">
+      <div class="play-tip">
+        <span class="play-tip-title">01 · 换一句</span>
+        <p class="play-tip-body">只换这一行，优先换成这首诗里还没出场的那篇文章里的句子；同一首里不会出现重复句。</p>
+      </div>
+      <div class="play-tip">
+        <span class="play-tip-title">02 · 留住这句</span>
+        <p class="play-tip-body">遇到有感觉的一句就锁住它，再点「整首重拼」，让别的纸条围着它重新找邻居。</p>
+      </div>
+      <div class="play-tip">
+        <span class="play-tip-title">03 · 去原文</span>
+        <p class="play-tip-body">每行下方的「去原文」会带上一段原文片段，跳回这句话原本所在的文章与段落。</p>
+      </div>
+    </section>
+  </div>
+
+  <script is:inline type="application/json" id="play-collage-data" set:html={payloadJson}></script>
+
+  <script>
+    import {
+      replaceLine,
+      remixPoem,
+      resizePoem,
+      formatPoemForCopy,
+      buildPoemSvg,
+      phraseForText,
+      sourceHref,
+      shanghaiDate,
+      type CollageBank,
+      type CollageGroup,
+      type CollageItem,
+      type RatioSegment,
+    } from '../../../lib/collage';
+
+    interface RawGroup {
+      slug?: unknown;
+      title?: unknown;
+      texts?: unknown;
+    }
+
+    interface RawPayload {
+      groups?: RawGroup[];
+      initial?: CollageItem[];
+      ratioSegments?: RatioSegment[];
+      articleCount?: number;
+    }
+
+    (() => {
+      const root = document.getElementById('play-root');
+      const dataEl = document.getElementById('play-collage-data');
+      if (!root || !dataEl) return;
+
+      let payload: RawPayload = {};
+      try {
+        payload = JSON.parse(dataEl.textContent || '{}') as RawPayload;
+      } catch {
+        return;
+      }
+
+      // 把紧凑分组池展开成带 slug/title/phrase 的 CollageItem
+      const groups: CollageGroup[] = [];
+      for (const rawGroup of Array.isArray(payload.groups) ? payload.groups : []) {
+        if (!rawGroup || typeof rawGroup.slug !== 'string' || typeof rawGroup.title !== 'string' || !Array.isArray(rawGroup.texts)) {
+          continue;
+        }
+        const slug = rawGroup.slug;
+        const title = rawGroup.title;
+        const items: CollageItem[] = [];
+        for (const rawText of rawGroup.texts) {
+          if (typeof rawText !== 'string' || !rawText) continue;
+          const phrase = phraseForText(rawText);
+          items.push(phrase ? { text: rawText, slug, title, phrase } : { text: rawText, slug, title });
+        }
+        if (items.length) groups.push({ slug, title, items });
+      }
+      const bank: CollageBank = {
+        groups,
+        total: groups.reduce((sum, g) => sum + g.items.length, 0),
+      };
+      if (!bank.groups.length) return;
+
+      const linesEl = root.querySelector<HTMLOListElement>('[data-play-lines]');
+      const statusEl = root.querySelector<HTMLElement>('[data-play-status]');
+      const metaEl = root.querySelector<HTMLElement>('[data-play-meta]');
+      const editionEl = root.querySelector<HTMLElement>('[data-play-edition]');
+      const countButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-count]'));
+      const indexItems = Array.from(root.querySelectorAll<HTMLLIElement>('[data-index-slug]'));
+      const remixBtn = root.querySelector<HTMLButtonElement>('[data-remix]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy]');
+      const copySourceInput = root.querySelector<HTMLInputElement>('[data-copy-source]');
+      const savePngBtn = root.querySelector<HTMLButtonElement>('[data-save-png]');
+      const saveSvgBtn = root.querySelector<HTMLButtonElement>('[data-save-svg]');
+      if (!linesEl) return;
+
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const TILTS = [-0.32, 0.26, -0.18, 0.34, -0.24, 0.16];
+      const SHIFTS = [0, 12, 4, 18, 6, 14];
+      const EDGES = ['#185fa5', '#2b6bb0', '#154f8e', '#3b77b5', '#1d5fa3', '#185fa5'];
+      const PAPERS = ['#ffffff', '#f7f9fb', '#ffffff', '#f8fafd', '#ffffff', '#f7f9fb'];
+
+      // 初始状态直接沿用 SSR 已渲染的诗句，保证首屏所见即所得、无闪烁
+      let lines: CollageItem[] = (Array.isArray(payload.initial) ? payload.initial : [])
+        .filter((it): it is CollageItem => Boolean(it && typeof it.text === 'string' && typeof it.slug === 'string'))
+        .map((it) => ({ ...it }));
+      if (!lines.length) {
+        const firstGroup = groups[0];
+        lines = [{ ...firstGroup.items[0] }];
+      }
+      let locked: boolean[] = lines.map(() => false);
+      let edition = 1;
+      const articleCount = typeof payload.articleCount === 'number' && payload.articleCount > 0
+        ? payload.articleCount
+        : groups.length;
+      const ratioSegments: RatioSegment[] = Array.isArray(payload.ratioSegments) ? payload.ratioSegments : [];
+
+      const setStatus = (message: string, isError = false) => {
+        if (!statusEl) return;
+        statusEl.textContent = message;
+        statusEl.classList.toggle('is-error', isError);
+      };
+
+      const requestEgg = () => {
+        document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'collage' } }));
+      };
+
+      const applySlipVars = (slip: HTMLElement, index: number) => {
+        slip.style.setProperty('--tilt', `${TILTS[index % TILTS.length]}deg`);
+        slip.style.setProperty('--shift', `${SHIFTS[index % SHIFTS.length]}px`);
+        slip.style.setProperty('--edge', EDGES[index % EDGES.length]);
+        slip.style.setProperty('--slip-paper', PAPERS[index % PAPERS.length]);
+      };
+
+      // 用 createElement / textContent 构建节点，不把外部文本拼进 innerHTML
+      const createLineEl = (): HTMLLIElement => {
+        const li = document.createElement('li');
+        li.className = 'cut-line';
+        li.setAttribute('data-line', '');
+
+        const slip = document.createElement('div');
+        slip.className = 'cut-slip';
+        const text = document.createElement('p');
+        text.className = 'cut-text';
+        text.setAttribute('data-line-text', '');
+        slip.append(text);
+
+        const bar = document.createElement('div');
+        bar.className = 'play-line-bar';
+        const source = document.createElement('p');
+        source.className = 'play-source';
+        source.setAttribute('data-line-source', '');
+        const prefix = document.createElement('span');
+        prefix.className = 'play-source-prefix';
+        prefix.textContent = '摘自';
+        const book = document.createElement('a');
+        book.className = 'play-source-book';
+        book.setAttribute('data-line-book', '');
+        const jump = document.createElement('a');
+        jump.className = 'play-source-jump';
+        jump.setAttribute('data-line-jump', '');
+        jump.textContent = '去原文';
+        source.append(prefix, book, jump);
+
+        const actions = document.createElement('div');
+        actions.className = 'play-line-actions';
+        const lockBtn = document.createElement('button');
+        lockBtn.type = 'button';
+        lockBtn.className = 'play-btn play-btn-sm play-btn-lock';
+        lockBtn.setAttribute('data-lock', '');
+        lockBtn.setAttribute('aria-pressed', 'false');
+        lockBtn.title = '锁住后，整首重拼不会换掉这一句';
+        lockBtn.textContent = '留住这句';
+        const swapBtn = document.createElement('button');
+        swapBtn.type = 'button';
+        swapBtn.className = 'play-btn play-btn-sm play-btn-swap';
+        swapBtn.setAttribute('data-swap', '');
+        swapBtn.textContent = '换一句';
+        actions.append(lockBtn, swapBtn);
+        bar.append(source, actions);
+        li.append(slip, bar);
+        return li;
+      };
+
+      const syncLinesDom = () => {
+        const lis = Array.from(linesEl.querySelectorAll<HTMLLIElement>(':scope > li[data-line]'));
+        while (lis.length < lines.length) {
+          const li = createLineEl();
+          linesEl.appendChild(li);
+          lis.push(li);
+        }
+        while (lis.length > lines.length) {
+          const last = lis.pop();
+          if (last) last.remove();
+        }
+
+        lines.forEach((item, i) => {
+          const li = lis[i];
+          li.dataset.index = String(i);
+          li.dataset.slug = item.slug;
+          li.classList.toggle('is-locked', Boolean(locked[i]));
+
+          const slip = li.querySelector<HTMLElement>('.cut-slip');
+          const textEl = li.querySelector<HTMLElement>('[data-line-text]');
+          const book = li.querySelector<HTMLAnchorElement>('[data-line-book]');
+          const jump = li.querySelector<HTMLAnchorElement>('[data-line-jump]');
+          const lockBtn = li.querySelector<HTMLButtonElement>('[data-lock]');
+          const swapBtn = li.querySelector<HTMLButtonElement>('[data-swap]');
+
+          if (slip) applySlipVars(slip, i);
+          if (textEl && textEl.textContent !== item.text) {
+            textEl.textContent = item.text;
+            if (slip && !reduceMotion.matches) {
+              slip.classList.remove('is-fresh');
+              void slip.offsetWidth;
+              slip.classList.add('is-fresh');
+            }
+          }
+          const href = sourceHref(item);
+          if (book) {
+            book.textContent = `《${item.title}》`;
+            book.setAttribute('href', href);
+          }
+          if (jump) {
+            jump.setAttribute('href', href);
+            jump.setAttribute('aria-label', `去原文：摘自《${item.title}》`);
+            jump.title = `跳到《${item.title}》原文出处`;
+          }
+          if (lockBtn) lockBtn.setAttribute('aria-pressed', locked[i] ? 'true' : 'false');
+          if (swapBtn) swapBtn.setAttribute('aria-label', `更换第 ${i + 1} 行，当前出自《${item.title}》`);
+        });
+
+        if (metaEl) {
+          metaEl.textContent = `当前 ${lines.length} 行 · 来自 ${new Set(lines.map((l) => l.slug)).size} 篇长文`;
+        }
+        for (const btn of countButtons) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-count') === String(lines.length) ? 'true' : 'false');
+        }
+        const activeSlugs = new Set(lines.map((l) => l.slug));
+        for (const item of indexItems) {
+          item.classList.toggle('is-in-poem', activeSlugs.has(item.getAttribute('data-index-slug') || ''));
+        }
+        if (editionEl) editionEl.textContent = String(edition).padStart(2, '0');
+      };
+
+      // 行内按钮事件委托：重绘或增删行都不丢绑定
+      linesEl.addEventListener('click', (event) => {
+        const target = event.target as HTMLElement | null;
+        const btn = target?.closest('button') as HTMLButtonElement | null;
+        if (!btn || !linesEl.contains(btn)) return;
+        const li = btn.closest('[data-line]');
+        if (!li) return;
+        const currentLis = Array.from(linesEl.querySelectorAll(':scope > li[data-line]'));
+        const index = currentLis.indexOf(li);
+        if (index < 0 || index >= lines.length) return;
+
+        if (btn.hasAttribute('data-swap')) {
+          lines = replaceLine(bank, lines, index);
+          requestEgg();
+          syncLinesDom();
+        } else if (btn.hasAttribute('data-lock')) {
+          locked = lines.map((_, i) => (i === index ? !locked[i] : Boolean(locked[i])));
+          syncLinesDom();
+        }
+      });
+
+      for (const btn of countButtons) {
+        btn.addEventListener('click', () => {
+          const count = Number(btn.getAttribute('data-count'));
+          if (![4, 5, 6].includes(count)) return;
+          const next = resizePoem(bank, lines, locked, count);
+          lines = next.lines;
+          locked = next.locked;
+          setStatus('');
+          syncLinesDom();
+        });
+      }
+
+      remixBtn?.addEventListener('click', () => {
+        lines = remixPoem(bank, lines, locked);
+        edition += 1;
+        requestEgg();
+        syncLinesDom();
+      });
+
+      const fallbackCopy = (text: string): boolean => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        try {
+          ta.focus();
+          ta.select();
+          return document.execCommand('copy');
+        } catch {
+          return false;
+        } finally {
+          ta.remove();
+        }
+      };
+
+      copyBtn?.addEventListener('click', async () => {
+        const includeSources = copySourceInput ? copySourceInput.checked : true;
+        const text = formatPoemForCopy(lines, includeSources);
+        let ok = false;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          }
+        } catch {
+          ok = false;
+        }
+        if (!ok) ok = fallbackCopy(text);
+        setStatus(ok ? '已复制到剪贴板' : '复制失败，请手动选中诗句复制', !ok);
+      });
+
+      const triggerDownload = (blob: Blob, filename: string) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      };
+
+      const svgToPngBlob = async (svg: string, width: number, height: number): Promise<Blob> => {
+        const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const svgUrl = URL.createObjectURL(svgBlob);
+        try {
+          const img = new Image();
+          img.decoding = 'sync';
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error('SVG image failed to load'));
+            img.src = svgUrl;
+          });
+          const scale = 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = width * scale;
+          canvas.height = height * scale;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas 2d context unavailable');
+          ctx.fillStyle = '#eef2f7';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const pngBlob = await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob((blob) => resolve(blob), 'image/png');
+          });
+          if (!pngBlob) throw new Error('canvas.toBlob returned null');
+          return pngBlob;
+        } finally {
+          URL.revokeObjectURL(svgUrl);
+        }
+      };
+
+      savePngBtn?.addEventListener('click', async () => {
+        if (savePngBtn.disabled) return;
+        savePngBtn.disabled = true;
+        savePngBtn.setAttribute('aria-busy', 'true');
+        setStatus('正在拼版生成图片…');
+        try {
+          const built = buildPoemSvg(lines, {
+            date: shanghaiDate(),
+            articleCount,
+            ratioSegments,
+          });
+          const pngBlob = await svgToPngBlob(built.svg, built.width, built.height);
+          triggerDownload(pngBlob, 'liyenia-collage-poem.png');
+          setStatus('已保存 PNG 图片');
+        } catch {
+          setStatus('生成图片失败，可以改用复制文字', true);
+        } finally {
+          savePngBtn.disabled = false;
+          savePngBtn.removeAttribute('aria-busy');
+        }
+      });
+
+      saveSvgBtn?.addEventListener('click', () => {
+        try {
+          const built = buildPoemSvg(lines, {
+            date: shanghaiDate(),
+            articleCount,
+            ratioSegments,
+          });
+          const svgBlob = new Blob([built.svg], { type: 'image/svg+xml;charset=utf-8' });
+          triggerDownload(svgBlob, 'liyenia-collage-poem.svg');
+          setStatus('已下载 SVG');
+        } catch {
+          setStatus('生成图片失败，可以改用复制文字', true);
+        }
+      });
+    })();
+  </script>
+</BaseLayout>
