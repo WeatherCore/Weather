@@ -1,0 +1,197 @@
+---
+// src/pages/articles/collections/index.astro
+// 长文专题：把已有长文按「怎么读」编成几条对读路线。全部指向站内真实文章。
+// 本机已读状态来自 localStorage 的书架已读记录；每台设备各自显示，不上传。
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { getResolvedCollections } from '../../../lib/articles-collections';
+
+const collections = getResolvedCollections();
+const totalEntries = collections.reduce((sum, c) => sum + c.items.length, 0);
+const uniqueSlugs = new Set(collections.flatMap((c) => c.items.map((i) => i.slug))).size;
+const pad = (n: number) => String(n).padStart(2, '0');
+---
+<BaseLayout
+  title="长文专题"
+  description="把站内原创长文编成几条对读路线：死亡笔记、JOJO、双人游戏、一个人往前走的写法等，按专题连着读。"
+  current="articles"
+  ogImage="/og/articles.png"
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <div class="collections">
+    <header class="collections-hero">
+      <div class="collections-hero-main">
+        <p class="collections-eyebrow">
+          <span class="collections-eyebrow-code">IDX / COLLECTIONS</span>
+          <span class="collections-eyebrow-rule" aria-hidden="true"></span>
+          <span>READING ROUTES</span>
+        </p>
+        <div class="collections-title-row">
+          <span class="collections-title-mark" aria-hidden="true"></span>
+          <h1>长文专题</h1>
+        </div>
+        <p class="collections-tagline">有些文章单看是一篇，连起来是一条路。</p>
+        <p class="collections-intro">
+          这里不再按日期排，而是把已经有内在联系的长文编成 {collections.length} 条对读路线，共 {totalEntries} 个位置，覆盖 {uniqueSlugs} 篇长文。每条路线都写了先读哪篇、带着什么问题读下一篇。
+        </p>
+        <dl class="collections-metrics" aria-label="长文专题概览">
+          <div class="collections-metric"><dt>条对读路线</dt><dd>{collections.length}</dd></div>
+          <div class="collections-metric"><dt>个阅读位置</dt><dd>{totalEntries}</dd></div>
+          <div class="collections-metric"><dt>篇覆盖长文</dt><dd>{uniqueSlugs}</dd></div>
+        </dl>
+        <div class="collections-hero-foot">
+          <a class="collections-back" href="/articles/">← 全部长文</a>
+          <span class="collections-foot-note">专题只是编排，不新增文章</span>
+          <span class="collections-foot-read" id="collections-readout" aria-live="polite">本机阅读进度读取中…</span>
+        </div>
+      </div>
+      {collections.length > 0 && (
+        <nav class="collections-route-index" aria-label="专题路线目录">
+          <p class="collections-index-head"><span>ROUTE INDEX</span><span>路线目录</span></p>
+          <ol class="collections-index-list">
+            {collections.map((collection, index) => (
+              <li>
+                <a href={`#collection-${collection.id}`}>
+                  <span class="collections-index-no">{pad(index + 1)}</span>
+                  <span class="collections-index-title">{collection.title}</span>
+                  <span class="collections-index-count">{collection.items.length} 篇</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+          <p class="collections-index-foot">按路线顺序读 · 已读状态只存在这台设备</p>
+        </nav>
+      )}
+    </header>
+
+    {collections.length > 0 ? (
+      <div class="collections-list">
+        {collections.map((collection, index) => (
+          <section
+            class={`panel collection-panel${index === 0 ? ' collection-panel-first' : ''}`}
+            id={`collection-${collection.id}`}
+            data-collection={collection.id}
+            aria-labelledby={`collection-title-${collection.id}`}
+          >
+            <div class="collection-layout">
+              <header class="collection-rail">
+                <p class="collection-route-code"><span>ROUTE</span><b>{pad(index + 1)}</b></p>
+                <h2 class="collection-title" id={`collection-title-${collection.id}`}>{collection.title}</h2>
+                <p class="collection-subtitle">{collection.subtitle}</p>
+                <div class="collection-progress">
+                  <p class="collection-progress-text">本机已读 <b data-read-count>0</b> / {collection.items.length}</p>
+                  <span class="collection-progress-track" aria-hidden="true"><span data-read-bar style="width:0%"></span></span>
+                </div>
+                <a class="collection-start" data-collection-start href={`/articles/${collection.items[0]?.slug ?? ''}/`}>
+                  <span data-start-text>从第一篇开始</span> <span aria-hidden="true">→</span>
+                </a>
+                <p class="collection-local-note">已读状态只保存在本机浏览器</p>
+              </header>
+              <ol class="collection-items">
+                {collection.items.map((item, i) => (
+                  <li class="collection-item" data-slug={item.slug}>
+                    <span class="collection-step" aria-hidden="true">{pad(i + 1)}</span>
+                    <div class="collection-item-main">
+                      <div class="collection-item-head">
+                        <a class="collection-item-title" href={`/articles/${item.slug}/`}>{item.article.title}</a>
+                        <span class="collection-item-flag" data-read-flag hidden>已读</span>
+                      </div>
+                      <p class="collection-item-note">{item.note}</p>
+                      <div class="collection-item-meta">
+                        <span>{item.article.type}</span>
+                        {item.article.date && <span>{item.article.date}</span>}
+                        <span>约 {item.article.minutes} 分钟</span>
+                      </div>
+                    </div>
+                    <a class="collection-item-go" href={`/articles/${item.slug}/`} aria-label={`读这篇：${item.article.title}`}>读这篇 <span aria-hidden="true">→</span></a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        ))}
+      </div>
+    ) : (
+      <section class="panel">
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>还没有可用的专题</h3>
+            <p>在 <code>src/data/collections.ts</code> 里按现有文章 slug 编一条路线，这里就会出现。</p>
+          </div>
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<script>
+  import { getReadItems } from '../../../scripts/shelf';
+
+  const panels = [...document.querySelectorAll<HTMLElement>('[data-collection]')];
+  if (panels.length) {
+    const read = new Set(
+      getReadItems()
+        .filter((item) => item.kind === 'article')
+        .map((item) => item.id),
+    );
+    let totalRead = 0;
+    let totalSlugs = 0;
+
+    panels.forEach((panel) => {
+      const items = [...panel.querySelectorAll<HTMLElement>('.collection-item')];
+      const slugs = items.map((el) => el.dataset.slug || '').filter(Boolean);
+      const readCount = slugs.filter((slug) => read.has(slug)).length;
+      totalRead += readCount;
+      totalSlugs += slugs.length;
+
+      items.forEach((item) => {
+        const done = read.has(item.dataset.slug || '');
+        item.classList.toggle('is-read', done);
+        const flag = item.querySelector<HTMLElement>('[data-read-flag]');
+        if (flag && done) {
+          flag.hidden = false;
+          flag.textContent = '已读';
+        }
+      });
+
+      const firstUnread = items.find((item) => !read.has(item.dataset.slug || ''));
+      if (firstUnread && readCount > 0) {
+        firstUnread.classList.add('is-next');
+        const flag = firstUnread.querySelector<HTMLElement>('[data-read-flag]');
+        if (flag) {
+          flag.hidden = false;
+          flag.textContent = '下一站';
+        }
+      }
+
+      const progress = panel.querySelector<HTMLElement>('.collection-progress');
+      const countEl = progress?.querySelector<HTMLElement>('[data-read-count]');
+      const barEl = progress?.querySelector<HTMLElement>('[data-read-bar]');
+      if (countEl) countEl.textContent = String(readCount);
+      if (barEl) barEl.style.width = `${slugs.length ? Math.round((readCount / slugs.length) * 100) : 0}%`;
+
+      const start = panel.querySelector<HTMLAnchorElement>('[data-collection-start]');
+      const startText = start?.querySelector<HTMLElement>('[data-start-text]');
+      if (start && startText) {
+        if (readCount === slugs.length && slugs.length > 0) {
+          start.href = `/articles/${slugs[0]}/`;
+          startText.textContent = '已全部读完 · 重读第一篇';
+        } else if (firstUnread && readCount > 0) {
+          start.href = `/articles/${firstUnread.dataset.slug || ''}/`;
+          startText.textContent = '继续未读';
+        } else {
+          start.href = `/articles/${slugs[0] || ''}/`;
+          startText.textContent = '从第一篇开始';
+        }
+      }
+    });
+
+    const readout = document.getElementById('collections-readout');
+    if (readout) {
+      readout.textContent = totalRead > 0
+        ? `本机已读 ${totalRead} / ${totalSlugs} 个阅读位置`
+        : '本机还没有读过这些长文 · 随时可以从第一条开始';
+    }
+  }
+</script>
