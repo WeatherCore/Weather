@@ -1,0 +1,138 @@
+/* ============ 湖上电台 · 扩展控件（已听完 / 只播未听完 / 睡前定时） ============ */
+/* 仅由 src/pages/radio/index.astro 在 frontmatter 中引入；不改动 global.css 的既有规则。 */
+
+/* —— 深色面板里的复选框：未选中时也有清晰可见的浅蓝描边 —— */
+.radio-now .radio-check {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #9fe0ff;
+  border-radius: 2px;
+  background: #0b1e36;
+  cursor: pointer;
+}
+.radio-now .radio-check:checked {
+  /* 勾选标记用背景图而不是 input 的伪元素，行为在移动端浏览器里更一致。 */
+  background: #9fe0ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.4l2.6 2.6 5-5.8' fill='none' stroke='%230b1e36' stroke-width='2' stroke-linecap='square'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
+  border-color: #9fe0ff;
+}
+.radio-now .radio-check:focus-visible {
+  outline: 2px solid #9fe0ff;
+  outline-offset: 3px;
+}
+
+/* —— 只播未听完：与「播完自动下一期」同行，窄屏自动换行 —— */
+.radio-skip-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  min-width: 0;
+}
+.radio-skip-options .radio-auto { min-height: 26px; }
+.radio-skip-wrap[hidden] { display: none !important; }
+
+/* —— 定时关闭 —— */
+.radio-sleep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(159, 224, 255, .2);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #eaf3ff;
+}
+.radio-sleep[hidden] { display: none !important; }
+.radio-sleep-label {
+  color: #eaf3ff;
+  white-space: nowrap;
+}
+.radio-sleep-select {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid rgba(159, 224, 255, .55);
+  border-radius: 0;
+  background: #0b1e36;
+  color: #eaf3ff;
+  color-scheme: dark;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.radio-sleep-select:hover {
+  border-color: #9fe0ff;
+  background: #10294a;
+}
+.radio-sleep-select:focus-visible {
+  outline: 2px solid #9fe0ff;
+  outline-offset: 2px;
+}
+.radio-sleep-select option { background: #0b1e36; color: #eaf3ff; }
+.radio-sleep-count {
+  margin-left: auto;
+  color: #9fe0ff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.radio-sleep-count[hidden] { display: none !important; }
+
+/* —— 已听完标记（浅色列表区域） —— */
+.radio-done-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 0 6px;
+  border: 1px solid #8ea0b8;
+  background: #f4f7fb;
+  color: #374b63;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.radio-done-badge[hidden] { display: none !important; }
+/* 当前正在播/选中的那一行仍保持 global.css 的高亮色。 */
+.radio-row.is-done:not(.is-current) .radio-row-title { color: #374b63; }
+.radio-row.is-done:not(.is-current) .radio-row-no { color: #56657b; }
+
+.radio-done-summary[hidden] { display: none !important; }
+.radio-done-clear {
+  min-height: 26px;
+  margin: 0;
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.radio-done-clear:hover:not(:disabled) {
+  border-color: var(--ops);
+  color: var(--ops);
+}
+.radio-done-clear:disabled {
+  border-color: var(--line);
+  color: var(--ink-3);
+  cursor: default;
+}
+.radio-done-clear:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}
+.radio-done-clear[hidden] { display: none !important; }
