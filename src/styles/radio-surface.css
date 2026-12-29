@@ -1,0 +1,991 @@
+/* src/styles/radio-surface.css
+   湖上电台 · 「听湖」海面时间轴舞台
+   仅由 src/pages/radio/index.astro 引入；所有规则限定在 .radio-surface-root 或 lake-wave- 前缀内。
+   色彩锁：深湖底 #0b1e36 / #081524 / #122a44，主文字 #eaf3ff，次文字 #a9c0d8 / #b6c9de，
+   唯一强调湖光浅青 #9fe0ff；浅纸面用 --ink / --ops，不混紫色，不用霓虹发光与大圆角。 */
+
+.radio-surface-root {
+  /* 页面级覆盖：浅纸区保持深字与蓝图青 */
+}
+.radio-surface-root .radio-title-mark { background: var(--ops); }
+.radio-surface-root .radio-eyebrow-code { color: var(--ops); }
+.radio-surface-root .radio-eyebrow-rule { background: var(--line-strong); }
+
+/* ---------- 页首浅纸说明带（紧凑） ---------- */
+.lake-wave-intro {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 28px;
+  align-items: end;
+  padding: 20px 24px 18px;
+  border: 1px solid var(--line-strong);
+  border-bottom: 0;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(rgba(142, 160, 184, .09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(142, 160, 184, .09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.lake-wave-intro-main { min-width: 0; }
+.lake-wave-intro-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.lake-wave-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: .04em;
+  color: var(--ink-3);
+}
+.lake-wave-rule { display: inline-block; width: 22px; height: 1px; background: var(--line-strong); }
+.lake-wave-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.lake-wave-title-row h1 {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 36px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: .05em;
+  color: var(--ink);
+}
+.lake-wave-tagline {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lake-wave-intro-desc {
+  margin: 8px 0 0;
+  max-width: 74ch;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lake-wave-intro-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0;
+  margin: 12px 0 0;
+  font-family: var(--mono);
+}
+.lake-wave-intro-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 18px 2px 14px;
+  border-left: 1px solid var(--line);
+}
+.lake-wave-intro-metric:first-child { padding-left: 0; border-left: 0; }
+.lake-wave-intro-metric dt {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.lake-wave-intro-metric dd {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lake-wave-intro-metric small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.lake-wave-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+}
+.lake-wave-links .radio-feed-link {
+  min-height: 32px;
+  font-size: 11.5px;
+  color: var(--ops);
+  text-decoration: none;
+}
+.lake-wave-links .radio-feed-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lake-wave-links .radio-feed-link:focus-visible { outline: 2px solid var(--ops); outline-offset: 2px; }
+.lake-wave-total-badge {
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  background: #f6f9fc;
+  padding: 3px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 深湖大舞台面板（#radio-panel） ---------- */
+.radio-surface-root .lake-wave-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid #185fa5;
+  background-color: #0b1e36;
+  background-image:
+    linear-gradient(rgba(159, 224, 255, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(159, 224, 255, .045) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #eaf3ff;
+  overflow: hidden;
+}
+.radio-surface-root .lake-wave-panel :focus-visible {
+  outline: 2px solid #9fe0ff;
+  outline-offset: 2px;
+}
+
+/* 顶部当前播放读数 + 主控键 */
+.lake-wave-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  align-items: center;
+  padding: 14px 20px 13px;
+  border-bottom: 1px solid rgba(159, 224, 255, .22);
+  background: rgba(8, 21, 36, .55);
+}
+.lake-wave-hud-main { min-width: 0; }
+.lake-wave-panel .radio-now-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b6c9de;
+}
+.lake-wave-coord {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #b6c9de;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lake-wave-coord strong { color: #9fe0ff; font-weight: 600; }
+.radio-surface-root .lake-wave-panel .radio-now-title {
+  display: inline-block;
+  margin: 7px 0 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+.radio-surface-root .lake-wave-panel .radio-now-title:focus-visible { outline-color: #9fe0ff; }
+.radio-surface-root .lake-wave-panel .radio-now-meta {
+  margin: 4px 0 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b6c9de;
+}
+
+.lake-wave-hud-side {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.radio-surface-root .lake-wave-panel .radio-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+}
+.radio-surface-root .lake-wave-panel .radio-btn {
+  min-height: 42px;
+  min-width: 92px;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  border-radius: 0;
+  border: 1px solid rgba(159, 224, 255, .5);
+  background: #102a48;
+  color: #eaf3ff;
+}
+.radio-surface-root .lake-wave-panel .radio-btn:hover {
+  background: #183b63;
+  border-color: #9fe0ff;
+  color: #ffffff;
+}
+.radio-surface-root .lake-wave-panel .radio-btn-main {
+  min-width: 124px;
+  background: #9fe0ff;
+  border-color: #9fe0ff;
+  color: #0b1e36;
+  font-weight: 700;
+}
+.radio-surface-root .lake-wave-panel .radio-btn-main:hover {
+  background: #bfeaff;
+  border-color: #bfeaff;
+  color: #0b1e36;
+}
+.lake-wave-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b6c9de;
+}
+.radio-surface-root .lake-wave-panel .radio-now-status {
+  color: #9fe0ff;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.radio-surface-root .lake-wave-panel[data-state="error"] .radio-now-status { color: #ffc2b4; }
+.lake-wave-global-mini {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: #b6c9de;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- .radio-deck：湖面时间轴容器 ---------- */
+.radio-surface-root .radio-deck.lake-wave-deck {
+  display: block;
+  margin: 0;
+  padding: 12px 20px 12px;
+  background: transparent;
+}
+.lake-wave-deck .radio-deck-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 18px;
+  margin-bottom: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b6c9de;
+}
+.lake-wave-deck .radio-deck-time { display: inline-flex; align-items: baseline; gap: 5px; }
+.lake-wave-deck .radio-deck-cur { color: #eaf3ff; font-size: 14px; font-weight: 600; }
+.radio-surface-root .lake-wave-panel .radio-deck-note {
+  color: #b6c9de;
+  font-size: 11px;
+  text-align: right;
+}
+
+/* 外框蓝图角标 */
+.lake-wave-frame {
+  position: relative;
+  min-width: 0;
+  border: 1px solid rgba(159, 224, 255, .42);
+  background: #081524;
+}
+.lake-wave-frame::before,
+.lake-wave-frame::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 10;
+}
+.lake-wave-frame::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid #9fe0ff;
+  border-left: 2px solid #9fe0ff;
+}
+.lake-wave-frame::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid #9fe0ff;
+  border-right: 2px solid #9fe0ff;
+}
+
+/* 横向滚动只发生在这里 */
+.lake-wave-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(159, 224, 255, .65) #081524;
+}
+.lake-wave-scroll::-webkit-scrollbar { height: 8px; }
+.lake-wave-scroll::-webkit-scrollbar-track { background: #081524; }
+.lake-wave-scroll::-webkit-scrollbar-thumb { background: rgba(159, 224, 255, .45); border: 1px solid #081524; }
+
+.lake-wave-track {
+  position: relative;
+  width: 100%;
+  min-width: 900px;
+  background-color: #0b1e36;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 顶部 22px 船桨旗标航道 + 下方时间刻度尺，总高 50px，旗标与刻度互不遮挡 */
+.lake-wave-ruler {
+  position: relative;
+  height: 50px;
+  border-bottom: 1px solid rgba(159, 224, 255, .3);
+  background-color: #081524;
+  background-image: linear-gradient(90deg, rgba(159, 224, 255, .05) 1px, transparent 1px);
+  background-size: 40px 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lake-wave-ruler::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22px;
+  height: 1px;
+  background: rgba(159, 224, 255, .14);
+}
+.lake-wave-ruler-caption {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 16px;
+  letter-spacing: .06em;
+  color: #a9c0d8;
+  transition: opacity .15s ease;
+}
+.lake-wave-track.is-flag-near-caption .lake-wave-ruler-caption { opacity: 0; }
+.lake-wave-seg.is-done .lake-wave-wake {
+  background-color: rgba(159, 224, 255, .085);
+}
+.lake-wave-tick {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  width: 1px;
+  background: rgba(159, 224, 255, .48);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+  color: #b6c9de;
+}
+.lake-wave-tick > span {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lake-wave-tick.is-first > span { transform: none; }
+.lake-wave-tick.is-last > span { transform: translateX(-100%); }
+.lake-wave-tick-minor {
+  position: absolute;
+  top: 24px;
+  height: 5px;
+  width: 1px;
+  background: rgba(182, 201, 222, .28);
+}
+
+/* 19 段水位块容器 */
+.lake-wave-body {
+  position: relative;
+  height: 206px;
+  background-image:
+    linear-gradient(rgba(159, 224, 255, .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(159, 224, 255, .05) 1px, transparent 1px);
+  background-size: 100% 34px, 20px 100%;
+  pointer-events: none;
+}
+.lake-wave-segments {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  pointer-events: none;
+}
+.lake-wave-seg {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+  background-color: rgba(11, 30, 54, .55);
+  pointer-events: none;
+}
+.lake-wave-seg + .lake-wave-seg {
+  box-shadow: inset 1px 0 0 rgba(159, 224, 255, .28);
+}
+/* 已听完段落留浅痕底色 */
+.lake-wave-seg.is-done:not(.is-active) {
+  background-color: rgba(20, 50, 84, .5);
+}
+
+/* 未播湖底声波地形（深色等深线轮廓） */
+.lake-wave-terrain {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 64%;
+  z-index: 0;
+  display: block;
+}
+.lake-wave-terrain-area { fill: #132d4e; }
+.lake-wave-terrain-line {
+  fill: none;
+  stroke: rgba(143, 184, 222, .6);
+  stroke-width: 1.2;
+}
+
+/* 船划开的水痕填充层：宽度 = 本段已播比例，内部元素宽度同步段像素宽，纹理不随填充拉伸 */
+.lake-wave-wake {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  overflow: hidden;
+  z-index: 1;
+  background-color: rgba(159, 224, 255, .11);
+  box-shadow: inset -1.5px 0 0 rgba(159, 224, 255, .8);
+  pointer-events: none;
+}
+.lake-wave-wake::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: rgba(159, 224, 255, .85);
+  z-index: 3;
+}
+.lake-wave-wake-terrain {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 100%;
+  width: 100%;
+  /* V 形船尾涟漪：嵌套 V 字形 SVG 纹理，固定像素平铺不拉伸 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24' viewBox='0 0 28 24'%3E%3Cpath d='M3 5l11 11L25 5M7 1l7 7 7-7' fill='none' stroke='%239fe0ff' stroke-opacity='.24' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 28px 24px;
+  background-position: 0 8px;
+}
+.lake-wave-wake-terrain svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 64%;
+  display: block;
+}
+.lake-wave-wake-area { fill: rgba(159, 224, 255, .24); }
+.lake-wave-wake-line {
+  fill: none;
+  stroke: #9fe0ff;
+  stroke-opacity: .88;
+  stroke-width: 1.3;
+}
+
+/* 段落文字层：始终在水痕之上，保证对比度 */
+.lake-wave-seg-label {
+  position: relative;
+  z-index: 2;
+  padding: 7px 6px 0;
+  color: #eaf3ff;
+  text-shadow: 0 1px 0 rgba(11, 30, 54, .95);
+  pointer-events: none;
+}
+.lake-wave-seg-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 1px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.lake-wave-no {
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #b6c9de;
+}
+.lake-wave-dur {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #b6c9de;
+}
+.lake-wave-seg-title {
+  margin-top: 4px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.32;
+  font-weight: 600;
+  color: #eaf3ff;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* 当前播放段：湖光点亮，顶部刻度线与细框变 #9fe0ff */
+.lake-wave-seg.is-active {
+  background-color: rgba(22, 58, 96, .65);
+  box-shadow:
+    inset 0 3px 0 #9fe0ff,
+    inset 1px 0 0 rgba(159, 224, 255, .7),
+    inset -1px 0 0 rgba(159, 224, 255, .7);
+  z-index: 1;
+}
+.lake-wave-seg.is-active .lake-wave-no { color: #9fe0ff; }
+.lake-wave-seg.is-active .lake-wave-dur { color: #9fe0ff; }
+.lake-wave-seg.is-active .lake-wave-seg-title { color: #ffffff; }
+.lake-wave-seg.is-active .lake-wave-terrain-area { fill: rgba(36, 84, 130, .65); }
+.lake-wave-seg.is-active .lake-wave-terrain-line { stroke: rgba(159, 224, 255, .7); }
+
+.lake-wave-done-mark {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  z-index: 2;
+  display: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+  color: #9fe0ff;
+  text-shadow: 0 1px 0 #0b1e36;
+}
+.lake-wave-seg.is-done .lake-wave-done-mark { display: block; }
+
+/* 窄段容器自适应：保证序号、时长与标题不互相挤压 */
+@container (max-width: 56px) {
+  .lake-wave-seg-label { padding: 6px 5px 0; }
+  .lake-wave-seg-title { font-size: 11px; -webkit-line-clamp: 2; }
+}
+@container (max-width: 44px) {
+  .lake-wave-seg-label { padding: 6px 4px 0; }
+  .lake-wave-dur { font-size: 9.5px; }
+  .lake-wave-seg-title { font-size: 10.5px; }
+}
+@container (max-width: 34px) {
+  .lake-wave-seg-label { padding: 7px 2px 0; text-align: center; }
+  .lake-wave-seg-top { align-items: center; }
+  .lake-wave-no { font-size: 10.5px; }
+  .lake-wave-dur { display: none; }
+  .lake-wave-seg-title { display: none; }
+  .lake-wave-done-mark { right: 2px; bottom: 2px; font-size: 9px; }
+}
+
+/* 船桨指针（playhead） */
+.lake-wave-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0%;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: #9fe0ff;
+  z-index: 4;
+  pointer-events: none;
+}
+.lake-wave-playhead-flag {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  transform: translateX(-50%);
+  display: inline-block;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid #9fe0ff;
+  background: #081524;
+  color: #9fe0ff;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lake-wave-playhead-flag.is-pin-left { left: 3px; transform: none; }
+.lake-wave-playhead-flag.is-pin-right { left: auto; right: 3px; transform: none; }
+
+/* 拖拽 / 悬停预览线 */
+.lake-wave-preview {
+  position: absolute;
+  top: 22px;
+  bottom: 0;
+  left: 0%;
+  width: 1.5px;
+  margin-left: -0.75px;
+  z-index: 5;
+  background-image: repeating-linear-gradient(180deg, #eaf3ff 0 6px, transparent 6px 10px);
+  pointer-events: none;
+  visibility: hidden;
+}
+.lake-wave-preview.is-on { visibility: visible; }
+
+/* 浮动读数 */
+.lake-wave-tooltip {
+  position: absolute;
+  top: 56px;
+  left: 8px;
+  z-index: 8;
+  max-width: 460px;
+  padding: 5px 9px;
+  border: 1px solid #9fe0ff;
+  background: #081524;
+  color: #eaf3ff;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.lake-wave-tooltip[hidden] { display: none !important; }
+.lake-wave-tooltip strong { color: #9fe0ff; font-weight: 600; }
+
+/* 唯一交互滑块覆盖层 */
+.lake-wave-slider {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: transparent;
+  cursor: grab;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.lake-wave-slider.is-dragging { cursor: grabbing; }
+.lake-wave-slider:focus { outline: none; }
+.lake-wave-slider:focus-visible {
+  outline: 2px solid #9fe0ff !important;
+  outline-offset: -3px !important;
+  box-shadow: inset 0 3px 0 rgba(159, 224, 255, .55);
+}
+
+/* 时间轴下方：当期细调 + 航程信息 + 横滚辅助 */
+.lake-wave-underbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b6c9de;
+}
+.lake-wave-fine-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.lake-wave-fine-label {
+  flex: 0 0 auto;
+  color: #b6c9de;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.lake-wave-deck .radio-seek {
+  --p: 0%;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 80px;
+  height: 24px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.lake-wave-deck .radio-seek::-webkit-slider-runnable-track {
+  height: 5px;
+  background: linear-gradient(to right, #9fe0ff var(--p), rgba(159, 224, 255, .22) var(--p));
+  border: 1px solid rgba(159, 224, 255, .35);
+}
+.lake-wave-deck .radio-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 13px;
+  margin-top: -5px;
+  background: #eaf3ff;
+  border: 1px solid #0b1e36;
+  border-radius: 0;
+}
+.lake-wave-deck .radio-seek::-moz-range-track {
+  height: 5px;
+  background: rgba(159, 224, 255, .22);
+  border: 1px solid rgba(159, 224, 255, .35);
+}
+.lake-wave-deck .radio-seek::-moz-range-progress { height: 5px; background: #9fe0ff; }
+.lake-wave-deck .radio-seek::-moz-range-thumb {
+  width: 11px;
+  height: 13px;
+  background: #eaf3ff;
+  border: 1px solid #0b1e36;
+  border-radius: 0;
+}
+.lake-wave-deck .radio-seek:focus-visible { outline: 2px solid #9fe0ff; outline-offset: 2px; }
+
+.lake-wave-underbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+}
+.lake-wave-total-readout {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #b6c9de;
+  font-variant-numeric: tabular-nums;
+}
+.lake-wave-total-readout strong { color: #9fe0ff; font-weight: 600; }
+.lake-wave-pan {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lake-wave-pan-btn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid rgba(159, 224, 255, .4);
+  border-radius: 0;
+  background: #102a48;
+  color: #eaf3ff;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.lake-wave-pan-btn:hover { border-color: #9fe0ff; color: #9fe0ff; }
+.lake-wave-pan-btn:focus-visible { outline: 2px solid #9fe0ff; outline-offset: 2px; }
+
+/* ---------- 底部控制带：选项 / 音量 / 定时 / 续播 ---------- */
+.lake-wave-console {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 11px 20px 14px;
+  border-top: 1px solid rgba(159, 224, 255, .2);
+  background: rgba(8, 21, 36, .45);
+}
+.radio-surface-root .lake-wave-panel .radio-now-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #eaf3ff;
+}
+.lake-wave-console .radio-skip-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+.radio-surface-root .lake-wave-panel .radio-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  color: #eaf3ff;
+  cursor: pointer;
+}
+.lake-wave-console-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+}
+.radio-surface-root .lake-wave-panel .radio-mix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  min-height: 32px;
+  color: #b6c9de;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.radio-surface-root .lake-wave-panel .radio-volume {
+  flex: 0 1 180px;
+  width: 180px;
+  min-width: 90px;
+  height: 24px;
+  accent-color: #9fe0ff;
+  cursor: pointer;
+}
+.radio-surface-root .lake-wave-panel .radio-volume:focus-visible { outline: 2px solid #9fe0ff; outline-offset: 2px; }
+.radio-surface-root .lake-wave-panel .radio-mix-val { color: #9fe0ff; }
+
+.radio-surface-root .lake-wave-panel .radio-sleep {
+  flex: 1 1 auto;
+  margin: 8px 0 0;
+  padding: 0 0 0 20px;
+  border-top: 0;
+  border-left: 1px solid rgba(159, 224, 255, .2);
+  min-height: 32px;
+  align-items: center;
+  color: #eaf3ff;
+}
+.radio-surface-root .lake-wave-panel .radio-sleep[hidden] { display: none !important; }
+.radio-surface-root .lake-wave-panel .radio-sleep-label { color: #eaf3ff; }
+.radio-surface-root .lake-wave-panel .radio-sleep-select {
+  min-height: 34px;
+  border-color: rgba(159, 224, 255, .5);
+  background: #102a48;
+  color: #eaf3ff;
+}
+.radio-surface-root .lake-wave-panel .radio-sleep-count {
+  margin-left: 4px;
+  color: #9fe0ff;
+}
+.lake-wave-console .lake-wave-console-row .radio-mix {
+  padding-right: 4px;
+}
+@media (max-width: 860px) {
+  .radio-surface-root .lake-wave-panel .radio-sleep {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .radio-surface-root .lake-wave-panel .radio-sleep[hidden] { display: none !important; }
+}
+
+.radio-surface-root .lake-wave-panel .radio-resume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(159, 224, 255, .2);
+}
+.radio-surface-root .lake-wave-panel .radio-resume[hidden] { display: none !important; }
+.radio-surface-root .lake-wave-panel .radio-resume-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid rgba(159, 224, 255, .55);
+  background: #102a48;
+  color: #eaf3ff;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.radio-surface-root .lake-wave-panel .radio-resume-btn:hover { background: #183b63; border-color: #9fe0ff; }
+.radio-surface-root .lake-wave-panel .radio-resume-dismiss {
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(159, 224, 255, .4);
+  background: transparent;
+  color: #eaf3ff;
+  font-family: var(--mono);
+}
+.radio-surface-root .lake-wave-panel .radio-resume-dismiss:hover { color: #9fe0ff; border-color: #9fe0ff; }
+
+/* ---------- 下方列表与「怎么听」联动微调（限定本页作用域） ---------- */
+.radio-surface-root .radio-list-panel { margin-top: 16px; }
+.radio-surface-root .radio-row.is-current {
+  background: #eef5fd;
+  box-shadow: inset 3px 0 0 var(--ops);
+}
+.radio-surface-root .radio-row.is-current .radio-row-no,
+.radio-surface-root .radio-row.is-current .radio-row-title { color: var(--ops); }
+.radio-surface-root .radio-row-play:focus-visible,
+.radio-surface-root .radio-row-read:focus-visible { outline: 2px solid var(--ops); outline-offset: -2px; }
+.radio-surface-root .radio-note-panel code { color: var(--ink); }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 900px) {
+  .lake-wave-intro { grid-template-columns: minmax(0, 1fr); padding: 16px 18px 14px; }
+  .lake-wave-intro-side { align-items: flex-start; }
+  .lake-wave-links { justify-content: flex-start; }
+  .lake-wave-hud { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; gap: 10px; }
+  .lake-wave-hud-side { align-items: flex-start; }
+  .radio-surface-root .radio-deck.lake-wave-deck { padding: 10px 12px 12px; }
+  .lake-wave-console { padding: 10px 12px 12px; }
+}
+@media (max-width: 760px) {
+  .lake-wave-track { min-width: 960px; }
+  .lake-wave-body { height: 190px; }
+  .lake-wave-title-row h1 { font-size: 30px; }
+  .lake-wave-tagline { font-size: 14px; }
+  .lake-wave-intro-metric { padding: 2px 12px; }
+  .lake-wave-intro-metric:first-child { padding-left: 0; }
+  .lake-wave-intro-metric dd { font-size: 18px; }
+  .lake-wave-panel .radio-now-title { font-size: 19px; }
+  .lake-wave-deck .radio-deck-note { display: block !important; width: 100%; text-align: left; }
+  .radio-surface-root .lake-wave-panel .radio-controls { flex-wrap: wrap; width: 100%; }
+  .radio-surface-root .lake-wave-panel .radio-btn { flex: 1 1 auto; min-width: 84px; }
+  .radio-surface-root .lake-wave-panel .radio-btn-main { flex: 1.3 1 auto; }
+  .lake-wave-status-line { width: 100%; }
+}
+
+/* ---------- 减弱动效：静态帧完整可读 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .lake-wave-seg,
+  .lake-wave-wake,
+  .lake-wave-playhead,
+  .lake-wave-playhead-flag,
+  .lake-wave-preview,
+  .lake-wave-tooltip,
+  .lake-wave-ruler-caption,
+  .lake-wave-slider,
+  .lake-wave-btn,
+  .lake-wave-pan-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+}
