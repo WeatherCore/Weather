@@ -7,6 +7,13 @@ import Toc from '../../components/Toc.astro';
 import { getArticles, trackLabel, type Article } from '../../data/articles';
 import { noteById } from '../../data/notes';
 import audioManifest from '../../data/audio.json';
+import ShelfActions from '../../components/ShelfActions.astro';
+import { relatedForArticle } from '../../data/related';
+import RelatedBoard from '../../components/RelatedBoard.astro';
+import { collectionsForArticle } from '../../lib/articles-collections';
+import ExcerptTool from '../../components/ExcerptTool.astro';
+import SlowRead from '../../components/SlowRead.astro';
+import PhraseJump from '../../components/PhraseJump.astro';
 
 export function getStaticPaths() {
   const all = getArticles();
@@ -24,6 +31,8 @@ const accent = article.track === 'tech' ? 'var(--ops)' : 'var(--air)';
 const tint = article.track === 'tech' ? 'var(--ops-l)' : 'var(--air-l)';
 const issue = String(issueNo).padStart(2, '0');
 const glyph = [...article.title].find((ch) => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch)) ?? '文';
+const relatedItems = relatedForArticle(article);
+const collections = collectionsForArticle(article.slug);
 ---
 <BaseLayout
   title={article.title}
@@ -31,6 +40,9 @@ const glyph = [...article.title].find((ch) => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch
   current="articles"
   ogImage={`/og/article-${article.slug}.png`}
   ogType="article"
+  accent={accent}
+  tint={tint}
+  reading
 >
   <div class="essay" style={`--accent:${accent};--tint:${tint}`}>
     <header class="essay-hero">
@@ -82,6 +94,7 @@ const glyph = [...article.title].find((ch) => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch
             </div>
           </section>
 
+          <SlowRead />
           <article class="article-body essay-body" id="article-body">
             {Content ? <Content /> : <p>正文未能渲染。</p>}
           </article>
@@ -126,12 +139,53 @@ const glyph = [...article.title].find((ch) => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch
               </div>
             )}
 
+            {collections.length > 0 && (
+              <div class="essay-side-block">
+                <div class="essay-side-title">所属专题</div>
+                {collections.map((collection) => {
+                  const index = collection.items.findIndex((item) => item.slug === article.slug);
+                  const next = collection.items[index + 1];
+                  const prev = collection.items[index - 1];
+                  return (
+                    <div class="essay-collection-box">
+                      <a class="essay-collection-name" href={`/articles/collections/#collection-${collection.id}`}>
+                        {collection.title} · 第 {index + 1}/{collection.items.length} 篇 →
+                      </a>
+                      {prev && (
+                        <a class="essay-collection-link" href={`/articles/${prev.slug}/`}>
+                          <span class="essay-collection-dir">← 上一篇路线</span>
+                          <span>{prev.article.title}</span>
+                        </a>
+                      )}
+                      {next && (
+                        <a class="essay-collection-link" href={`/articles/${next.slug}/`}>
+                          <span class="essay-collection-dir">下一篇路线 →</span>
+                          <span>{next.article.title}</span>
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {related && (
               <div class="essay-side-block">
                 <div class="essay-side-title">关联笔记</div>
                 <a class="btn secondary" href={`/notes/${related.id}/`}>{related.title} →</a>
               </div>
             )}
+
+            <div class="essay-side-block">
+              <div class="essay-side-title">本机阅读</div>
+              <ShelfActions
+                kind="article"
+                id={article.slug}
+                title={article.title}
+                url={`/articles/${article.slug}/`}
+                meta={`${trackLabel[article.track]}轨 · 约 ${article.minutes} 分钟`}
+              />
+            </div>
 
             <div class="essay-side-actions">
               <a class="btn secondary" href="/articles/">← 返回列表</a>
@@ -141,6 +195,16 @@ const glyph = [...article.title].find((ch) => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch
         </aside>
       </div>
     </section>
+
+  <RelatedBoard items={relatedItems} accent={accent} tint={tint} />
+  <ExcerptTool
+    kind="article"
+    sourceId={article.slug}
+    sourceTitle={article.title}
+    sourceUrl={`/articles/${article.slug}/`}
+    selector=".article-body"
+  />
+  <PhraseJump />
   </div>
 </BaseLayout>
 
