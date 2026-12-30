@@ -26,13 +26,14 @@ const { kind, id, title, url, meta = '' } = Astro.props;
 
 <script>
   import { isSaved, isRead, markRead, toggleSaved } from '../scripts/shelf';
+  import { recordVisit } from '../lib/last-visit';
 
   function initBox(box: HTMLElement): void {
     const kind = box.dataset.kind;
     const id = box.dataset.id;
     if (!kind || !id) return;
     const item = {
-      kind: kind as 'csdn' | 'note' | 'repo',
+      kind: kind as 'csdn' | 'note' | 'repo' | 'article',
       id,
       title: box.dataset.title || '',
       url: box.dataset.url || '',
@@ -45,6 +46,15 @@ const { kind, id, title, url, meta = '' } = Astro.props;
     // 打开详情页即记入本地“看过”。不是书本意义上的“已读完”，只是本地进度。
     const alreadyRead = isRead(kind, id);
     markRead(item);
+
+    // 记录「继续读」入口：最近打开的是哪一篇（不覆盖更早的书架/已读数据）。
+    recordVisit({
+      kind: item.kind as 'csdn' | 'note' | 'repo' | 'article',
+      id: item.id,
+      title: item.title,
+      url: item.url,
+      meta: item.meta,
+    });
 
     function render(): void {
       const saved = isSaved(kind, id);
