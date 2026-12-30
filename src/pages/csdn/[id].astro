@@ -10,6 +10,9 @@ import { csdnPosts, csdnProfileName, csdnProfileUrl, csdnSeriesNav, type CsdnPos
 import { highlightCsdnHtml } from '../../data/code';
 import { relatedForCsdn } from '../../data/related';
 import RelatedBoard from '../../components/RelatedBoard.astro';
+import { exerciseForArticle } from '../../lib/sql-progress';
+import { sqlCategoryLabels, sqlDifficultyLabels } from '../../data/sql-practice';
+import ExcerptTool from '../../components/ExcerptTool.astro';
 
 export function getStaticPaths() {
   return csdnPosts.map((post) => ({ params: { id: post.id }, props: { post } }));
@@ -21,6 +24,7 @@ const hasBody = post.contentStatus === 'synced' && post.html.trim().length > 0;
 const bodyHtml = hasBody ? await highlightCsdnHtml(post.html) : '';
 const nav = csdnSeriesNav(post);
 const relatedItems = relatedForCsdn(post);
+const linkedExercise = exerciseForArticle(post.id);
 ---
 <BaseLayout
   title={post.title}
@@ -61,6 +65,27 @@ const relatedItems = relatedForCsdn(post);
 
         {post.summary && (
           <div class="guide article-summary csdn-summary"><p>{post.summary}</p></div>
+        )}
+
+        {linkedExercise && (
+          <div class="sql-practice-callout" data-sql-callout data-sql-mode={linkedExercise.mode}>
+            <div class="sql-practice-callout-main">
+              <div class="sql-practice-callout-code">
+                SQL PRACTICE / 站内练习 · SQL 50 #{linkedExercise.planOrder} · {sqlCategoryLabels[linkedExercise.category as keyof typeof sqlCategoryLabels]} · {sqlDifficultyLabels[linkedExercise.difficulty as keyof typeof sqlDifficultyLabels]}
+              </div>
+              <p class="sql-practice-callout-text">
+                {linkedExercise.mode === 'run'
+                  ? '这篇题解在站内 SQL 练习室里有对应题目：建表、样例数据与本地判题都已备好，可以读完直接去写一遍。'
+                  : '这篇题解在站内是只读题解：MySQL 语法与 SQLite 差异较大，练习室先保留题解与链接。'}
+              </p>
+              <div class="sql-practice-callout-actions">
+                <a class="btn" href={`/sql/?ex=${linkedExercise.slug}`}>
+                  {linkedExercise.mode === 'run' ? '去练习这道题 →' : '在练习室查看这道题 →'}
+                </a>
+                <span class="sql-practice-callout-state kicker" data-sql-callout-state>本机完成状态读取中…</span>
+              </div>
+            </div>
+          </div>
         )}
 
         <div class="article-listen">
@@ -142,4 +167,43 @@ const relatedItems = relatedForCsdn(post);
   </section>
 
   <RelatedBoard items={relatedItems} accent="var(--ops)" tint="var(--ops-l)" />
+  <ExcerptTool
+    kind="csdn"
+    sourceId={post.id}
+    sourceTitle={post.displayTitle || post.title}
+    sourceUrl={`/csdn/${post.id}/`}
+    selector=".csdn-body"
+  />
 </BaseLayout>
+
+<script>
+  import { SQL_DONE_KEY } from '../../lib/sql-progress';
+
+  const callout = document.querySelector<HTMLElement>('[data-sql-callout]');
+  if (callout) {
+    const mode = callout.dataset.sqlMode || '';
+    const link = callout.querySelector<HTMLAnchorElement>('a.btn');
+    const stateEl = callout.querySelector<HTMLElement>('[data-sql-callout-state]');
+    const href = link?.getAttribute('href') || '';
+    const slug = href.includes('?ex=') ? href.split('?ex=')[1] : '';
+    const refresh = () => {
+      if (!slug) return;
+      if (mode !== 'run') {
+        // 只读题解不参与「已完成」统计，哪怕旧 localStorage 里残留了这个 slug。
+        if (stateEl) stateEl.textContent = '只读题解 · 不计完成进度';
+        return;
+      }
+      try {
+        const done = JSON.parse(localStorage.getItem(SQL_DONE_KEY) || '[]');
+        const isDone = Array.isArray(done) && done.includes(slug);
+        if (stateEl) stateEl.textContent = isDone ? '✓ 本机已完成' : '本机未完成 · 进度只存浏览器';
+        if (link) link.dataset.done = isDone ? '1' : '0';
+      } catch {
+        if (stateEl) stateEl.textContent = '进度只存浏览器';
+      }
+    };
+    refresh();
+    // 从练习室完成题目后按后退返回时，浏览器可能走 bfcache：pageshow 时重读一次进度。
+    window.addEventListener('pageshow', refresh);
+  }
+</script>
