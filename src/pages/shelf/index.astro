@@ -1,0 +1,491 @@
+---
+// src/pages/shelf/index.astro
+// 本地书架：只读写当前浏览器 localStorage 的收藏与已读进度；不上传、不跨设备。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { notes } from '../../data/notes';
+import { allRepos } from '../../data/github';
+import { csdnPosts } from '../../data/csdn';
+import { getArticles } from '../../data/articles';
+import { sqlExercises } from '../../data/sql-practice';
+
+const totals = {
+  csdn: csdnPosts.length,
+  note: notes.length,
+  repo: allRepos.length,
+  article: getArticles().length,
+};
+const totalsJson = JSON.stringify(totals).replace(/</g, '\\u003c');
+const sqlMeta = { runnable: sqlExercises.filter((exercise) => exercise.mode === 'run').length };
+const sqlMetaJson = JSON.stringify(sqlMeta).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="本地书架"
+  description="保存在当前浏览器里的收藏与已读进度：CSDN 题解、笔记试读、仓库档案、原创长文；不上传、不跨设备。"
+  ogImage="/og/default.png"
+  noindex
+>
+  <div class="section-head">
+    <span class="swatch" style="background:var(--air)"></span>
+    <div>
+      <h1>本地书架</h1>
+      <div class="code">IDX / SHELF · localStorage · 本机</div>
+    </div>
+    <div class="desc">收藏与已读进度只存在这台设备的这个浏览器里：不上传、不跨设备、不需要登录。</div>
+  </div>
+
+  <section class="panel" id="shelf-shared" hidden style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">SHARED /</span><span class="title" id="shelf-shared-title">收到一个分享的书架</span>
+      <span class="spacer"></span>
+      <span class="stamp" id="shelf-shared-count">0 条</span>
+    </div>
+    <div class="panel-body">
+      <p class="kicker" style="margin:0 0 10px">确认后才会合并进本机书架，不会自动写入。</p>
+      <div class="shelf-shared-list" id="shelf-shared-list"></div>
+      <div class="shelf-tools">
+        <button class="btn" id="shelf-shared-merge" type="button">合并到我的书架</button>
+        <button class="btn secondary" id="shelf-shared-dismiss" type="button">关闭预览</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="panel-head">
+      <span class="idx">PROGRESS /</span><span class="title">阅读进度</span>
+      <span class="spacer"></span>
+      <button class="stamp" id="shelf-clear-read" type="button">清空已读记录</button>
+    </div>
+    <div class="panel-body">
+      <div id="shelf-progress" class="shelf-progress" aria-live="polite">正在读取本地进度…</div>
+    </div>
+  </section>
+
+  <section class="panel" id="shelf-sql" hidden>
+    <div class="panel-head">
+      <span class="idx">SQL /</span><span class="title">SQL 练习进度</span>
+      <span class="spacer"></span>
+      <button class="stamp" id="shelf-clear-sql" type="button">清空 SQL 进度</button>
+    </div>
+    <div class="panel-body">
+      <div class="shelf-sql-row">
+        <div class="shelf-sql-main">
+          <span class="shelf-sql-label">SQL 练习室 · 已跑通</span>
+          <span class="shelf-sql-count"><b id="shelf-sql-done">0</b> / <span id="shelf-sql-total">15</span> 道可运行题</span>
+        </div>
+        <div class="shelf-bar"><span id="shelf-sql-fill"></span></div>
+        <a class="btn secondary" href="/sql/">去练习室 →</a>
+      </div>
+      <p class="kicker" style="margin:8px 0 0">进度来自 <code>liyenia-sql-done-v1</code>，只存本机；清空会同时删除 SQL 草稿。</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">BOOKS /</span><span class="title">我的书架</span>
+      <span class="spacer"></span>
+      <button class="stamp" id="shelf-clear-saved" type="button">清空书架</button>
+    </div>
+    <div class="panel-body tight" id="shelf-saved" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">READ /</span><span class="title">最近看过</span>
+      <span class="spacer"></span>
+      <span class="stamp">打开详情页即记入</span>
+    </div>
+    <div class="panel-body tight" id="shelf-read" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">PORT /</span><span class="title">导出、导入与分享</span>
+      <span class="spacer"></span>
+      <span class="stamp">只在本机处理</span>
+    </div>
+    <div class="panel-body">
+      <div class="shelf-tools">
+        <button class="btn" id="shelf-share" type="button">复制分享链接</button>
+        <button class="btn secondary" id="shelf-copy-md" type="button">复制 Markdown 清单</button>
+        <button class="btn secondary" id="shelf-export" type="button">导出 JSON</button>
+        <button class="btn secondary" id="shelf-import" type="button">导入 JSON</button>
+        <input id="shelf-import-file" type="file" accept="application/json,.json" hidden />
+      </div>
+      <p id="shelf-tool-status" class="shelf-tool-status kicker" role="status" aria-live="polite">分享链接只包含「我的书架」，不包含已读记录；JSON 导出包含两者，可作本机备份。</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span class="idx">NOTE /</span><span class="title">怎么用</span>
+      <span class="spacer"></span>
+      <span class="stamp">只保存在本机浏览器</span>
+    </div>
+    <div class="panel-body">
+      <div class="guide">
+        <p>在 CSDN 题解、笔记试读、仓库档案或原创长文详情页点「☆ 加入书架」，这篇就会出现在这里；打开这些详情页会自动记入「最近看过」。</p>
+        <p>数据以 <code>localStorage</code> 保存在当前浏览器；换设备、换浏览器或清站点数据后不会同步。想恢复到干净状态，可分别点「清空书架」与「清空已读记录」。</p>
+        <p>「复制分享链接」会把当前书架编码进链接；对方打开后可以先预览，再选择合并到自己的书架。「复制 Markdown 清单」适合直接发到聊天或笔记里；JSON 导出/导入包含书架与已读记录，可用于本机备份或迁移。</p>
+        <p>想看一份基于这些数据的汇总？去 <a href="/report/">本地阅读报告 →</a></p>
+        <p>这不是云端账号系统，只是一个本机的小工具；不想留下记录时，用浏览器开发者工具清掉本站的 <code>localStorage</code> 即可。</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script type="application/json" id="shelf-totals" set:html={totalsJson}></script>
+<script type="application/json" id="shelf-sql-meta" set:html={sqlMetaJson}></script>
+<script>
+  import {
+    clearRead,
+    clearSaved,
+    getReadItems,
+    getSavedItems,
+    mergeReadItems,
+    mergeSavedItems,
+    removeRead,
+    removeSaved,
+  } from '../../scripts/shelf';
+  import { clearSqlDone, countRunnableSqlDone, getSqlDone } from '../../lib/sql-progress';
+  import { LAST_VISIT_KEY } from '../../lib/last-visit';
+
+  const LABELS = {
+    csdn: 'CSDN 题解',
+    note: '笔记试读',
+    repo: '仓库档案',
+    article: '原创长文',
+  };
+  const KINDS = ['csdn', 'note', 'repo', 'article'];
+  const totalsNode = document.getElementById('shelf-totals');
+  const totals = totalsNode ? JSON.parse(totalsNode.textContent || '{}') : {};
+  let sharedItems = [];
+
+  function create(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function renderProgress() {
+    const container = document.getElementById('shelf-progress');
+    if (!container) return;
+    container.replaceChildren();
+    const read = getReadItems();
+    for (const kind of KINDS) {
+      const total = Number(totals[kind]) || 0;
+      const count = read.filter((item) => item.kind === kind).length;
+      const row = create('div', 'shelf-progress-item');
+      const label = create('div', 'shelf-progress-label');
+      label.appendChild(create('span', '', LABELS[kind] || kind));
+      label.appendChild(create('span', '', `${count} / ${total}`));
+      const bar = create('div', 'shelf-bar');
+      const fill = create('span');
+      fill.style.width = total > 0 ? `${Math.min(100, Math.round((count / total) * 100))}%` : '0%';
+      bar.appendChild(fill);
+      row.appendChild(label);
+      row.appendChild(bar);
+      container.appendChild(row);
+    }
+  }
+
+  function emptyState(message) {
+    const wrapper = create('div', 'empty');
+    const mark = create('div', 'empty-mark', '+');
+    const body = create('div');
+    body.appendChild(create('h3', '', message));
+    wrapper.appendChild(mark);
+    wrapper.appendChild(body);
+    return wrapper;
+  }
+
+  function renderList(containerId, items, kindLabelKey, remover) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.replaceChildren();
+    if (!items.length) {
+      container.appendChild(emptyState(kindLabelKey === 'saved'
+        ? '书架还是空的'
+        : '还没有看过详情页'));
+      return;
+    }
+    for (const item of items) {
+      const row = create('article', 'shelf-row');
+      const main = create('div', 'shelf-row-main');
+      const head = create('div', 'shelf-row-head');
+      head.appendChild(create('span', 'badge', LABELS[item.kind] || item.kind));
+      if (item.meta) head.appendChild(create('span', 'kicker', item.meta));
+      const link = create('a', 'shelf-row-title', item.title);
+      link.setAttribute('href', item.url);
+      main.appendChild(head);
+      main.appendChild(link);
+      const button = create('button', 'btn secondary shelf-remove', '移除');
+      button.type = 'button';
+      button.setAttribute('aria-label', `移除 ${item.title}`);
+      button.addEventListener('click', () => {
+        remover(item.kind, item.id);
+        renderAll();
+      });
+      row.appendChild(main);
+      row.appendChild(button);
+      container.appendChild(row);
+    }
+  }
+
+  function renderSql() {
+    const panel = document.getElementById('shelf-sql');
+    if (!panel) return;
+    const metaNode = document.getElementById('shelf-sql-meta');
+    const meta = metaNode ? JSON.parse(metaNode.textContent || '{}') : {};
+    const runnable = Number(meta.runnable) || 0;
+    const done = countRunnableSqlDone(getSqlDone());
+    const doneEl = document.getElementById('shelf-sql-done');
+    const totalEl = document.getElementById('shelf-sql-total');
+    const fill = document.getElementById('shelf-sql-fill');
+    if (doneEl) doneEl.textContent = String(done);
+    if (totalEl) totalEl.textContent = String(runnable);
+    if (fill) fill.style.width = runnable > 0 ? `${Math.round((done / runnable) * 100)}%` : '0%';
+    panel.hidden = false;
+  }
+
+  // 已读记录与「继续读」是同一件事的两种视图：移除/清空已读时，同步清掉对应的继续读记录。
+  function clearLastVisitIfMatches(kind, id) {
+    try {
+      const raw = localStorage.getItem(LAST_VISIT_KEY);
+      if (!raw) return;
+      const last = JSON.parse(raw);
+      if (last && last.kind === kind && last.id === id) localStorage.removeItem(LAST_VISIT_KEY);
+    } catch {}
+  }
+  function removeReadAndVisit(kind, id) {
+    removeRead(kind, id);
+    clearLastVisitIfMatches(kind, id);
+  }
+  function clearReadAndVisit() {
+    clearRead();
+    try { localStorage.removeItem(LAST_VISIT_KEY); } catch {}
+  }
+
+  function renderAll() {
+    const saved = getSavedItems();
+    const read = getReadItems();
+    renderProgress();
+    renderSql();
+    renderList('shelf-saved', saved, 'saved', removeSaved);
+    renderList('shelf-read', read, 'read', removeReadAndVisit);
+  }
+
+  function setToolStatus(message) {
+    const status = document.getElementById('shelf-tool-status');
+    if (status) status.textContent = message;
+  }
+
+  function normalizeShared(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (!['csdn', 'note', 'repo', 'article'].includes(raw.kind)) return null;
+    if (typeof raw.id !== 'string' || typeof raw.title !== 'string' || typeof raw.url !== 'string') return null;
+    if (!raw.url.startsWith('/') || raw.url.startsWith('//')) return null;
+    return {
+      kind: raw.kind,
+      id: raw.id,
+      title: raw.title,
+      url: raw.url,
+      meta: typeof raw.meta === 'string' ? raw.meta : '',
+    };
+  }
+
+  function encodeShare(items) {
+    const compact = items.map((item) => ({
+      kind: item.kind,
+      id: item.id,
+      title: item.title,
+      url: item.url,
+      meta: item.meta || '',
+    }));
+    const bytes = new TextEncoder().encode(JSON.stringify(compact));
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeShare(value) {
+    const padded = value.replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = padded + '='.repeat((4 - (padded.length % 4)) % 4);
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!Array.isArray(parsed)) throw new Error('无效应答数据');
+    return parsed.map(normalizeShared).filter(Boolean);
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function removeShareParam() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('share');
+      window.history.replaceState({}, '', url);
+    } catch {}
+  }
+
+  function hideShared() {
+    sharedItems = [];
+    const panel = document.getElementById('shelf-shared');
+    if (panel) panel.hidden = true;
+    removeShareParam();
+  }
+
+  function renderShared(items) {
+    const panel = document.getElementById('shelf-shared');
+    const list = document.getElementById('shelf-shared-list');
+    const count = document.getElementById('shelf-shared-count');
+    if (!panel || !list) return;
+    list.replaceChildren();
+    for (const item of items) {
+      const row = create('div', 'shelf-shared-row');
+      row.appendChild(create('span', 'badge', LABELS[item.kind] || item.kind));
+      const link = create('a', 'shelf-shared-title', item.title);
+      link.setAttribute('href', item.url);
+      row.appendChild(link);
+      if (item.meta) row.appendChild(create('span', 'kicker', item.meta));
+      list.appendChild(row);
+    }
+    if (count) count.textContent = `${items.length} 条`;
+    panel.hidden = false;
+  }
+
+  const shareParam = new URLSearchParams(window.location.search).get('share');
+  if (shareParam) {
+    try {
+      const decoded = decodeShare(shareParam);
+      if (decoded.length) {
+        sharedItems = decoded;
+        renderShared(decoded);
+      }
+    } catch {}
+  }
+
+  document.getElementById('shelf-shared-merge')?.addEventListener('click', () => {
+    if (!sharedItems.length) return;
+    const added = mergeSavedItems(sharedItems);
+    renderAll();
+    setToolStatus(added > 0 ? `已合并：新增 ${added} 条到本地书架。` : '这些条目已经都在你的书架里了。');
+    hideShared();
+  });
+  document.getElementById('shelf-shared-dismiss')?.addEventListener('click', hideShared);
+
+  document.getElementById('shelf-share')?.addEventListener('click', async () => {
+    const saved = getSavedItems();
+    if (!saved.length) {
+      setToolStatus('书架为空，先收藏几条再分享。');
+      return;
+    }
+    const url = new URL('/shelf/', window.location.origin);
+    url.searchParams.set('share', encodeShare(saved));
+    if (url.href.length > 12000) {
+      setToolStatus('书架较大，分享链接会比较长；也可以改用「复制 Markdown 清单」。');
+    }
+    const ok = await copyText(url.href);
+    setToolStatus(ok ? `分享链接已复制（${saved.length} 条）。对方打开后可以选择合并到自己的书架。` : '复制失败，请检查浏览器剪贴板权限。');
+  });
+
+  document.getElementById('shelf-copy-md')?.addEventListener('click', async () => {
+    const saved = getSavedItems();
+    if (!saved.length) {
+      setToolStatus('书架为空，先收藏几条再复制清单。');
+      return;
+    }
+    const lines = [
+      '# 湖之利耶尼亚 · 我的书架',
+      '',
+      `> ${saved.length} 条 · ${new Date().toISOString().slice(0, 10)}`,
+      '',
+      ...saved.map((item) => `- [${LABELS[item.kind] || item.kind}] ${item.title} — ${new URL(item.url, window.location.origin).href}`),
+    ];
+    const ok = await copyText(lines.join('\n'));
+    setToolStatus(ok ? 'Markdown 书架清单已复制。' : '复制失败，请检查浏览器剪贴板权限。');
+  });
+
+  document.getElementById('shelf-export')?.addEventListener('click', () => {
+    const payload = {
+      app: 'liyenia-shelf',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      saved: getSavedItems(),
+      read: getReadItems(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `liyenia-shelf-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setToolStatus('已导出 JSON（包含书架与已读记录）。');
+  });
+
+  const importButton = document.getElementById('shelf-import');
+  const importFile = document.getElementById('shelf-import-file');
+  importButton?.addEventListener('click', () => importFile?.click());
+  importFile?.addEventListener('change', async () => {
+    if (!(importFile instanceof HTMLInputElement) || !importFile.files?.length) return;
+    const file = importFile.files[0];
+    try {
+      const data = JSON.parse(await file.text());
+      const savedRaw = Array.isArray(data) ? data : Array.isArray(data.saved) ? data.saved : [];
+      const readRaw = Array.isArray(data) ? [] : Array.isArray(data.read) ? data.read : [];
+      const savedAdded = mergeSavedItems(savedRaw);
+      const readAdded = mergeReadItems(readRaw);
+      renderAll();
+      setToolStatus(`已导入：书架新增 ${savedAdded} 条，已读新增 ${readAdded} 条。`);
+    } catch {
+      setToolStatus('导入失败：不是有效的书架 JSON。');
+    }
+    importFile.value = '';
+  });
+
+  function bindClear(buttonId, action, message) {
+    const button = document.getElementById(buttonId);
+    if (!button) return;
+    button.addEventListener('click', () => {
+      if (!window.confirm(message)) return;
+      action();
+      renderAll();
+    });
+  }
+
+  document.getElementById('shelf-clear-sql')?.addEventListener('click', () => {
+    if (!window.confirm('清空 SQL 完成进度与草稿？书架与已读记录不会被删除。')) return;
+    clearSqlDone();
+    renderAll();
+    setToolStatus('已清空 SQL 完成进度与草稿。');
+  });
+  bindClear('shelf-clear-saved', clearSaved, '清空本地书架？已读记录不会被删除。');
+  bindClear('shelf-clear-read', clearReadAndVisit, '清空本地已读记录与「继续读」记录？书架不会被清空。');
+  renderAll();
+</script>
