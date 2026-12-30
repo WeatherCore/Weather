@@ -1,0 +1,53 @@
+{
+  "id": "/",
+  "name": "湖之利耶尼亚 · 个人博客",
+  "short_name": "湖之利耶尼亚",
+  "description": "技术实战笔记索引、GitHub 仓库档案、原创长文、CSDN 题解镜像与 SQL 练习室。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f9fc",
+  "theme_color": "#185fa5",
+  "icons": [
+    {
+      "src": "/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "湖上电台",
+      "short_name": "电台",
+      "url": "/radio/"
+    },
+    {
+      "name": "湖岸总图",
+      "short_name": "总图",
+      "url": "/map/"
+    },
+    {
+      "name": "刷题 · CSDN",
+      "short_name": "刷题",
+      "url": "/csdn/"
+    },
+    {
+      "name": "SQL 练习室",
+      "short_name": "SQL",
+      "url": "/sql/"
+    },
+    {
+      "name": "本地书架",
+      "short_name": "书架",
+      "url": "/shelf/"
+    }
+  ]
+}
