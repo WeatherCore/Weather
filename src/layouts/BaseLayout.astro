@@ -39,6 +39,9 @@ const total = notes.length || 1;
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content={site.name} />
     <meta name="description" content={`${site.name} · 实战笔记目录、试读与学习版图`} />
     <title>{pageTitle}</title>
   </head>
@@ -78,6 +81,14 @@ const total = notes.length || 1;
     </footer>
 
     <CommandPalette />
+    <script>
+      // PWA：构建产物里注册 Service Worker（离线缓存由 /sw.js 负责）；开发服务器不注册，避免缓存干扰热更新。
+      if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
     <script is:inline>
       // 视觉签名：蓝图刻度随鼠标做 ±2px 的轻微响应，不做发光/跟随动画（Q16 禁区）。
       document.addEventListener('mousemove', function (e) {
