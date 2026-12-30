@@ -1,0 +1,450 @@
+---
+// src/components/ExcerptTool.astro
+// 详情页的「湖上摘句」划选工具：监听正文里的选区，浮出「摘句」按钮，
+// 把选中的纯文本连同来源存进当前浏览器的 localStorage；不上传、不跨设备。
+// 每页只应渲染一个；客户端脚本会防重，并把根节点移到 <body> 末尾，保证 Tab 顺序落在文档最后。
+import '../styles/excerpts.css';
+
+interface Props {
+  kind: 'article' | 'csdn' | 'repo';
+  sourceId: string;
+  sourceTitle: string;
+  sourceUrl: string;
+  /** 正文容器选择器：.article-body / .csdn-body / .readme-body */
+  selector: string;
+}
+
+const { kind, sourceId, sourceTitle, sourceUrl, selector } = Astro.props;
+---
+<div
+  class="excerpt-tool"
+  data-excerpt-tool
+  data-kind={kind}
+  data-source-id={sourceId}
+  data-source-title={sourceTitle}
+  data-source-url={sourceUrl}
+  data-selector={selector}
+>
+  <button
+    class="excerpt-tool-btn"
+    type="button"
+    hidden
+    aria-label="摘句：把当前选中的文字存入湖上摘句"
+  >摘句</button>
+  <div class="excerpt-tool-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<script>
+  import { addExcerpt, isExcerptKind, normalizeQuote, type ExcerptKind } from '../lib/excerpts';
+
+  interface ValidSelection {
+    range: Range;
+    text: string;
+    key: string;
+  }
+
+  // 这些块级标签在提取选区文字时补换行，多段落摘句仍按行分隔。
+  const BLOCK_TAGS = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DD', 'DETAILS', 'DIV', 'DL', 'DT',
+    'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'HEADER', 'HR', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION', 'SUMMARY', 'TABLE',
+    'TBODY', 'TFOOT', 'THEAD', 'TR', 'UL',
+  ]);
+  // 克隆出的选区片段里剔除交互/非正文节点，避免把代码块的「复制」按钮文字摘进去。
+  const CLONE_SKIP_SELECTOR = 'button, .code-copy, script, style, noscript, template, [hidden]';
+  // 选区落在交互元素里（导航、链接、按钮、表单、代码复制按钮等）时忽略，不弹摘句按钮。
+  const INTERACTIVE_SELECTOR = [
+    'a', 'button', 'input', 'select', 'textarea', 'option', 'label', 'summary', 'nav', 'form',
+    '[role="button"]', '[contenteditable="true"]', '.code-copy', '.excerpt-tool', '.skip-link',
+  ].join(', ');
+
+  function collectCloneText(node: Node, out: string[]): void {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out.push((node as Text).data);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const element = node as Element;
+    if (element.matches(CLONE_SKIP_SELECTOR)) return;
+    const tag = element.tagName;
+    if (tag === 'BR') {
+      out.push('\n');
+      return;
+    }
+    if (tag === 'TD' || tag === 'TH') out.push(' ');
+    const block = BLOCK_TAGS.has(tag);
+    if (block) out.push('\n');
+    for (let child = element.firstChild; child; child = child.nextSibling) collectCloneText(child, out);
+    if (block) out.push('\n');
+    if (tag === 'TD' || tag === 'TH') out.push(' ');
+  }
+
+  function extractSelectionText(range: Range): string {
+    try {
+      const fragment = range.cloneContents();
+      const holder = document.createElement('div');
+      holder.appendChild(fragment);
+      const parts: string[] = [];
+      for (let child = holder.firstChild; child; child = child.nextSibling) collectCloneText(child, parts);
+      const text = normalizeQuote(parts.join(''));
+      if (text) return text;
+    } catch {
+      // 极少数跨边界选区会让 cloneContents 抛错，回退到浏览器自己的纯文本。
+    }
+    try {
+      return normalizeQuote(range.toString());
+    } catch {
+      return '';
+    }
+  }
+
+  function closestInteractive(node: Node): Element | null {
+    const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    return element ? element.closest(INTERACTIVE_SELECTOR) : null;
+  }
+
+  function isRangeUsable(range: Range, container: HTMLElement): boolean {
+    try {
+      return (
+        range.startContainer.isConnected &&
+        range.endContainer.isConnected &&
+        container.contains(range.commonAncestorContainer)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function initTool(root: HTMLElement): void {
+    const scope = window as typeof window & { __liyeniaExcerptToolInit?: boolean };
+    const buttonNode = root.querySelector<HTMLButtonElement>('.excerpt-tool-btn');
+    const toastNode = root.querySelector<HTMLElement>('.excerpt-tool-toast');
+    const selector = root.dataset.selector || '';
+    const containerNode = selector ? document.querySelector<HTMLElement>(selector) : null;
+    const rawKind = root.dataset.kind;
+    const sourceId = root.dataset.sourceId || '';
+    const sourceTitle = root.dataset.sourceTitle || '';
+    const sourceUrl = root.dataset.sourceUrl || '';
+    if (!buttonNode || !toastNode || !containerNode || !isExcerptKind(rawKind)) return;
+
+    // 渲染时已校验过来源信息；这里再挡一层，避免半截属性写出坏数据。
+    if (!sourceId || !sourceTitle || !sourceUrl.startsWith('/') || sourceUrl.startsWith('//')) return;
+
+    // 之后都在闭包里使用：用一个明确类型的常量接住上面的判空结果。
+    const button: HTMLButtonElement = buttonNode;
+    const toast: HTMLElement = toastNode;
+    const container: HTMLElement = containerNode;
+    const kind: ExcerptKind = rawKind;
+
+    // 该页没有对应正文容器（例如 CSDN 题解未同步、仓库没有 README）时不挂任何监听。
+    root.dataset.excerptReady = '1';
+    scope.__liyeniaExcerptToolInit = true;
+
+    // 根节点挪到 body 末尾：不参与页面流式布局，Tab 顺序自然在文档最后。
+    if (root.parentElement !== document.body) document.body.appendChild(root);
+
+    let lastValid: ValidSelection | null = null;
+    let pressing = false;
+    let pressTimer = 0;
+    let toastTimer = 0;
+    // 区分滚动来源：鼠标/触摸滚动时把按钮收起；键盘（比如 Tab 移动焦点）引发的滚动只重新定位，
+    // 这样键盘用户一路 Tab 到 body 末尾的「摘句」按钮时，按钮不会因为页面滚动而先消失。
+    let lastInput: 'pointer' | 'keyboard' | null = null;
+    // Escape 关掉的同一段选区不再弹按钮，直到选区折叠或换成另一段。
+    let dismissedKey: string | null = null;
+
+    function hideButton(): void {
+      button!.hidden = true;
+    }
+
+    // 保存成功后收起选区：按钮不会再次被同一段文字弹出，想再摘同一段时重新划选即可（会走「已摘过」）。
+    function clearLiveSelection(): void {
+      try {
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed) selection.removeAllRanges();
+      } catch {
+        // 取不到选区时忽略；保存已经完成。
+      }
+    }
+
+    function showToast(message: string, link?: { href: string; label: string }): HTMLAnchorElement | null {
+      window.clearTimeout(toastTimer);
+      toast!.replaceChildren(document.createTextNode(message));
+      let anchor: HTMLAnchorElement | null = null;
+      if (link) {
+        toast!.appendChild(document.createTextNode(' · '));
+        anchor = document.createElement('a');
+        anchor.className = 'excerpt-tool-toast-link';
+        anchor.href = link.href;
+        anchor.textContent = link.label;
+        toast!.appendChild(anchor);
+      }
+      toast!.classList.add('is-visible');
+      toastTimer = window.setTimeout(hideToast, 6000);
+      return anchor;
+    }
+
+    function hideToast(): void {
+      window.clearTimeout(toastTimer);
+      toastTimer = 0;
+      toast!.classList.remove('is-visible');
+      toast!.replaceChildren();
+    }
+
+    function resolveSelection(): ValidSelection | null {
+      let selection: Selection | null = null;
+      try {
+        selection = window.getSelection();
+      } catch {
+        return null;
+      }
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+      let range: Range;
+      try {
+        range = selection.getRangeAt(0);
+      } catch {
+        return null;
+      }
+      if (range.collapsed || !container) return null;
+      if (!container.contains(range.commonAncestorContainer)) return null;
+      // 选区落在链接/按钮/导航/表单/代码复制按钮等交互元素里：忽略。
+      if (closestInteractive(range.commonAncestorContainer)) return null;
+      const text = extractSelectionText(range);
+      if (!text) return null;
+      return { range: range.cloneRange(), text, key: text };
+    }
+
+    function positionButton(range: Range): void {
+      let bounds = range.getBoundingClientRect();
+      if (bounds.width === 0 && bounds.height === 0 && bounds.top === 0 && bounds.bottom === 0) {
+        const rects = range.getClientRects();
+        if (rects.length) bounds = rects[0];
+      }
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      if (!viewportWidth || !viewportHeight) return;
+
+      button!.hidden = false;
+      // 先归零再量尺寸，避免用上一帧的定位影响测量。
+      button!.style.left = '0px';
+      button!.style.top = '0px';
+      const width = button!.offsetWidth;
+      const height = button!.offsetHeight;
+      const gap = 8;
+
+      // 默认放在选区右下方；下方放不下就翻到选区上方，最后整体夹在视口内。
+      let left = bounds.right - width;
+      left = Math.min(Math.max(gap, left), Math.max(gap, viewportWidth - width - gap));
+      let top = bounds.bottom + gap;
+      if (top + height > viewportHeight - gap) top = bounds.top - height - gap;
+      top = Math.min(Math.max(gap, top), Math.max(gap, viewportHeight - height - gap));
+
+      button!.style.left = `${Math.round(left)}px`;
+      button!.style.top = `${Math.round(top)}px`;
+    }
+
+    function updateFromSelection(): void {
+      if (pressing) return;
+      const valid = resolveSelection();
+      if (!valid) {
+        // 键盘 Tab 到按钮时浏览器可能把选区收起：此时按钮保持可见，click 用缓存保存。
+        if (document.activeElement === button && lastValid) return;
+        dismissedKey = null;
+        hideButton();
+        return;
+      }
+      lastValid = valid;
+      if (dismissedKey !== null) {
+        if (valid.key === dismissedKey) {
+          hideButton();
+          return;
+        }
+        dismissedKey = null;
+      }
+      positionButton(valid.range);
+    }
+
+    // ---------- 点击保存 ----------
+    function onPointerDown(event: PointerEvent): void {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      pressing = true;
+      window.clearTimeout(pressTimer);
+      // 鼠标/触控笔：不让浏览器转移焦点、清掉选区；触摸的 pointerdown 不拦，保证 tap 仍会派发 click。
+      if (event.pointerType !== 'touch') event.preventDefault();
+    }
+
+    function onMouseDown(event: MouseEvent): void {
+      if (event.button !== 0) return;
+      pressing = true;
+      window.clearTimeout(pressTimer);
+      // 保住宿主选区的兜底：即使 click 时选区被清掉，也能用 lastValid 缓存保存。
+      event.preventDefault();
+    }
+
+    function releasePress(): void {
+      window.clearTimeout(pressTimer);
+      pressTimer = window.setTimeout(() => {
+        pressing = false;
+        // 若这次按下没有变成 click（例如按下按钮后移到别处松开），给选区一次刷新机会，把过期的按钮收起。
+        updateFromSelection();
+      }, 400);
+    }
+
+    function onButtonClick(event: MouseEvent): void {
+      // 键盘 Enter/Space 触发的 click，detail 为 0。
+      const keyboardActivation = event.detail === 0 || document.activeElement === button;
+      pressing = false;
+      window.clearTimeout(pressTimer);
+
+      // 先取当前选区；click 时选区被清掉则退回最近一次仍有效的缓存（pointerdown/mousedown 也做了防清除）。
+      let valid = resolveSelection();
+      if (valid) {
+        lastValid = valid;
+      } else if (lastValid && isRangeUsable(lastValid.range, container!)) {
+        valid = lastValid;
+      }
+      if (!valid || !isRangeUsable(valid.range, container!)) {
+        lastValid = null;
+        hideButton();
+        showToast('选区已失效，请重新划选文字。');
+        return;
+      }
+
+      // 保存前按当前 DOM 再提一次纯文本；失败则用缓存文字。
+      let text = valid.text;
+      const fresh = extractSelectionText(valid.range);
+      if (fresh) text = fresh;
+
+      const result = addExcerpt({ kind, sourceId, sourceTitle, sourceUrl, quote: text });
+      lastValid = null;
+
+      if (result.ok) {
+        dismissedKey = null;
+        clearLiveSelection();
+        hideButton();
+        const anchor = showToast(
+          result.status === 'updated' ? '已摘过，已更新摘录时间' : '已摘入湖上摘句',
+          { href: '/excerpts/', label: '查看摘句册 →' },
+        );
+        // 键盘用户：把焦点交给 toast 里的「查看摘句册」，Tab/Enter 就能过去；toast 同时暂停自动消失。
+        if (keyboardActivation && anchor) anchor.focus();
+      } else {
+        const anchor = showToast(
+          result.message,
+          result.reason === 'limit' ? { href: '/excerpts/', label: '查看摘句册 →' } : undefined,
+        );
+        if (keyboardActivation) {
+          // 保留按钮与焦点，方便键盘用户改选或继续操作。
+          if (anchor) anchor.focus();
+        } else {
+          hideButton();
+        }
+      }
+    }
+
+    button.addEventListener('pointerdown', onPointerDown);
+    button.addEventListener('mousedown', onMouseDown);
+    button.addEventListener('pointerup', releasePress);
+    button.addEventListener('pointercancel', releasePress);
+    button.addEventListener('mouseup', releasePress);
+    button.addEventListener('touchend', releasePress);
+    button.addEventListener('click', onButtonClick);
+    button.addEventListener('blur', () => {
+      window.setTimeout(() => {
+        if (document.activeElement !== button && !resolveSelection()) hideButton();
+      }, 0);
+    });
+
+    // ---------- toast：悬停/聚焦时暂停自动消失 ----------
+    toast.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse') window.clearTimeout(toastTimer);
+    });
+    toast.addEventListener('pointerleave', (event) => {
+      if (event.pointerType === 'mouse' && toast.classList.contains('is-visible')) {
+        toastTimer = window.setTimeout(hideToast, 3000);
+      }
+    });
+    toast.addEventListener('focusin', () => window.clearTimeout(toastTimer));
+    toast.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && toast.contains(next)) return;
+      if (toast.classList.contains('is-visible')) toastTimer = window.setTimeout(hideToast, 3000);
+    });
+
+    // ---------- 选区与视口事件 ----------
+    function onDocumentGesture(event: Event): void {
+      const target = event.target;
+      if (target instanceof Node && root.contains(target)) return;
+      updateFromSelection();
+    }
+
+    function onSelectionChange(): void {
+      if (pressing) return;
+      updateFromSelection();
+    }
+
+    function onKeyUp(event: KeyboardEvent): void {
+      if (event.key === 'Escape') return;
+      const target = event.target;
+      if (target instanceof Node && root.contains(target)) return;
+      updateFromSelection();
+    }
+
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key !== 'Escape' || button.hidden) return;
+      const valid = resolveSelection();
+      dismissedKey = valid?.key ?? lastValid?.key ?? null;
+      hideButton();
+    }
+
+    function onScroll(): void {
+      if (lastInput === 'keyboard') {
+        // 键盘导航（Tab / 翻页）触发的滚动：选区还在就跟着重新定位（夹在视口内），不把按钮藏掉。
+        if (!pressing) updateFromSelection();
+        return;
+      }
+      if (!button.hidden) hideButton();
+    }
+
+    function onResize(): void {
+      if (!button.hidden) hideButton();
+    }
+
+    function markPointerInput(): void {
+      lastInput = 'pointer';
+    }
+
+    function markKeyboardInput(): void {
+      lastInput = 'keyboard';
+    }
+
+    document.addEventListener('pointerup', onDocumentGesture);
+    // 在按钮上按下又移出去松开（或指针被取消）时，也要在短暂宽限后解除 pressing，避免一直忽略选区变化。
+    document.addEventListener('pointerup', releasePress);
+    document.addEventListener('pointercancel', releasePress);
+    document.addEventListener('mouseup', releasePress);
+    document.addEventListener('touchend', releasePress, { passive: true });
+    window.addEventListener('blur', () => {
+      window.clearTimeout(pressTimer);
+      pressing = false;
+    });
+    document.addEventListener('mouseup', onDocumentGesture);
+    document.addEventListener('touchend', onDocumentGesture, { passive: true });
+    document.addEventListener('selectionchange', onSelectionChange);
+    document.addEventListener('keyup', onKeyUp);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', markKeyboardInput, true);
+    document.addEventListener('pointerdown', markPointerInput, true);
+    document.addEventListener('wheel', markPointerInput, { passive: true, capture: true });
+    document.addEventListener('touchstart', markPointerInput, { passive: true, capture: true });
+    // 捕获阶段同时接住页面滚动与正文内部（如代码块横向滚动）的滚动；指针滚动就藏起按钮。
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    window.addEventListener('resize', onResize);
+  }
+
+  const existingRoot = document.querySelector<HTMLElement>('[data-excerpt-tool]');
+  const windowScope = window as typeof window & { __liyeniaExcerptToolInit?: boolean };
+  if (existingRoot && !windowScope.__liyeniaExcerptToolInit && !existingRoot.dataset.excerptReady) {
+    initTool(existingRoot);
+  }
+</script>
