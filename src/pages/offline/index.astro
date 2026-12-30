@@ -1,0 +1,300 @@
+---
+// src/pages/offline/index.astro
+// 离线兜底页，由 Service Worker 在断网且页面未缓存时返回（见 src/pages/sw.js.ts）。
+// 设计读法：「工程蓝图」体系下的一张停工单。
+// - 视觉承接 404「雾中湖岸」的深色信号面板 + 浅底蓝图面板，主题改成
+//   「信号中断」，不是「迷路」。
+// - 交互克制、都有用：读一次连接状态、检测连接、联网后自动刷新。
+// - 不依赖 JS 也能读懂：静态内容先立住，再由脚本增强。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { site } from '../../data/site';
+import { sections } from '../../data/sections';
+
+// 整站的主入口，也作为离线页的「坐标卡」。同一组数据只渲染一次，不重复同一意图的链接。
+const bays = [
+  { code: 'HOME', name: '首页', href: '/', note: '缓存后可打开' },
+  { code: 'CSDN', name: '刷题', href: '/csdn/', note: '已读题解可看' },
+  { code: 'SHELF', name: '本地书架', href: '/shelf/', note: '你存过的条目' },
+  { code: 'SEARCH', name: '检索台', href: '/search/', note: '本地索引' },
+  { code: 'SQL', name: 'SQL 练习室', href: '/sql/', note: '最近打开的题' },
+  { code: 'ART', name: '原创长文', href: '/articles/', note: '存过的长文' },
+];
+
+// 复用全站六方向色标，让离线页和首页同属一张图纸。
+const bayTint = (i: number) => {
+  const s = sections[i % sections.length];
+  return `--lk-color:${s.color};--lk-tint:${s.light}`;
+};
+---
+
+<BaseLayout
+  title="网络暂时不可用"
+  description="网络暂时不可用。这一页不在本机缓存里，先从这里回到已经缓存的入口。"
+  ogImage="/og/default.png"
+  noindex
+  accent="var(--sec)"
+  tint="var(--sec-l)"
+>
+  <div class="offline">
+    <!-- ============ 顶部：断网状态舞台 ============ -->
+    <section class="offline-stage" aria-labelledby="offline-title">
+      <div class="offline-atmo" aria-hidden="true"></div>
+
+      <header class="offline-head">
+        <p class="offline-eyebrow">
+          <span class="offline-eyebrow-code">OFFLINE / NO CARRIER</span>
+          <span class="offline-eyebrow-rule" aria-hidden="true"></span>
+          <span>信号被切断的地方</span>
+        </p>
+        <h1 id="offline-title" class="offline-title">
+          <span class="offline-title-code" aria-hidden="true">离线</span>
+          <span class="offline-title-zh">网络暂时不可用</span>
+        </h1>
+        <p class="offline-lead">
+          这一页还没落到本机缓存里，所以现在打不开。已访问过的页面、已读题解、SQL 练习室和静态资源，由
+          Service Worker 替你留一份；连上网络后刷新即可。
+        </p>
+      </header>
+
+      <!-- 信号扫描画布：一条被切断的载波 + 一枚脉冲点 -->
+      <div class="offline-canvas">
+        <svg class="offline-signal" viewBox="0 0 1200 240" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="offline-carrier-fade" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#9fe0ff" stop-opacity="0" />
+              <stop offset="18%" stop-color="#9fe0ff" stop-opacity=".85" />
+              <stop offset="82%" stop-color="#9fe0ff" stop-opacity=".85" />
+              <stop offset="100%" stop-color="#9fe0ff" stop-opacity="0" />
+            </linearGradient>
+            <radialGradient id="offline-mark-ring" cx="50%" cy="50%" r="50%">
+              <stop offset="55%" stop-color="#9fe0ff" stop-opacity="0" />
+              <stop offset="100%" stop-color="#9fe0ff" stop-opacity=".36" />
+            </radialGradient>
+          </defs>
+
+          <!-- 频率尺 -->
+          <g class="offline-ruler">
+            <path d="M40 212 H1160" />
+            <path d="M40 212 v-8 M140 212 v-4 M240 212 v-8 M340 212 v-4 M440 212 v-8 M540 212 v-4 M640 212 v-8 M740 212 v-4 M840 212 v-8 M940 212 v-4 M1040 212 v-8 M1140 212 v-4" />
+            <text x="40" y="232">0 GHz</text>
+            <text x="640" y="232" text-anchor="middle">2.4 GHz</text>
+            <text x="1160" y="232" text-anchor="end">5 GHz</text>
+          </g>
+
+          <!-- 载波：从左进入，断在中央，再从右侧断续淡出 -->
+          <path class="offline-carrier" d="M-40 120 C 120 96 240 140 360 126 C 450 116 500 86 560 100" />
+          <path class="offline-carrier-dash" d="M-40 120 C 120 96 240 140 360 126 C 450 116 500 86 560 100" />
+          <path class="offline-carrier" d="M668 138 C 760 150 820 116 900 122 C 990 128 1080 150 1240 118" />
+          <path class="offline-carrier-dash" d="M668 138 C 760 150 820 116 900 122 C 990 128 1080 150 1240 118" />
+
+          <!-- 断点：一枚脉冲点 + 交叉标记 -->
+          <g class="offline-break" transform="translate(614 120)">
+            <circle r="36" fill="url(#offline-mark-ring)" />
+            <circle r="9" />
+            <path d="M-17 -17 L17 17 M17 -17 L-17 17" />
+          </g>
+
+          <!-- 两端的小载波点，暗示信号从两头来，却没接上 -->
+          <g class="offline-node">
+            <circle cx="120" cy="122" r="3" />
+            <circle cx="1120" cy="124" r="3" />
+          </g>
+
+          <!-- 方向罗盘 -->
+          <g class="offline-compass" transform="translate(1108 62)">
+            <circle r="22" />
+            <path d="M0 -14 L4 0 L0 14 L-4 0 Z" />
+            <text x="0" y="-30" text-anchor="middle">N</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="offline-status">
+        <span class="offline-status-dot" aria-hidden="true"></span>
+        <span id="offline-readout" role="status" aria-live="polite">正在确认网络状态…</span>
+      </div>
+    </section>
+
+    <!-- ============ 中段：停工单 ============ -->
+    <section class="offline-panel" aria-labelledby="offline-order-title">
+      <div class="offline-order">
+        <div class="offline-order-head">
+          <span class="offline-order-code">WORK ORDER / 停工单</span>
+          <h2 class="offline-order-title" id="offline-order-title">这一页为什么打不开</h2>
+        </div>
+        <dl class="offline-order-body">
+          <div class="offline-order-line">
+            <dt class="offline-order-key">页面</dt>
+            <dd class="offline-order-value"><code class="offline-order-path" id="offline-path">/</code></dd>
+          </div>
+          <div class="offline-order-line">
+            <dt class="offline-order-key">状态</dt>
+            <dd class="offline-order-value"><span class="offline-order-verdict" id="offline-verdict">等待确认…</span></dd>
+          </div>
+          <div class="offline-order-line">
+            <dt class="offline-order-key">原因</dt>
+            <dd class="offline-order-value offline-order-reason" id="offline-reason">
+              断网后浏览器从本地缓存里找不到这份页面。
+            </dd>
+          </div>
+        </dl>
+        <p class="offline-order-hint">
+          连上网络后点「检测连接」，或先去下面这些已经缓存的入口。
+        </p>
+        <div class="offline-order-actions">
+          <button class="btn offline-btn offline-recheck" id="offline-recheck" type="button">
+            <span class="offline-recheck-label">检测连接</span>
+            <span class="offline-recheck-arrow" aria-hidden="true">↻</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="offline-recover">
+        <div class="offline-recover-head">
+          <span class="offline-order-code">NOTE / 离线提示</span>
+          <h2 class="offline-order-title">断网时用不了的东西</h2>
+        </div>
+        <ul class="offline-recover-list" role="list">
+          <li>语音朗读会在离线时停止</li>
+          <li>CSDN 与 GitHub 的同步数据不会刷新</li>
+          <li>闲鱼外链和站外链接打不开</li>
+        </ul>
+        <p class="offline-recover-note">
+          这些都不影响已经缓存的页面：已读题解、SQL 练习室、本地书架和长文仍然能看。
+        </p>
+      </div>
+    </section>
+
+    <!-- ============ 六方向坐标：唯一的一组入口 ============ -->
+    <section class="offline-coords" aria-labelledby="offline-coords-title">
+      <div class="offline-coords-head">
+        <div>
+          <span class="offline-coords-code">MAP / 湖的坐标</span>
+          <h2 id="offline-coords-title">联网时去过的入口，这里都在</h2>
+        </div>
+        <p class="offline-coords-note">在线访问过一次后被 Service Worker 留在本机，点开就能看。</p>
+      </div>
+      <ul class="offline-coord-grid" role="list">
+        {bays.map((bay, i) => (
+          <li>
+            <a class="offline-coord" href={bay.href} style={bayTint(i)}>
+              <span class="offline-coord-top">
+                <span class="offline-coord-code">{bay.code}</span>
+                <span class="offline-coord-go" aria-hidden="true">→</span>
+              </span>
+              <span class="offline-coord-name">{bay.name}</span>
+              <span class="offline-coord-meta">{bay.note}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <footer class="offline-foot">
+      <p class="offline-foot-meta">{site.name} · 联网后刷新即可</p>
+    </footer>
+  </div>
+</BaseLayout>
+
+<script>
+  // 离线页的增强行为：只做三件事，静态内容不依赖它。
+  // 1) 把真实连接状态落在「离线 / 在线」两态上，不假装。
+  // 2) 「检测连接」：先看 navigator.onLine，离线就收手，不浪费请求。
+  // 3) 联网事件到来时自动刷新回正常页面。
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  const readout = $('offline-readout');
+  const verdict = $('offline-verdict');
+  const reason = $('offline-reason');
+  const pathEl = $('offline-path');
+  const stage = document.querySelector<HTMLElement>('.offline-stage');
+  const recheckBtn = $('offline-recheck') as HTMLButtonElement | null;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (pathEl) {
+    const full = location.pathname + location.search;
+    pathEl.textContent = full.length > 56 ? `${full.slice(0, 53)}…` : full;
+  }
+
+  let reloadTimer = 0;
+
+  const setState = (online: boolean, message: string) => {
+    document.documentElement.dataset.offline = online ? 'online' : 'offline';
+    stage?.setAttribute('data-state', online ? 'online' : 'offline');
+    if (readout) readout.textContent = message;
+    if (verdict) {
+      verdict.textContent = online ? '连接正常' : '离线 · 未连接网络';
+      verdict.classList.toggle('is-online', online);
+    }
+    if (reason) {
+      reason.textContent = online
+        ? '现在网络是通的：这个地址是离线兜底页，直接回到首页或用上面「检测连接」刷新即可。'
+        : '断网后浏览器从本地缓存里找不到这份页面。';
+    }
+  };
+
+  const reloadSoon = () => {
+    window.clearTimeout(reloadTimer);
+    reloadTimer = window.setTimeout(() => location.reload(), reduceMotion ? 150 : 650);
+  };
+
+  // 只在浏览器认为「可能网络通了」时才发一次同源探针，
+  // 用 HEAD 且带上随机参数，确保绕过 HTTP 缓存、真的打到网络。
+  async function probeOnline(): Promise<boolean> {
+    if (!navigator.onLine) return false;
+    try {
+      const res = await fetch(`${location.pathname}?offline-probe=${Date.now()}`, {
+        method: 'HEAD',
+        cache: 'no-store',
+      });
+      return res.ok || res.type === 'opaque';
+    } catch {
+      return false;
+    }
+  }
+
+  let lastKnownOffline = false;
+
+  async function recheck() {
+    if (!recheckBtn) return;
+    const label = recheckBtn.querySelector('.offline-recheck-label');
+    if (label) label.textContent = '检测中…';
+    recheckBtn.disabled = true;
+
+    const online = await probeOnline();
+    if (online) {
+      setState(true, lastKnownOffline ? '信号已恢复 · 正在刷新' : '连接正常');
+      // 只有「之前离线，现在恢复」才刷新；本来就在线时不刷新，避免循环。
+      if (lastKnownOffline) reloadSoon();
+    } else {
+      lastKnownOffline = true;
+      setState(false, '仍然离线 · 先回到已缓存的页面');
+    }
+
+    if (label) label.textContent = '检测连接';
+    recheckBtn.disabled = false;
+  }
+
+  recheckBtn?.addEventListener('click', recheck);
+
+  window.addEventListener('online', () => {
+    setState(true, '信号已恢复 · 正在刷新');
+    if (lastKnownOffline) reloadSoon();
+  });
+
+  window.addEventListener('offline', () => {
+    lastKnownOffline = true;
+    setState(false, '网络已断开 · 页面会保留在本地');
+  });
+
+  // 首次进入：先用浏览器信号落一态，再视情况探一次。
+  (async () => {
+    const initial = navigator.onLine;
+    if (!initial) lastKnownOffline = true;
+    setState(initial, initial ? '正在确认网络状态…' : '离线 · 未连接网络');
+    if (!initial) return;
+    const online = await probeOnline();
+    if (!online) lastKnownOffline = true;
+    setState(online, online ? '连接正常' : '离线 · 未连接网络');
+  })();
+</script>
