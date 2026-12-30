@@ -9,6 +9,7 @@ import { notes, type Note } from '../../data/notes';
 import { sectionBySlug, sections } from '../../data/sections';
 import { relatedForNote } from '../../data/related';
 import RelatedBoard from '../../components/RelatedBoard.astro';
+import TrialLightbox from '../../components/TrialLightbox.astro';
 
 export function getStaticPaths() {
   return notes.map((note) => ({ params: { id: note.id }, props: { note } }));
@@ -86,10 +87,15 @@ const relatedItems = relatedForNote(note);
 
         <div class="h2">03 / 内页试读</div>
         {note.images.length > 0 ? (
-          <div class="trial-gallery">
+          <div class="trial-gallery" data-trial-gallery data-gallery-title={displayTitle}>
             {note.images.map((img, i) => (
               <figure class="trial-figure">
-                <a href={img.src} target="_blank" rel="noopener" aria-label={`放大查看试读图 ${i + 1}`}>
+                <a
+                  href={img.src}
+                  data-trial-open={i}
+                  data-caption={`试读 ${String(i + 1).padStart(2, '0')}`}
+                  aria-label={`放大查看试读图 ${i + 1} / ${note.images.length}`}
+                >
                   <img src={img.src} alt={img.alt ?? `${displayTitle} 试读图 ${i + 1}`} loading="lazy" decoding="async" />
                 </a>
                 <figcaption>试读 {String(i + 1).padStart(2, '0')} / 点击看大图</figcaption>
@@ -149,4 +155,5 @@ const relatedItems = relatedForNote(note);
   </section>
 
   <RelatedBoard items={relatedItems} accent={section.color} tint={section.light} />
+  {note.images.length > 0 && <TrialLightbox />}
 </BaseLayout>
