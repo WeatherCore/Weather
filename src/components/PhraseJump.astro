@@ -1,0 +1,205 @@
+---
+// src/components/PhraseJump.astro
+// 长文详情页的原文短语定位器：由主代理挂在 src/pages/articles/[slug].astro 末尾。
+// 读取 ?phrase=<短语>，在 #article-body / .article-body 中定位包含该短语的段落并高亮，不改变原文 DOM 文字。
+import '../styles/constellation.css';
+---
+
+<div class="constel-jump-bar" id="constel-jump-bar" role="status" aria-live="polite" hidden>
+  <span class="constel-jump-text" data-jump-text></span>
+  <span class="constel-jump-actions" data-jump-nav hidden>
+    <button type="button" class="constel-jump-btn" data-jump-prev>上一个</button>
+    <button type="button" class="constel-jump-btn" data-jump-next>下一个</button>
+  </span>
+  <button type="button" class="constel-jump-btn constel-jump-close" data-jump-close>关闭标记</button>
+</div>
+
+<script>
+  (() => {
+    type HitRecord = { el: HTMLElement; originalTabindex: string | null };
+    const win = window as unknown as { __constelPhraseJumpReady?: boolean };
+    if (win.__constelPhraseJumpReady) return;
+    win.__constelPhraseJumpReady = true;
+
+    const run = () => {
+      let params: URLSearchParams;
+      try {
+        params = new URLSearchParams(window.location.search);
+      } catch {
+        return;
+      }
+      const rawPhrase = params.get('phrase');
+      if (rawPhrase === null) return;
+      const phrase = rawPhrase.trim();
+      if (phrase.length < 2 || phrase.length > 80) return;
+
+      const bar = document.getElementById('constel-jump-bar') as HTMLElement | null;
+      if (!bar || bar.dataset.bound === '1') return;
+      bar.dataset.bound = '1';
+
+      const textEl = bar.querySelector<HTMLElement>('[data-jump-text]');
+      const navEl = bar.querySelector<HTMLElement>('[data-jump-nav]');
+      const prevBtn = bar.querySelector<HTMLButtonElement>('[data-jump-prev]');
+      const nextBtn = bar.querySelector<HTMLButtonElement>('[data-jump-next]');
+      const closeBtn = bar.querySelector<HTMLButtonElement>('[data-jump-close]');
+      if (!textEl || !navEl || !closeBtn) return;
+
+      const root = document.querySelector<HTMLElement>('#article-body, .article-body');
+      if (!root) return;
+
+      const reduceMotion = () =>
+        Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+      let hits: HitRecord[] = [];
+      let currentIndex = 0;
+      let closed = false;
+      let userScrolled = false;
+      let hideTimer = 0;
+      let correctionTimer = 0;
+      const activeElements: HTMLElement[] = [];
+
+      const clearMarks = () => {
+        for (const el of activeElements) {
+          el.classList.remove('constel-phrase-hit', 'constel-phrase-focus');
+        }
+        activeElements.length = 0;
+        for (const rec of hits) {
+          if (rec.originalTabindex === null) rec.el.removeAttribute('tabindex');
+          else rec.el.setAttribute('tabindex', rec.originalTabindex);
+        }
+        hits = [];
+      };
+
+      const stripPhraseParam = () => {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('phrase');
+          window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        } catch {}
+      };
+
+      const scrollToCurrent = (smooth: boolean) => {
+        const rec = hits[currentIndex];
+        if (!rec) return;
+        rec.el.scrollIntoView({
+          behavior: smooth && !reduceMotion() ? 'smooth' : 'auto',
+          block: 'center',
+        });
+      };
+
+      const focusCurrent = () => {
+        const rec = hits[currentIndex];
+        if (!rec) return;
+        for (const r of hits) r.el.classList.toggle('constel-phrase-focus', r === rec);
+        try {
+          rec.el.focus({ preventScroll: true });
+        } catch {
+          rec.el.focus();
+        }
+      };
+
+      closeBtn.addEventListener('click', () => {
+        closed = true;
+        window.clearTimeout(hideTimer);
+        window.clearTimeout(correctionTimer);
+        clearMarks();
+        bar.hidden = true;
+        stripPhraseParam();
+      });
+
+      const step = (delta: number) => {
+        if (!hits.length) return;
+        currentIndex = (currentIndex + delta + hits.length) % hits.length;
+        focusCurrent();
+        scrollToCurrent(true);
+        if (textEl) textEl.textContent = `已标出包含这句的 ${hits.length} 个段落 · 当前第 ${currentIndex + 1} 个`;
+      };
+      prevBtn?.addEventListener('click', () => step(-1));
+      nextBtn?.addEventListener('click', () => step(1));
+
+      const onUserScroll = () => { userScrolled = true; };
+      window.addEventListener('wheel', onUserScroll, { passive: true, once: true });
+      window.addEventListener('touchstart', onUserScroll, { passive: true, once: true });
+
+      // 收集匹配段落：优先 p，其次 li / blockquote / h2 / h3；剔除包含其他匹配段落的父容器，避免重复高亮。
+      const selector = 'p, li, blockquote, h2, h3';
+      const priorityOf = (tag: string) => (tag === 'P' ? 0 : tag === 'LI' ? 1 : tag === 'BLOCKQUOTE' ? 2 : 3);
+      const candidates = Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((el) =>
+        (el.textContent || '').includes(phrase),
+      );
+      const nonNested = candidates.filter((el) => !candidates.some((other) => other !== el && el.contains(other)));
+      nonNested.sort((a, b) => {
+        const pa = priorityOf(a.tagName);
+        const pb = priorityOf(b.tagName);
+        if (pa !== pb) return pa - pb;
+        // 同优先级保持文档顺序
+        const pos = a.compareDocumentPosition(b);
+        return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+      });
+
+      // 若优先匹配到了非 p 标签但页面也存在匹配 p，把第一个 p 放在焦点首位，其余按文档顺序排列。
+      const firstP = nonNested.find((el) => el.tagName === 'P');
+      const ordered = firstP
+        ? [firstP, ...nonNested.filter((el) => el !== firstP).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))]
+        : nonNested;
+
+      if (!ordered.length) {
+        textEl.textContent = '在这篇里没直接找到这句（可能在句读断行里）';
+        bar.title = phrase;
+        navEl.hidden = true;
+        bar.hidden = false;
+        hideTimer = window.setTimeout(() => {
+          if (!closed) bar.hidden = true;
+        }, 4800);
+        return;
+      }
+
+      hits = ordered.map((el) => ({
+        el,
+        originalTabindex: el.getAttribute('tabindex'),
+      }));
+      for (const rec of hits) {
+        rec.el.classList.add('constel-phrase-hit');
+        rec.el.setAttribute('tabindex', '-1');
+        activeElements.push(rec.el);
+      }
+      currentIndex = 0;
+
+      if (hits.length > 1) {
+        textEl.textContent = `已标出包含这句的 ${hits.length} 个段落 · 第 1 个`;
+        navEl.hidden = false;
+      } else {
+        textEl.textContent = '已为你标出这句 · 出自两篇重叠词句（1 个段落）';
+        navEl.hidden = true;
+      }
+      bar.title = `定位短语：${phrase}`;
+      bar.hidden = false;
+
+      focusCurrent();
+      scrollToCurrent(true);
+
+      // 字体与图片加载完成后校正一次位置；若用户已手动滚动或关闭标记，则不再抢位置。
+      correctionTimer = window.setTimeout(() => {
+        if (closed || userScrolled || !hits.length) return;
+        const active = document.activeElement;
+        const focusStillOurs = !active || active === document.body || hits.some((r) => r.el === active);
+        scrollToCurrent(false);
+        if (focusStillOurs) focusCurrent();
+      }, 320);
+
+      window.addEventListener('load', () => {
+        if (closed || userScrolled || !hits.length) return;
+        window.setTimeout(() => {
+          if (closed || userScrolled || !hits.length) return;
+          scrollToCurrent(false);
+        }, 40);
+      }, { once: true });
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run, { once: true });
+    } else {
+      run();
+    }
+  })();
+</script>
