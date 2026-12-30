@@ -1,0 +1,454 @@
+---
+// src/pages/excerpts/index.astro
+// 湖上摘句：本机摘句册。内容全部来自当前浏览器的 localStorage，只在客户端渲染；
+// 摘句不设分享链接、不上传、不跨设备。noindex：页面内容因人而异，不该被搜索引擎收录。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/excerpts.css';
+---
+<BaseLayout
+  title="湖上摘句"
+  description="在本机保存的摘句册：在长文、CSDN 题解与仓库 README 里划选文字，摘句只存在当前浏览器，不上传、不跨设备。"
+  ogImage="/og/default.png"
+  noindex
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <div class="excerpts-page">
+    <header class="excerpts-hero">
+      <div class="excerpts-hero-main">
+        <div class="excerpts-eyebrow">IDX / EXCERPTS —— LOCAL COMMONPLACE</div>
+        <h1 class="excerpts-title">湖上摘句</h1>
+        <p class="excerpts-tagline">把读到的句子，留在湖岸的这一册里。</p>
+        <p class="excerpts-intro">只在本机、不上传、不跨设备；清站点数据会没。在长文、CSDN 题解或仓库 README 里划选一段文字，点浮出来的「摘句」，它就会带着来源留在这里。</p>
+      </div>
+      <aside class="excerpts-ledger" aria-label="摘句册统计">
+        <div class="excerpts-ledger-cell">
+          <span class="excerpts-ledger-label">摘句 / QUOTES</span>
+          <strong class="excerpts-ledger-value" id="excerpts-stat-count">—</strong>
+        </div>
+        <div class="excerpts-ledger-cell">
+          <span class="excerpts-ledger-label">来源 / SOURCES</span>
+          <strong class="excerpts-ledger-value" id="excerpts-stat-sources">—</strong>
+        </div>
+        <div class="excerpts-ledger-note">localStorage · 只存这台设备</div>
+      </aside>
+    </header>
+
+    <div class="excerpts-layout">
+      <div class="excerpts-main">
+        <section class="panel excerpts-sheet" aria-labelledby="excerpts-list-title">
+          <div class="panel-head">
+            <span class="idx">FOLIO /</span>
+            <span class="title excerpts-list-title" id="excerpts-list-title" tabindex="-1">摘录簿</span>
+            <span class="spacer"></span>
+            <span class="stamp" id="excerpts-order-note">按来源归档 · 最新优先</span>
+          </div>
+          <div class="excerpts-sheet-body">
+            <p class="excerpts-loading" id="excerpts-loading" role="status" aria-live="polite">正在翻阅本机摘句…</p>
+
+            <div class="excerpts-empty" id="excerpts-empty" hidden>
+              <div class="excerpts-empty-mark" aria-hidden="true">“</div>
+              <div class="excerpts-empty-body">
+                <h2 class="excerpts-empty-title">这一册还空着</h2>
+                <p>在任意一篇长文、CSDN 题解或仓库 README 的正文里划选一段文字，点浮出来的「摘句」，它就会带着来源留在这里。</p>
+                <p class="excerpts-empty-hint">摘句只存在当前浏览器，不会上传，也不会跟着账号或设备走。</p>
+                <div class="excerpts-empty-actions">
+                  <a class="btn" href="/articles/">去读长文</a>
+                  <a class="btn secondary" href="/csdn/">翻 CSDN 题解</a>
+                  <a class="btn secondary" href="/github/">看仓库 README</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="excerpts-groups" id="excerpts-groups"></div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="excerpts-side" aria-label="导出与使用说明">
+        <section class="panel excerpts-port" aria-labelledby="excerpts-port-title">
+          <div class="panel-head">
+            <span class="idx">PORT /</span>
+            <span class="title" id="excerpts-port-title">导出与保留</span>
+            <span class="spacer"></span>
+            <span class="stamp">只在本机处理</span>
+          </div>
+          <div class="panel-body excerpts-port-body">
+            <p class="excerpts-port-note">摘句只在这个浏览器里；想留存或换设备，就自己导出一份。导出不会上传任何内容。</p>
+            <div class="excerpts-port-actions">
+              <button class="btn" id="excerpts-export-md" type="button" disabled>导出 Markdown</button>
+              <button class="btn secondary" id="excerpts-copy-md" type="button" disabled>复制 Markdown</button>
+              <button class="btn secondary" id="excerpts-export-json" type="button" disabled>导出 JSON</button>
+              <button class="btn secondary excerpts-danger" id="excerpts-clear" type="button" disabled>清空全部</button>
+            </div>
+            <p class="excerpts-status" id="excerpts-status" role="status" aria-live="polite">导出只在本机生成文件，不会上传到任何地方。</p>
+          </div>
+        </section>
+
+        <section class="panel excerpts-guide" aria-labelledby="excerpts-guide-title">
+          <div class="panel-head">
+            <span class="idx">MARGIN /</span>
+            <span class="title" id="excerpts-guide-title">怎么用</span>
+            <span class="spacer"></span>
+            <span class="stamp">本地摘句册</span>
+          </div>
+          <div class="panel-body excerpts-guide-body">
+            <ol class="excerpts-steps">
+              <li>
+                <span class="excerpts-step-no" aria-hidden="true">01</span>
+                <div><strong>划选。</strong>在原创长文、CSDN 题解或仓库 README 的正文里拖选文字；键盘可用 Shift + 方向键。</div>
+              </li>
+              <li>
+                <span class="excerpts-step-no" aria-hidden="true">02</span>
+                <div><strong>摘句。</strong>点选区下方浮出的「摘句」。同一来源里同一段再摘一次只更新时间，不会多出一条。</div>
+              </li>
+              <li>
+                <span class="excerpts-step-no" aria-hidden="true">03</span>
+                <div><strong>带着来源回来。</strong>每组都记着原文链接，点标题就能回去；同一来源归在一组，最新摘的排在最上面。</div>
+              </li>
+              <li>
+                <span class="excerpts-step-no" aria-hidden="true">04</span>
+                <div><strong>自己备份。</strong>导出 Markdown 或 JSON 留存；浏览器存储不是保险箱，清站点数据、换浏览器或换设备都会没。</div>
+              </li>
+            </ol>
+            <p class="excerpts-guide-meta">上限 300 条 · 单条最多 1200 字 · 纯文本，不上传、不跨设备</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import {
+    EXCERPTS_KEY,
+    buildExcerptsMarkdown,
+    clearExcerpts,
+    excerptKindLabel,
+    formatLocalDateTime,
+    groupExcerpts,
+    orderedExcerpts,
+    readExcerpts,
+    removeExcerpt,
+    type Excerpt,
+    type ExcerptGroup,
+  } from '../../lib/excerpts';
+
+  type ButtonEl = HTMLButtonElement | null;
+
+  const groupsEl = document.getElementById('excerpts-groups');
+  const emptyEl = document.getElementById('excerpts-empty');
+  const loadingEl = document.getElementById('excerpts-loading');
+  const countEl = document.getElementById('excerpts-stat-count');
+  const sourcesEl = document.getElementById('excerpts-stat-sources');
+  const statusEl = document.getElementById('excerpts-status');
+  const exportMdBtn = document.getElementById('excerpts-export-md') as ButtonEl;
+  const copyMdBtn = document.getElementById('excerpts-copy-md') as ButtonEl;
+  const exportJsonBtn = document.getElementById('excerpts-export-json') as ButtonEl;
+  const clearBtn = document.getElementById('excerpts-clear') as ButtonEl;
+
+  const ACTION_BUTTONS: ButtonEl[] = [exportMdBtn, copyMdBtn, exportJsonBtn, clearBtn];
+
+  let currentItems: Excerpt[] = [];
+  let currentGroups: ExcerptGroup[] = [];
+
+  function create<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string,
+    text?: string,
+  ): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function setStatus(message: string): void {
+    if (statusEl) statusEl.textContent = message;
+  }
+
+  function setButtonsDisabled(disabled: boolean): void {
+    for (const button of ACTION_BUTTONS) {
+      if (button) button.disabled = disabled;
+    }
+  }
+
+  function quotePreview(quote: string, max = 24): string {
+    const flat = quote.replace(/\s+/g, ' ').trim();
+    return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  }
+
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // 权限被拒或非安全上下文时走下面的兜底。
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '0';
+      area.style.left = '-9999px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function download(filename: string, content: string, type: string): void {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function renderGroups(groups: ExcerptGroup[]): void {
+    if (!groupsEl) return;
+    groupsEl.replaceChildren();
+
+    groups.forEach((group, groupIndex) => {
+      const groupEl = create('section', 'excerpts-group');
+      groupEl.setAttribute('aria-label', `来源：${group.sourceTitle}`);
+
+      const head = create('header', 'excerpts-group-head');
+      head.appendChild(create('span', 'excerpts-group-no', `SRC / ${String(groupIndex + 1).padStart(2, '0')}`));
+      head.appendChild(create('span', 'excerpts-group-kind', excerptKindLabel(group.kind)));
+
+      const heading = create('h2', 'excerpts-group-title');
+      const sourceLink = create('a', 'excerpts-source-link', group.sourceTitle);
+      sourceLink.href = group.sourceUrl;
+      sourceLink.dataset.groupLink = String(groupIndex);
+      sourceLink.title = `回到来源：${group.sourceTitle}`;
+      heading.appendChild(sourceLink);
+      head.appendChild(heading);
+      head.appendChild(create('span', 'excerpts-group-count', `${group.items.length} 条`));
+      groupEl.appendChild(head);
+
+      const list = create('ol', 'excerpts-quotes');
+      group.items.forEach((item, itemIndex) => {
+        const row = create('li', 'excerpts-quote-item');
+        const quote = create('blockquote', 'excerpts-quote');
+        quote.appendChild(create('p', 'excerpts-quote-text', item.quote));
+        row.appendChild(quote);
+
+        const foot = create('div', 'excerpts-quote-foot');
+        const time = create('time', 'excerpts-quote-time', formatLocalDateTime(item.createdAt));
+        time.dateTime = new Date(item.createdAt).toISOString();
+        foot.appendChild(time);
+
+        const actions = create('div', 'excerpts-quote-actions');
+        const preview = quotePreview(item.quote);
+
+        const copyButton = create('button', 'excerpts-item-btn', '复制');
+        copyButton.type = 'button';
+        copyButton.dataset.excerptAction = 'copy';
+        copyButton.dataset.excerptId = item.id;
+        copyButton.setAttribute('aria-label', `复制来源《${item.sourceTitle}》的摘句：${preview}`);
+
+        const removeButton = create('button', 'excerpts-item-btn excerpts-item-remove', '移除');
+        removeButton.type = 'button';
+        removeButton.dataset.excerptAction = 'remove';
+        removeButton.dataset.excerptId = item.id;
+        removeButton.dataset.groupIndex = String(groupIndex);
+        removeButton.dataset.itemIndex = String(itemIndex);
+        removeButton.setAttribute('aria-label', `移除来源《${item.sourceTitle}》的摘句：${preview}`);
+
+        actions.appendChild(copyButton);
+        actions.appendChild(removeButton);
+        foot.appendChild(actions);
+        row.appendChild(foot);
+        list.appendChild(row);
+      });
+
+      groupEl.appendChild(list);
+      groupsEl.appendChild(groupEl);
+    });
+  }
+
+  function renderAll(): void {
+    if (loadingEl) loadingEl.hidden = true;
+    const read = readExcerpts();
+    currentItems = read.items;
+    currentGroups = groupExcerpts(read.items);
+    const hasItems = read.status === 'ok' && read.items.length > 0;
+
+    if (countEl) countEl.textContent = read.status === 'ok' ? String(read.items.length) : '—';
+    if (sourcesEl) sourcesEl.textContent = read.status === 'ok' ? String(currentGroups.length) : '—';
+    setButtonsDisabled(!hasItems);
+
+    if (!groupsEl || !emptyEl) return;
+    groupsEl.replaceChildren();
+
+    if (read.status === 'unavailable') {
+      emptyEl.hidden = true;
+      groupsEl.appendChild(
+        create('p', 'excerpts-read-error', '读取失败：这个浏览器不允许本页使用本地存储，摘句册暂时打不开。'),
+      );
+      setStatus('读取失败：本地存储不可用。');
+      return;
+    }
+
+    if (!read.items.length) {
+      emptyEl.hidden = false;
+      if (read.status === 'corrupt') {
+        setStatus('本机存档读不出来（格式损坏）；新摘的句子会重新开始记录。');
+      }
+      return;
+    }
+
+    emptyEl.hidden = true;
+    renderGroups(currentGroups);
+  }
+
+  function focusListFallback(): void {
+    const title = document.getElementById('excerpts-list-title');
+    if (title) title.focus();
+  }
+
+  // 移除按钮被点掉后焦点不丢：同组下一条 → 上一条 → 来源链接 → 列表标题。
+  function restoreFocusAfterRemove(groupIndex: number, itemIndex: number): void {
+    if (!groupsEl) return;
+    const pick = (group: number, item: number) =>
+      groupsEl.querySelector<HTMLButtonElement>(
+        `button[data-excerpt-action="remove"][data-group-index="${group}"][data-item-index="${item}"]`,
+      );
+    const targets: (HTMLButtonElement | HTMLAnchorElement | null)[] = [
+      pick(groupIndex, itemIndex),
+      pick(groupIndex, itemIndex - 1),
+      groupsEl.querySelector<HTMLAnchorElement>(`a[data-group-link="${groupIndex}"]`),
+    ];
+    for (const target of targets) {
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
+    focusListFallback();
+  }
+
+  function flashButton(button: HTMLButtonElement, ok: boolean): void {
+    const original = button.dataset.label || button.textContent || '';
+    button.dataset.label = original;
+    button.textContent = ok ? '已复制' : '复制失败';
+    window.setTimeout(() => {
+      if (button.isConnected) button.textContent = original;
+    }, 1600);
+  }
+
+  groupsEl?.addEventListener('click', async (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target?.closest<HTMLButtonElement>('button[data-excerpt-action]');
+    if (!button) return;
+    const action = button.dataset.excerptAction;
+    const id = button.dataset.excerptId || '';
+
+    if (action === 'copy') {
+      const item = currentItems.find((entry) => entry.id === id);
+      if (!item) return;
+      const ok = await copyText(item.quote);
+      flashButton(button, ok);
+      setStatus(ok ? '已复制这条摘句。' : '复制失败，请检查浏览器剪贴板权限。');
+      return;
+    }
+
+    if (action === 'remove') {
+      const groupIndex = Number(button.dataset.groupIndex);
+      const itemIndex = Number(button.dataset.itemIndex);
+      const ok = removeExcerpt(id);
+      renderAll();
+      if (!ok) {
+        setStatus('移除失败：浏览器存储不可用，或者本机存档已损坏。');
+        restoreFocusAfterRemove(groupIndex, itemIndex);
+        return;
+      }
+      setStatus('已移除这条摘句。');
+      restoreFocusAfterRemove(groupIndex, itemIndex);
+    }
+  });
+
+  exportMdBtn?.addEventListener('click', () => {
+    const read = readExcerpts();
+    if (read.status !== 'ok' || !read.items.length) {
+      setStatus('摘句册是空的，先摘几句再导出。');
+      renderAll();
+      return;
+    }
+    const markdown = buildExcerptsMarkdown(read.items, { origin: window.location.origin });
+    download('liyenia-excerpts.md', markdown, 'text/markdown;charset=utf-8');
+    setStatus(`已导出 Markdown（${read.items.length} 条摘句，${currentGroups.length} 个来源）。`);
+  });
+
+  copyMdBtn?.addEventListener('click', async () => {
+    const read = readExcerpts();
+    if (read.status !== 'ok' || !read.items.length) {
+      setStatus('摘句册是空的，先摘几句再复制。');
+      renderAll();
+      return;
+    }
+    const markdown = buildExcerptsMarkdown(read.items, { origin: window.location.origin });
+    const ok = await copyText(markdown);
+    setStatus(ok ? 'Markdown 已复制，可以直接贴进笔记里。' : '复制失败，请检查浏览器剪贴板权限。');
+  });
+
+  exportJsonBtn?.addEventListener('click', () => {
+    const read = readExcerpts();
+    if (read.status !== 'ok' || !read.items.length) {
+      setStatus('摘句册是空的，先摘几句再导出。');
+      renderAll();
+      return;
+    }
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      items: orderedExcerpts(read.items),
+    };
+    download('liyenia-excerpts.json', `${JSON.stringify(payload, null, 2)}\n`, 'application/json;charset=utf-8');
+    setStatus(`已导出 JSON（${read.items.length} 条摘句）。`);
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    const read = readExcerpts();
+    if (read.status !== 'ok' || !read.items.length) {
+      setStatus('摘句册已经是空的。');
+      return;
+    }
+    const confirmed = window.confirm(
+      `清空本机摘句册里的全部 ${read.items.length} 条摘句？此操作只影响当前浏览器，无法撤销。`,
+    );
+    if (!confirmed) return;
+    const ok = clearExcerpts();
+    renderAll();
+    if (ok) {
+      setStatus('已清空全部摘句（本机）。');
+      emptyEl?.querySelector<HTMLElement>('a.btn')?.focus();
+    } else {
+      setStatus('清空失败：浏览器存储不可用，摘句没有被删除。');
+    }
+  });
+
+  // 另一个标签页改了摘句册（同源 storage 事件）或从 bfcache 返回时，重读并重绘。
+  window.addEventListener('storage', (event) => {
+    if (event.key === EXCERPTS_KEY || event.key === null) renderAll();
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) renderAll();
+  });
+
+  renderAll();
+</script>
