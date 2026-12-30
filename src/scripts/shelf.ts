@@ -1,6 +1,6 @@
 // src/scripts/shelf.ts
 // 本地书架 / 已读进度：只读写当前浏览器的 localStorage，不上传、不跨设备。
-export type ShelfKind = 'csdn' | 'note' | 'repo';
+export type ShelfKind = 'csdn' | 'note' | 'repo' | 'article';
 
 export interface ShelfItem {
   kind: ShelfKind;
@@ -105,7 +105,7 @@ function incomingItem(raw: unknown): ShelfItem | null {
   const id = String(value.id || '');
   const title = String(value.title || '');
   const url = String(value.url || '');
-  if ((kind !== 'csdn' && kind !== 'note' && kind !== 'repo') || !id || !title || !url.startsWith('/') || url.startsWith('//')) {
+  if ((kind !== 'csdn' && kind !== 'note' && kind !== 'repo' && kind !== 'article') || !id || !title || !url.startsWith('/') || url.startsWith('//')) {
     return null;
   }
   return {
