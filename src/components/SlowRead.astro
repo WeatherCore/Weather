@@ -1,0 +1,340 @@
+---
+// src/components/SlowRead.astro
+// 长文慢读（起雾）：打开「一段一段读」后只看清当前块，其余块退进雾里。
+// 空格走下一段（焦点在按钮/链接/输入框、命令行/灯箱打开、存在非折叠选区时一律让位），
+// 点任意雾段跳到那一段，Esc（非输入框、无浮层时）退出。
+// 自包含组件：不改详情页结构，找不到 targetSelector 时保持隐藏不报错；关闭时清除全部临时 class / 属性。
+import '../styles/slow-read.css';
+
+interface Props {
+  targetSelector?: string;
+}
+
+const { targetSelector = '#article-body' } = Astro.props;
+const ariaControls = targetSelector.startsWith('#') ? targetSelector.slice(1) : undefined;
+---
+<div
+  class="slow-read-panel"
+  data-slow-read
+  data-target={targetSelector}
+  hidden
+>
+  <div class="slow-read-switch">
+    <button
+      type="button"
+      id="slow-read-toggle"
+      class="slow-read-toggle"
+      aria-pressed="false"
+      aria-controls={ariaControls}
+    >一段一段读</button>
+    <span class="slow-read-code" aria-hidden="true">SLOW / MIST</span>
+    <p class="slow-read-hint">打开后只看清眼前这一段；空格走下一段。</p>
+  </div>
+
+  <div class="slow-read-bar" hidden>
+    <div class="slow-read-bar-status">
+      <span class="slow-read-count" role="status" aria-live="polite" aria-atomic="true">第 1 / 1 段</span>
+      <span class="slow-read-end-note" hidden>已是最后一段</span>
+    </div>
+    <div class="slow-read-bar-btns">
+      <button type="button" class="slow-read-btn slow-read-prev" data-slow-prev disabled>上一段</button>
+      <button type="button" class="slow-read-btn slow-read-next" data-slow-next>下一段</button>
+      <button type="button" class="slow-read-btn slow-read-exit" data-slow-exit>退出慢读</button>
+    </div>
+    <p class="slow-read-keys"><kbd>空格</kbd> 下一段 · 点任意段跳过去 · <kbd>Esc</kbd> 退出慢读</p>
+  </div>
+</div>
+
+<script>
+  interface SlowReadOptions {
+    restoreFocus?: boolean;
+    scroll?: boolean;
+  }
+
+  const TEXT_ENTRY_SELECTOR = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]';
+  const INTERACTIVE_SELECTOR = 'input, textarea, select, button, a, summary, [contenteditable="true"], [contenteditable=""]';
+  const BLOCK_SELECTOR = 'p, h2, h3, blockquote, pre, ul, ol';
+
+  function isTextEntry(node: EventTarget | null): boolean {
+    if (!(node instanceof Element)) return false;
+    if (node instanceof HTMLElement && node.isContentEditable) return true;
+    return Boolean(node.closest(TEXT_ENTRY_SELECTOR));
+  }
+
+  function isInteractive(node: EventTarget | null): boolean {
+    if (!(node instanceof Element)) return false;
+    if (node instanceof HTMLElement && node.isContentEditable) return true;
+    return Boolean(node.closest(INTERACTIVE_SELECTOR));
+  }
+
+  function overlaysOpen(): boolean {
+    return Boolean(document.querySelector('.cmd-backdrop.open'))
+      || document.body.classList.contains('trial-lightbox-open');
+  }
+
+  function initSlowRead(root: HTMLElement): void {
+    if (root.dataset.slowReadInit === '1') return;
+    root.dataset.slowReadInit = '1';
+
+    const toggleBtn = root.querySelector<HTMLButtonElement>('#slow-read-toggle, .slow-read-toggle');
+    const hintEl = root.querySelector<HTMLElement>('.slow-read-hint');
+    const barEl = root.querySelector<HTMLElement>('.slow-read-bar');
+    const countEl = root.querySelector<HTMLElement>('.slow-read-count');
+    const endNote = root.querySelector<HTMLElement>('.slow-read-end-note');
+    const prevBtn = root.querySelector<HTMLButtonElement>('[data-slow-prev]');
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-slow-next]');
+    const exitBtn = root.querySelector<HTMLButtonElement>('[data-slow-exit]');
+
+    if (!toggleBtn || !hintEl || !barEl || !countEl || !endNote || !prevBtn || !nextBtn || !exitBtn) {
+      root.hidden = true;
+      return;
+    }
+
+    const targetSelector = root.dataset.target || '#article-body';
+    let container: HTMLElement | null = null;
+    try {
+      container = document.querySelector<HTMLElement>(targetSelector);
+    } catch {
+      container = null;
+    }
+    // 找不到正文容器：组件保持隐藏、不挂任何监听、不报错。
+    if (!container || !container.parentElement) {
+      root.hidden = true;
+      return;
+    }
+
+    const bodyEl: HTMLElement = container;
+    const bar: HTMLElement = barEl;
+    const countNode: HTMLElement = countEl;
+    const endNode: HTMLElement = endNote;
+    const prev: HTMLButtonElement = prevBtn;
+    const next: HTMLButtonElement = nextBtn;
+    const exit: HTMLButtonElement = exitBtn;
+    const toggle: HTMLButtonElement = toggleBtn;
+    const hint: HTMLElement = hintEl;
+    const panel: HTMLElement = root;
+
+    // 把开关面板放到正文正上方（紧邻正文），保证无论从详情页哪个位置挂载都在顺手处。
+    if (panel.parentElement !== bodyEl.parentElement || panel.nextElementSibling !== bodyEl) {
+      if (!bodyEl.contains(panel) && !panel.contains(bodyEl)) {
+        bodyEl.parentElement!.insertBefore(panel, bodyEl);
+      }
+    }
+
+    function collectBlocks(): HTMLElement[] {
+      const candidates = Array.from(bodyEl.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
+      const chosen: HTMLElement[] = [];
+      const chosenSet = new Set<HTMLElement>();
+      for (const el of candidates) {
+        // 跳过已选块内部的嵌套候选（例如 blockquote 里的 p），保证块互不重叠且按 DOM 顺序排列。
+        let ancestor = el.parentElement;
+        let nested = false;
+        while (ancestor && ancestor !== bodyEl) {
+          if (chosenSet.has(ancestor)) {
+            nested = true;
+            break;
+          }
+          ancestor = ancestor.parentElement;
+        }
+        if (nested) continue;
+        if (!el.textContent?.trim() && el.children.length === 0) continue;
+        chosen.push(el);
+        chosenSet.add(el);
+      }
+      return chosen;
+    }
+
+    let blocks: HTMLElement[] = collectBlocks();
+    if (blocks.length === 0) {
+      root.hidden = true;
+      return;
+    }
+
+    panel.hidden = false;
+
+    let active = false;
+    let currentIndex = 0;
+    const originalClassAttr = new Map<HTMLElement, string | null>();
+    const defaultHint = hint.textContent || '打开后只看清眼前这一段；空格走下一段。';
+
+    function reduceMotion(): boolean {
+      return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    // 只更新控制条读数与按钮可用态；不在滚动回调里调用，aria-live 不会刷屏。
+    function updateBar(): void {
+      countNode.textContent = `第 ${currentIndex + 1} / ${blocks.length} 段`;
+      prev.disabled = currentIndex <= 0;
+      const isLast = currentIndex >= blocks.length - 1;
+      next.disabled = isLast;
+      endNode.hidden = !isLast;
+    }
+
+    function paintBlocks(): void {
+      for (let i = 0; i < blocks.length; i++) {
+        const el = blocks[i];
+        const isCurrent = i === currentIndex;
+        el.classList.toggle('slow-read-current', isCurrent);
+        el.classList.toggle('slow-read-mist', !isCurrent);
+      }
+    }
+
+    // 顶部被 sticky 控制条挡住或已滚出视口上方时才滚回来；完全在视口内的段不强跳，长段也能原生滚到底。
+    function scrollIntoComfort(el: HTMLElement): void {
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      const barRect = bar.getBoundingClientRect();
+      const minTop = Math.max(88, Math.ceil(barRect.bottom || 56) + 16);
+      const fullyVisible = rect.top >= minTop - 6 && rect.bottom <= vh - 12;
+      const shortCutAtBottom = !fullyVisible && rect.height <= Math.max(120, vh - minTop - 24);
+      if (rect.top < minTop || shortCutAtBottom) {
+        const targetY = Math.max(0, rect.top + window.scrollY - 88);
+        window.scrollTo({ top: targetY, behavior: reduceMotion() ? 'auto' : 'smooth' });
+      }
+    }
+
+    function goTo(index: number, options: SlowReadOptions = {}): void {
+      if (!active || blocks.length === 0) return;
+      const nextIndex = Math.min(Math.max(index, 0), blocks.length - 1);
+      const changed = nextIndex !== currentIndex;
+      currentIndex = nextIndex;
+      paintBlocks();
+      updateBar();
+      if ((changed || options.scroll) && options.scroll !== false) {
+        scrollIntoComfort(blocks[currentIndex]);
+      }
+    }
+
+    function goNext(): void {
+      if (currentIndex < blocks.length - 1) goTo(currentIndex + 1);
+    }
+
+    function goPrev(): void {
+      if (currentIndex > 0) goTo(currentIndex - 1);
+    }
+
+    function activate(): void {
+      if (active) return;
+      blocks = collectBlocks();
+      if (blocks.length === 0) return;
+
+      // 从当前视口附近开始：第一个底边在视口 100px 线以下的块；都在上方则落到最后一块。
+      const visibleIdx = blocks.findIndex((el) => el.getBoundingClientRect().bottom > 100);
+      currentIndex = visibleIdx >= 0 ? visibleIdx : blocks.length - 1;
+      active = true;
+
+      originalClassAttr.clear();
+      for (let i = 0; i < blocks.length; i++) {
+        originalClassAttr.set(blocks[i], blocks[i].getAttribute('class'));
+        blocks[i].setAttribute('data-slow-idx', String(i));
+      }
+      document.body.classList.add('slow-reading-active');
+      bodyEl.classList.add('slow-reading-on');
+
+      // sticky 控制条紧贴正文容器上方，正文滚动多久它就停多久；退出时收回到开关面板内。
+      bodyEl.before(bar);
+      bar.hidden = false;
+
+      toggle.setAttribute('aria-pressed', 'true');
+      hint.textContent = '只看清当前这一段；点雾里的段落可以直接跳过去。';
+      paintBlocks();
+      updateBar();
+
+      // 让空格立刻走下一段，而不是再次触发开关按钮本身；不滚动页面。
+      if (document.activeElement === toggle) toggle.blur();
+
+      document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'slow-read' } }));
+    }
+
+    function deactivate(options: SlowReadOptions = {}): void {
+      if (!active) return;
+      active = false;
+
+      document.body.classList.remove('slow-reading-active');
+      bodyEl.classList.remove('slow-reading-on');
+
+      // 连可能被动态换掉的节点也一并清干净，确保 DOM 恢复原样。
+      const marked = new Set<HTMLElement>(blocks);
+      bodyEl.querySelectorAll<HTMLElement>('.slow-read-current, .slow-read-mist, [data-slow-idx]').forEach((el) => marked.add(el));
+      marked.forEach((el) => {
+        el.classList.remove('slow-read-current', 'slow-read-mist');
+        const origClass = originalClassAttr.get(el);
+        if (origClass === null || origClass === undefined) {
+          // 原本没有 class 属性的元素不留下空 class=""，连属性本身也清掉。
+          el.removeAttribute('class');
+        } else {
+          el.setAttribute('class', origClass);
+        }
+        el.removeAttribute('data-slow-idx');
+        el.removeAttribute('aria-current');
+      });
+      originalClassAttr.clear();
+
+      bar.hidden = true;
+      panel.appendChild(bar);
+      endNode.hidden = true;
+      prev.disabled = false;
+      next.disabled = false;
+
+      toggle.setAttribute('aria-pressed', 'false');
+      hint.textContent = defaultHint;
+
+      // 不主动改滚动位置：blur / opacity 不改变盒高，切换前后版式不跳动。
+      if (options.restoreFocus) toggle.focus({ preventScroll: true });
+    }
+
+    toggle.addEventListener('click', () => {
+      if (active) deactivate();
+      else activate();
+    });
+    prev.addEventListener('click', () => { if (active) goPrev(); });
+    next.addEventListener('click', () => { if (active) goNext(); });
+    exit.addEventListener('click', () => { if (active) deactivate({ restoreFocus: true }); });
+
+    // 鼠标点任意一段雾块跳到那一段；保留文本划选与代码复制，雾中链接首次点击只聚雾不导航。
+    bodyEl.addEventListener('click', (event: MouseEvent) => {
+      if (!active) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.code-copy')) return;
+      const blockEl = target.closest<HTMLElement>('[data-slow-idx]');
+      if (!blockEl || !bodyEl.contains(blockEl)) return;
+      const idx = blocks.indexOf(blockEl);
+      if (idx < 0 || idx === currentIndex) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+      if (target.closest('a')) event.preventDefault();
+      goTo(idx);
+    });
+
+    document.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (!active) return;
+      if (overlaysOpen()) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+      if (event.key === 'Escape') {
+        // Esc 只在非输入框退出；导航菜单展开时先让给导航菜单。
+        if (isTextEntry(event.target)) return;
+        if (document.getElementById('site-nav')?.classList.contains('is-open')) return;
+        event.preventDefault();
+        deactivate({ restoreFocus: true });
+        return;
+      }
+
+      // 只把空格当「下一段」，方向键留给用户原生滚动（长段可以先滚到底再按空格）。
+      if (event.code === 'Space' || event.key === ' ') {
+        if (isInteractive(event.target)) return;
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0 && !selection.isCollapsed) return;
+        event.preventDefault();
+        goNext();
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (active) deactivate({ restoreFocus: false });
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-slow-read]').forEach((root) => initSlowRead(root));
+</script>
