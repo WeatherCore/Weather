@@ -1,0 +1,787 @@
+---
+// 404：Astro 构建为 404.html；Cloudflare Pages 存在顶层 404.html 时会按真实 404 处理。
+// 视觉：一张「雾中湖岸」的蓝图。深色湖面 + 六条方向岸线 + 一条断掉的航道（雾航线），
+// 鼠标拨开雾层能看见湖底；六个方向是六个可以停泊的坐标，迷路指数会先用本地数据
+// 试着接住你输入的路径（猜你要去哪里），接不住再交给「让湖掷一次」。
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { site } from '../data/site';
+import { sections } from '../data/sections';
+import { notes, excludedIds } from '../data/notes';
+import { getArticles } from '../data/articles';
+import { csdnPosts } from '../data/csdn';
+import { allRepos, filteredRepos } from '../data/github';
+import '../styles/lost-chime.css';
+import '../styles/lost-memory.css';
+import { buildArchiveRecords } from '../lib/lost-found';
+
+// 「湖的坐标」：把 6 个方向映射成 SEC-01 这样的湖边坐标。
+// 每个坐标在湖岸上有自己的位置（x/y 为 1200×620 画布坐标），也对应一条真实岸线。
+const lakes = [
+  { code: 'SEC-01', name: '断崖下的暗流', section: 'security', x: 160, y: 150 },
+  { code: 'AIR-02', name: '湖心的浮岛', section: 'ai-rag', x: 620, y: 96 },
+  { code: 'OPS-03', name: '沉没的钟楼', section: 'cloud-ops', x: 1020, y: 190 },
+  { code: 'JAV-04', name: '东岸的栈桥', section: 'java-backend', x: 980, y: 470 },
+  { code: 'LNG-05', name: '芦苇荡的渡口', section: 'lang-tools', x: 470, y: 548 },
+  { code: 'ETC-06', name: '北境的雾带', section: 'other', x: 110, y: 470 },
+].map((lake, i) => {
+  const section = sections.find((s) => s.slug === lake.section)!;
+  const count = notes.filter((n) => n.section === lake.section).length;
+  return {
+    ...lake,
+    index: String(i + 1).padStart(2, '0'),
+    color: section.color,
+    light: section.light,
+    section: section.slug,
+    sectionName: section.name,
+    href: `/sections/${lake.section}/`,
+    notes: count,
+  };
+});
+
+// 迷路指数里「你能去哪里」的锚点：六个方向 + 几个主入口，都在本地算。
+const anchors = [
+  { label: '首页', href: '/', terms: ['home', 'index', '湖'] },
+  { label: '全部笔记', href: '/notes/', terms: ['note', 'notes', '笔记', '试读', 'xianyu'] },
+  { label: '仓库档案', href: '/github/', terms: ['github', 'repo', 'repos', '仓库', 'readme'] },
+  { label: '原创长文', href: '/articles/', terms: ['article', 'essay', '长文', '文章'] },
+  { label: '刷题', href: '/csdn/', terms: ['csdn', '刷题', 'sql', 'leetcode'] },
+  { label: '检索台', href: '/search/', terms: ['search', '检索', '搜索', 'find'] },
+  { label: '时间线', href: '/timeline/', terms: ['timeline', '时间线', '时间'] },
+  { label: '本地书架', href: '/shelf/', terms: ['shelf', '书架', '收藏'] },
+  { label: '语音实验室', href: '/voice/', terms: ['voice', '语音', '朗读'] },
+  { label: '工具与项目', href: '/projects/', terms: ['tool', 'project', '工具', '项目'] },
+  { label: '阅读报告', href: '/report/', terms: ['report', '报告', '统计'] },
+  { label: '关于', href: '/about/', terms: ['about', '关于', '联系'] },
+  ...sections.map((s) => ({ label: s.name, href: `/sections/${s.slug}/`, terms: [s.code.toLowerCase(), s.slug, s.name] })),
+];
+
+// 「让湖掷一次」的池子：长文 + 在售笔记 + 刷题 + 仓库，都是站内真实条目。
+const destinations = [
+  ...getArticles().map((a) => ({ label: '长文', kind: 'article', id: a.slug, title: a.title, href: `/articles/${a.slug}/` })),
+  ...notes.filter((n) => n.status !== 'removed').map((n) => ({ label: '笔记', kind: 'note', id: n.id, title: n.detailTitle ?? n.title, href: `/notes/${n.id}/` })),
+  ...csdnPosts.map((p) => ({ label: '刷题', kind: 'csdn', id: p.id, title: p.displayTitle, href: `/csdn/${p.id}/` })),
+  ...allRepos.map((r) => ({ label: '仓库', kind: 'repo', id: r.name, title: r.name, href: `/github/${r.name}/` })),
+];
+
+const onSale = notes.filter((n) => n.status !== 'removed').length;
+const pool = {
+  total: destinations.length,
+  articles: getArticles().length,
+  notes: onSale,
+  csdn: csdnPosts.length,
+  repos: allRepos.length,
+};
+
+const pagesJson = JSON.stringify({ anchors, destinations, pool }).replace(/</g, '\\u003c');
+const lakesJson = JSON.stringify(lakes).replace(/</g, '\\u003c');
+const archiveIndex = buildArchiveRecords({
+  removedNotes: notes.filter((n) => n.status === 'removed'),
+  excludedIds,
+  filteredRepos,
+  csdnPosts,
+  snapshotYear: 2026,
+}).map((r) => ({ originalId: r.originalId, title: r.title, aliases: r.aliases }));
+const archiveJson = JSON.stringify(archiveIndex).replace(/</g, '\\u003c');
+
+// 「湖心石琴」：六块岸石的音名与岸石坐标（1200×620 画布坐标系）。
+// 每块岸石摆在对应岸点（.lost-dot）附近、但避开岸点外接框（含悬停展开的 label）、
+// 地标剪影、罗盘 (1110,72)、断点 (628,268) 与刻度文字；实测 1440/1280/960/820/390 均零重叠。
+// SSR 直接渲染为原生 <button>，禁 JS 时也完整可见，Tab 与焦点环天然可用。
+const stoneChimeKeys = [
+  { note: '宫', labelNote: '宫', western: 'C4', stoneX: 242, stoneY: 266 },
+  { note: '商', labelNote: '商', western: 'D4', stoneX: 499, stoneY: 154 },
+  { note: '角', labelNote: '角', western: 'E4', stoneX: 871, stoneY: 198 },
+  { note: '徵', labelNote: '徵', western: 'G4', stoneX: 859, stoneY: 411 },
+  { note: '羽', labelNote: '羽', western: 'A4', stoneX: 343, stoneY: 490 },
+  { note: '宫', labelNote: '高宫', western: 'C5', stoneX: 73, stoneY: 355 },
+];
+---
+<BaseLayout
+  title="404 · 没有这个坐标"
+  description="这个坐标上没有内容。拨开利耶尼亚的雾，从湖岸的六个方向重新出发。"
+  ogImage="/og/default.png"
+  noindex
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <div class="lost">
+    <section class="lost-panel" aria-labelledby="lost-index-title">
+      <div class="lost-index">
+        <div class="lost-index-head">
+          <span class="lost-index-code">LOST / 迷失指数</span>
+          <span class="lost-index-title" id="lost-index-title">你输入的路径</span>
+        </div>
+        <div class="lost-index-body">
+          <code class="lost-index-path" id="lost-path">/</code>
+          <div class="lost-index-meter" aria-hidden="true">
+            <span class="lost-index-meter-fill" id="lost-meter-fill"></span>
+          </div>
+          <div class="lost-index-read">
+            <span class="lost-index-score" id="lost-score">—</span>
+            <span class="lost-index-verdict" id="lost-verdict">正在对岸线进行比对…</span>
+          </div>
+          <p class="lost-index-guess" id="lost-guess" role="status" aria-live="polite">先别急，我在本地数据里找找有没有相近的入口。</p>
+          <p id="lost-archive-hint" class="lost-memory-hint lost-archive-hint" hidden><span>这条坐标它来过，只是后来沉下去了。</span><a id="lost-archive-link" href="/lost-and-found/">去失物招领看看 →</a></p>
+          <div class="lost-index-actions">
+            <a class="btn lost-btn" id="lost-suggest" href="/" hidden>去最近的那条路 →</a>
+            <a class="btn secondary lost-btn" href="/search/">去检索台</a>
+            <a class="lost-memory-lf-link" href="/lost-and-found/">去失物招领问一句</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="lost-actions">
+        <button class="btn lost-btn lost-draw" id="lk-draw" type="button">
+          <span class="lost-draw-label">让湖掷一次</span>
+          <span class="lost-draw-arrow" aria-hidden="true">→</span>
+        </button>
+        <span class="lk-status kicker" id="lk-status" role="status" aria-live="polite">
+          还没掷。岸边有 {pool.articles} 篇长文、{pool.notes} 条在售笔记、{pool.csdn} 道刷题和 {pool.repos} 个仓库。
+        </span>
+      </div>
+      <p class="lost-draw-result" id="lost-draw-result" aria-live="polite"></p>
+    </section>
+
+    <section class="lost-stage" aria-labelledby="lost-title">
+      <div class="lost-atmo" aria-hidden="true"></div>
+
+      <header class="lost-head">
+        <p class="lost-eyebrow">
+          <span class="lost-eyebrow-code">404 / OUT OF COORDINATES</span>
+          <span class="lost-eyebrow-rule" aria-hidden="true"></span>
+          <span>湖面之外 · 没有路标的地方</span>
+        </p>
+        <h1 id="lost-title" class="lost-title">
+          <span class="lost-title-code" aria-hidden="true">404</span>
+          <span class="lost-title-zh">没有这个坐标</span>
+        </h1>
+        <p class="lost-lead">
+          利耶尼亚的雾会把路悄悄挪走。这个坐标不在湖里——但湖一直都在。拨开雾，挑一个岸边，或者让湖替你选一条路。
+        </p>
+      </header>
+
+      <div class="lost-canvas">
+        <svg class="lost-map" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+          <defs>
+            <radialGradient id="lost-lake-fill" cx="50%" cy="46%" r="62%">
+              <stop offset="0%" stop-color="#1a3a60" />
+              <stop offset="55%" stop-color="#0f2642" />
+              <stop offset="100%" stop-color="#081524" />
+            </radialGradient>
+            <linearGradient id="lost-route-fade" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#9fe0ff" stop-opacity="0" />
+              <stop offset="16%" stop-color="#9fe0ff" stop-opacity=".9" />
+              <stop offset="84%" stop-color="#9fe0ff" stop-opacity=".9" />
+              <stop offset="100%" stop-color="#9fe0ff" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="lost-land-top" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#122a44" />
+              <stop offset="100%" stop-color="#0a1d33" />
+            </linearGradient>
+            <linearGradient id="lost-land-bottom" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0c2038" />
+              <stop offset="100%" stop-color="#0a1b2f" />
+            </linearGradient>
+            <radialGradient id="lost-mark-ring" cx="50%" cy="50%" r="50%">
+              <stop offset="60%" stop-color="#9fe0ff" stop-opacity="0" />
+              <stop offset="100%" stop-color="#9fe0ff" stop-opacity=".35" />
+            </radialGradient>
+            <pattern id="lost-depth" width="44" height="44" patternUnits="userSpaceOnUse">
+              <path d="M0 22h10M34 22h10M22 0v10M22 34v10" stroke="#7fb6df" stroke-opacity=".2" stroke-width="1" fill="none" />
+            </pattern>
+            <pattern id="lost-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2="8" stroke="#7fb6df" stroke-opacity=".16" stroke-width="1" />
+            </pattern>
+          </defs>
+
+          <!-- 湖床 -->
+          <rect x="0" y="0" width="1200" height="620" fill="url(#lost-lake-fill)" />
+          <rect x="0" y="0" width="1200" height="620" fill="url(#lost-depth)" opacity=".55" />
+
+          <!-- 等深线：围绕湖心一圈圈退开的细线 -->
+          <g class="lost-contours">
+            <ellipse cx="640" cy="330" rx="520" ry="250" />
+            <ellipse cx="640" cy="330" rx="440" ry="205" />
+            <ellipse cx="640" cy="330" rx="360" ry="162" />
+            <ellipse cx="640" cy="330" rx="278" ry="120" />
+            <ellipse cx="640" cy="330" rx="196" ry="80" />
+          </g>
+
+          <!-- 上岸与下岸：地形块 + 描边 + 岸上斜线 -->
+          <path class="lost-shore lost-shore-top" d="M-20 86 C 70 56 190 40 320 62 C 440 82 520 60 640 40 C 760 20 900 26 1010 60 C 1100 88 1170 118 1220 150 L1220 -20 L-20 -20 Z" />
+          <path class="lost-shore lost-shore-bottom" d="M-20 566 C 80 596 190 600 300 572 C 400 548 520 596 640 600 C 760 604 880 572 1000 576 C 1110 580 1180 560 1220 536 L1220 640 L-20 640 Z" />
+          <path class="lost-hatch-top" d="M-20 86 C 70 56 190 40 320 62 C 440 82 520 60 640 40 C 760 20 900 26 1010 60 C 1100 88 1170 118 1220 150 L1220 110 C 1170 80 1100 50 1010 26 C 900 -6 760 0 640 14 C 520 30 440 46 320 28 C 190 8 70 24 -20 56 Z" />
+          <path class="lost-hatch-bottom" d="M-20 566 C 80 596 190 600 300 572 C 400 548 520 596 640 600 C 760 604 880 572 1000 576 C 1110 580 1180 560 1220 536 L1220 580 C 1180 604 1110 620 1000 614 C 880 610 760 640 640 636 C 520 632 400 588 300 612 C 190 640 80 636 -20 606 Z" />
+          <path class="lost-shore-line" d="M-20 86 C 70 56 190 40 320 62 C 440 82 520 60 640 40 C 760 20 900 26 1010 60 C 1100 88 1170 118 1220 150" />
+          <path class="lost-shore-line" d="M-20 566 C 80 596 190 600 300 572 C 400 548 520 596 640 600 C 760 604 880 572 1000 576 C 1110 580 1180 560 1220 536" />
+
+          <!-- 岸上地标剪影：西岸的塔、东岸的桥桩、北岸的浮岛 -->
+          <g class="lost-landmark">
+            <path d="M148 118 L148 74 L156 74 L156 62 L164 62 L164 50 L172 50 L172 38 L178 30 L184 38 L184 50 L192 50 L192 62 L200 62 L200 74 L208 74 L208 118 Z" />
+            <path d="M958 452 L958 420 L966 420 L966 410 L972 410 L972 400 L978 400 L978 410 L984 410 L984 420 L992 420 L992 452 Z" />
+            <path d="M600 74 C 604 58 616 50 628 52 C 640 54 648 64 646 74 Z" />
+          </g>
+
+          <!-- 静水纹 -->
+          <g class="lost-ripples">
+            <path d="M330 300 C 420 272 520 274 600 296" />
+            <path d="M760 356 C 830 340 900 342 960 360" />
+            <path d="M450 468 C 520 452 580 458 630 476" />
+            <path d="M210 236 C 280 214 370 212 440 228" />
+            <path d="M780 200 C 850 184 920 186 980 202" />
+          </g>
+
+          <!-- 坐标刻度：底边与左边的刻度尺 -->
+          <g class="lost-ruler">
+            <path d="M40 612 H1160" />
+            <path d="M40 612 v-8 M160 612 v-4 M280 612 v-8 M400 612 v-4 M520 612 v-8 M640 612 v-4 M760 612 v-8 M880 612 v-4 M1000 612 v-8 M1120 612 v-4" />
+            <path d="M24 40 V588" />
+            <path d="M18 40 h6 M20 150 h4 M18 260 h6 M20 370 h4 M18 480 h6 M20 590 h4" />
+            <text x="40" y="34">W / 0°</text>
+            <text x="1120" y="34" text-anchor="end">E / 180°</text>
+            <text x="32" y="30" text-anchor="end" dy="0">N</text>
+          </g>
+
+          <!-- 被雾切断的航道：一条虚线，越往两端越淡 -->
+          <path class="lost-route" d="M-30 330 C 140 296 300 372 430 348 C 520 332 540 262 628 268 C 716 274 724 350 812 360 C 900 370 1010 318 1230 292" />
+          <path class="lost-route-dash" d="M-30 330 C 140 296 300 372 430 348 C 520 332 540 262 628 268 C 716 274 724 350 812 360 C 900 370 1010 318 1230 292" />
+
+          <!-- 航标：沿航道几处小浮标 -->
+          <g class="lost-buoys">
+            <circle cx="300" cy="352" r="3" />
+            <circle cx="430" cy="348" r="3" />
+            <circle cx="812" cy="360" r="3" />
+            <circle cx="960" cy="330" r="3" />
+          </g>
+
+          <!-- 断点：航道上失败的坐标 -->
+          <g class="lost-break" transform="translate(628 268)">
+            <circle r="30" fill="url(#lost-mark-ring)" />
+            <circle r="9" />
+            <path d="M-16 -16 L16 16 M16 -16 L-16 16" />
+          </g>
+
+          <!-- 罗盘：湖的方位 -->
+          <g class="lost-compass" transform="translate(1110 72)">
+            <circle r="24" />
+            <path d="M0 -16 L4.5 0 L0 16 L-4.5 0 Z" />
+            <path d="M-16 0 L0 -4.5 L16 0 L0 4.5 Z" />
+            <text x="0" y="-32" text-anchor="middle">N</text>
+          </g>
+        </svg>
+
+        <div class="lost-memory-fx" id="lost-memory-fx" aria-hidden="true">
+          <div class="lost-memory-mist"></div>
+          <div class="lost-weather-ripples"></div>
+          <div class="lost-weather-rain"></div>
+          <div class="lost-weather-snow"></div>
+          <div class="lost-memory-moonlight"></div>
+        </div>
+
+        <div class="lost-dots" id="lost-dots" role="group" aria-label="湖岸上的六个方向坐标"><!-- 六个坐标点由脚本按 lakes 数据渲染 --></div>
+
+        <div class="lost-stones" role="group" aria-label="湖心石琴：六块岸石">
+          {stoneChimeKeys.map((stone, i) => (
+            <div
+              class="lost-stone-slot"
+              style={`left:${(stone.stoneX / 1200) * 100}%;top:${(stone.stoneY / 620) * 100}%`}
+            >
+              <button
+                type="button"
+                class="stone-chime-key lost-stone"
+                data-stone-note={i}
+                aria-label={`湖心石琴：${stone.labelNote}（${stone.western}），点击弹奏`}
+              >{stone.note}</button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="lost-status" aria-hidden="true">
+        <span class="lost-status-dot"></span>
+        <span id="lost-readout">当前位置未知 · 正在读你的路径…</span>
+      </div>
+      <div class="lost-chime-bar">
+        <p class="lost-chime-hint">岸边的六块石头会响：点一块，或者按 <kbd>m</kbd> 敲五声音阶。</p>
+        <span class="stone-chime-status lost-chime-status" data-stone-status aria-live="polite">湖心石琴 · 待一声</span>
+      </div>
+      <p class="lost-memory-note" id="lost-memory-note" role="status"></p>
+    </section>
+
+    <section class="lost-coords" aria-labelledby="lk-title">
+      <div class="lost-coords-head">
+        <div>
+          <span class="lost-index-code">LAKE / 湖的坐标</span>
+          <h2 id="lk-title">六个方向，六条岸线</h2>
+        </div>
+        <p class="lost-coords-note">点一格就到对应的方向页；每一格都是湖的一部分，不是贴上去的告示牌。</p>
+      </div>
+      <ul class="lost-coord-grid" role="list">
+        {lakes.map((lake) => (
+          <li>
+            <a
+              class="lost-coord"
+              href={lake.href}
+              style={`--lk-color:${lake.color};--lk-tint:${lake.light}`}
+              data-code={lake.code}
+            >
+              <span class="lost-coord-top">
+                <span class="lost-coord-code">{lake.code}</span>
+                <span class="lost-coord-no" aria-hidden="true">{lake.index}</span>
+              </span>
+              <span class="lost-coord-name">{lake.name}</span>
+              <span class="lost-coord-meta">{lake.notes} 份笔记</span>
+              <span class="lost-coord-go" aria-hidden="true">→</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <footer class="lost-foot">
+      <div class="lost-foot-links">
+        <a href="/">回到首页</a>
+        <a href="/search/">全站检索</a>
+        <a href="/notes/">全部笔记</a>
+        <a href="/github/">更多仓库</a>
+        <a href="/articles/">原创长文</a>
+        <a href="/timeline/">时间线</a>
+      </div>
+      <p class="lost-foot-meta">{site.name} · {site.tagline} · 按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 也可以打开命令行</p>
+    </footer>
+  </div>
+</BaseLayout>
+
+<script type="application/json" id="lost-data" set:html={pagesJson}></script>
+<script type="application/json" id="lost-lakes" set:html={lakesJson}></script>
+<script type="application/json" id="lost-archive-data" set:html={archiveJson}></script>
+<script>
+  import type { ShelfKind } from '../scripts/shelf';
+  import { initStoneChime } from '../lib/stone-chime';
+  import { computeMoon, fetchLakeWeather, HUNAN_CITIES } from '../lib/weather-moon';
+  import { getEggs } from '../lib/easter-eggs';
+  import { findLostRecords, type ArchiveRecord } from '../lib/lost-found';
+
+  // 湖心石琴：共享模块内部用 document 委托处理点击与 m 键，并自行处理输入框/命令行/修饰键让位。
+  initStoneChime();
+
+  const lakes = JSON.parse(document.getElementById('lost-lakes')?.textContent || '[]') as Array<{
+    code: string; name: string; section: string; sectionName: string; x: number; y: number; color: string; light: string; href: string; notes: number; index: string;
+  }>;
+  const data = JSON.parse(document.getElementById('lost-data')?.textContent || '{}') as {
+    anchors: Array<{ label: string; href: string; terms: string[] }>;
+    destinations: Array<{ label: string; kind: string; id: string; title: string; href: string }>;
+    pool: { total: number; articles: number; notes: number; csdn: number; repos: number };
+  };
+  const anchors = data.anchors ?? [];
+  const destinations = data.destinations ?? [];
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  // 畸形百分号路径（如 /%E0%A4%A）会让 decodeURIComponent 抛 URIError，安全解码失败时退回原串。
+  function safeDecodePath(p: string): string {
+    try { return decodeURIComponent(p); } catch { return p; }
+  }
+
+  // 本地记录（localStorage 可被篡改）里的链接只接受站内相对路径，挡住 javascript: / 协议相对等危险地址。
+  function isSafeLocalHref(href: string): boolean {
+    return href.startsWith('/') && !href.startsWith('//') && !/^javascript:/i.test(href) && !href.includes('\\');
+  }
+
+  // —— 六个坐标点：用真实色标画在湖岸上，和下方的卡片一一对应 ——
+  const dots = $('lost-dots');
+  if (dots) {
+    // 用与 viewBox 一致的百分比定位，保证任何缩放下坐标点都贴在岸线上
+    for (const lake of lakes) {
+      const dot = document.createElement('a');
+      dot.className = 'lost-dot';
+      dot.href = lake.href;
+      dot.dataset.code = lake.code;
+      dot.style.left = `${(lake.x / 1200) * 100}%`;
+      dot.style.top = `${(lake.y / 620) * 100}%`;
+      dot.style.setProperty('--dot-color', lake.color);
+      dot.setAttribute('aria-label', `${lake.code} · ${lake.name} · ${lake.notes} 份笔记`);
+      const pin = document.createElement('span');
+      pin.className = 'lost-dot-pin';
+      pin.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.className = 'lost-dot-label';
+      label.textContent = `${lake.code} · ${lake.name}`;
+      dot.append(pin, label);
+      dot.addEventListener('mouseenter', () => highlightCoords(lake.code, true));
+      dot.addEventListener('mouseleave', () => highlightCoords(lake.code, false));
+      dot.addEventListener('focus', () => highlightCoords(lake.code, true));
+      dot.addEventListener('blur', () => highlightCoords(lake.code, false));
+      dots.appendChild(dot);
+      // 悬停岸点同步高亮下面的坐标卡（以及反方向）
+      const card = document.querySelector<HTMLElement>(`.lost-coord[data-code="${lake.code}"]`);
+      card?.addEventListener('mouseenter', () => dot.classList.add('is-on'));
+      card?.addEventListener('mouseleave', () => dot.classList.remove('is-on'));
+    }
+  }
+
+  function highlightCoords(code: string, on: boolean) {
+    document.querySelectorAll<HTMLElement>(`.lost-coord[data-code="${code}"]`).forEach((el) => {
+      el.classList.toggle('is-on', on);
+    });
+  }
+
+  // —— 迷失指数：把请求路径和站内入口做一次本地比对 ——
+  const pathLabel = $('lost-path');
+  const scoreEl = $('lost-score');
+  const verdictEl = $('lost-verdict');
+  const guessEl = $('lost-guess');
+  const meterFill = $('lost-meter-fill');
+  const suggest = $('lost-suggest') as HTMLAnchorElement | null;
+  const readout = $('lost-readout');
+  const rawPath = location.pathname + location.search;
+  if (pathLabel) pathLabel.textContent = rawPath.length > 48 ? `${rawPath.slice(0, 45)}…` : rawPath;
+  const pathSlug = safeDecodePath(location.pathname).toLowerCase().replace(/\/+$/, '').split('/').filter(Boolean).pop() ?? '';
+  const depth = location.pathname.split('/').filter(Boolean).length;
+
+  // 本地已读记录里有没有这个路径？有的话直接接住。
+  let localHit: { label: string; title: string; href: string } | null = null;
+  try {
+    for (const key of ['liyenia-read-v1', 'liyenia-shelf-v1']) {
+      const list = JSON.parse(localStorage.getItem(key) || '[]') as Array<{ url?: string; title?: string; kind?: string }>;
+      const hit = Array.isArray(list)
+        ? list.find((item) => item && typeof item.url === 'string' && isSafeLocalHref(item.url) && item.url.replace(/\/+$/, '') === location.pathname.replace(/\/+$/, ''))
+        : undefined;
+      if (hit) {
+        localHit = { label: '本地记录', title: hit.title || hit.url || '', href: hit.url || '/' };
+        break;
+      }
+    }
+  } catch { /* localStorage 不可用就跳过 */ }
+
+  // 词根匹配：路径里任意一段命中 anchors 的 terms，就给一个指向。
+  const guessHit = pathSlug
+    ? anchors
+      .map((a) => ({ ...a, hits: a.terms.filter((t) => pathSlug === t || pathSlug.includes(t) || t.includes(pathSlug)).length }))
+      .filter((a) => a.hits > 0)
+      .sort((a, b) => b.hits - a.hits)[0] ?? null
+    : null;
+
+  // 迷失指数：路径越深越迷（0~1），本地有对应内容时降低分数。
+  const score = localHit ? 32 : Math.min(94, 64 + depth * 7 + Math.min(18, pathSlug.length));
+  if (scoreEl) scoreEl.textContent = String(score);
+  if (meterFill) meterFill.style.width = `${score}%`;
+  if (verdictEl) {
+    verdictEl.textContent = localHit
+      ? '本地还留着这个坐标的痕迹'
+      : pathSlug
+        ? `雾里没有「${pathSlug}」这块石碑`
+        : '路径里没留下任何坐标';
+  }
+  if (readout) readout.textContent = `${rawPath} · 迷失指数 ${score}${localHit ? ' · 本地有记录' : ''}`;
+
+  if (localHit) {
+    if (guessEl) guessEl.textContent = `上次你在这里看过「${localHit.title}」。点下面回到它。`;
+    if (suggest) {
+      suggest.hidden = false;
+      suggest.href = localHit.href;
+      suggest.textContent = `回到「${localHit.title}」 →`;
+    }
+  } else if (guessHit) {
+    if (guessEl) guessEl.textContent = `看着像在找「${guessHit.label}」；湖里确实有这条岸线。`;
+    if (suggest) {
+      suggest.hidden = false;
+      suggest.href = guessHit.href;
+      suggest.textContent = `去「${guessHit.label}」 →`;
+    }
+  } else if (pathSlug) {
+    if (guessEl) guessEl.textContent = '找不到相近的岸。可以在这里掷一次，或者让下面的六个坐标带你走。';
+  }
+
+  // —— 让湖掷一次：在站内真实内容里随机抽一条；结果链接可直接打开，再掷一次替换结果 ——
+  const drawBtn = $('lk-draw') as HTMLButtonElement | null;
+  const drawStatus = $('lk-status');
+  const drawResult = $('lost-draw-result');
+  let lastIndex = -1;
+  let flashing: HTMLElement | null = null;
+  let sparkTimer = 0;
+
+  if (drawBtn && drawStatus && destinations.length) {
+    drawBtn.addEventListener('click', () => {
+      // 优先在还没读过的条目里抽；全读过了再回到全部。
+      const readKeys = new Set<string>();
+      try {
+        const list = JSON.parse(localStorage.getItem('liyenia-read-v1') || '[]');
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (item && typeof item.kind === 'string' && typeof item.id === 'string') readKeys.add(`${item.kind}:${item.id}`);
+          }
+        }
+      } catch {}
+      const fresh = destinations.filter((d) => !readKeys.has(`${d.kind}:${d.id}`));
+      const pool = fresh.length ? fresh : destinations;
+      let index = Math.floor(Math.random() * pool.length);
+      if (pool.length > 1 && index === lastIndex) index = (index + 1) % pool.length;
+      lastIndex = index;
+      const pick = pool[index];
+      // 微光：落在一个随机岸点上（只是视觉上的落点，与条目无关）
+      const lake = lakes[Math.floor(Math.random() * lakes.length)];
+      const dot = lake ? document.querySelector<HTMLElement>(`.lost-dot[data-code="${lake.code}"]`) : null;
+      if (flashing && flashing !== dot) flashing.classList.remove('is-lit');
+      if (dot) {
+        dot.classList.add('is-lit');
+        flashing = dot;
+        window.clearTimeout(sparkTimer);
+        sparkTimer = window.setTimeout(() => { dot.classList.remove('is-lit'); }, 1800);
+        if (!reduceMotion) {
+          dot.querySelector('.lost-spark')?.remove();
+          const spark = document.createElement('span');
+          spark.className = 'lost-spark';
+          spark.setAttribute('aria-hidden', 'true');
+          spark.addEventListener('animationend', () => spark.remove());
+          dot.appendChild(spark);
+        }
+      }
+      drawStatus.textContent = `湖面闪过一次微光，指向「${pick.label} · ${pick.title}」${fresh.length ? '（优先抽了还没读过的）' : '（都读过了，随机回到全部）'}。`;
+      if (drawResult) {
+        drawResult.replaceChildren();
+        const a = document.createElement('a');
+        a.className = 'lost-draw-link';
+        a.href = pick.href;
+        a.textContent = `去「${pick.label} · ${pick.title}」 →`;
+        drawResult.append(a);
+      }
+      const label = drawBtn.querySelector('.lost-draw-label');
+      if (label) label.textContent = '再掷一次';
+      drawBtn.dataset.drawn = '1';
+    });
+  }
+
+  // 鼠标与键盘的悬停高亮：岸点 ↔ 坐标卡双向同步
+  document.querySelectorAll<HTMLElement>('.lost-coord').forEach((card) => {
+    const code = card.dataset.code || '';
+    card.addEventListener('focus', () => {
+      document.querySelector<HTMLElement>(`.lost-dot[data-code="${code}"]`)?.classList.add('is-on');
+    });
+    card.addEventListener('blur', () => {
+      document.querySelector<HTMLElement>(`.lost-dot[data-code="${code}"]`)?.classList.remove('is-on');
+    });
+  });
+
+  // ===== 让 404 的水纹记住你（纯增量层：只追加 class 与独立节点，不改上方石琴、掷一次与迷失指数逻辑） =====
+  (() => {
+    const stage = document.querySelector<HTMLElement>('.lost-stage');
+    const noteEl = $('lost-memory-note');
+    const archiveHint = $('lost-archive-hint');
+    const archiveLink = $('lost-archive-link') as HTMLAnchorElement | null;
+    const MEMORY_KEY = 'liyenia-404-last-v1';
+    const LAST_SECTION_KEY = 'liyenia-last-section';
+    const WEATHER_CITY_KEY = 'liyenia-weather-city';
+    const FOOTPRINT_ARIA_SUFFIX = '，你上次从这个方向进来过';
+
+    interface MemorySnapshot {
+      moonName: string;
+      isFull: boolean;
+      weatherKind: string | null;
+      weatherLabel: string | null;
+      temp: number | null;
+      cityName: string | null;
+      section: string | null;
+      at: number;
+    }
+
+    function safeLocalGet(key: string): string | null {
+      try { return localStorage.getItem(key); } catch { return null; }
+    }
+
+    function readValidSection(raw: string | null): string | null {
+      if (!raw) return null;
+      const v = raw.trim();
+      return lakes.some((l) => l.section === v) ? v : null;
+    }
+
+    function readLastSnapshot(): MemorySnapshot | null {
+      const raw = safeLocalGet(MEMORY_KEY);
+      if (!raw) return null;
+      try {
+        const p = JSON.parse(raw) as Partial<MemorySnapshot> | null;
+        if (!p || typeof p !== 'object' || typeof p.moonName !== 'string' || typeof p.isFull !== 'boolean') return null;
+        return {
+          moonName: p.moonName,
+          isFull: p.isFull,
+          weatherKind: typeof p.weatherKind === 'string' ? p.weatherKind : null,
+          weatherLabel: typeof p.weatherLabel === 'string' ? p.weatherLabel : null,
+          temp: typeof p.temp === 'number' && Number.isFinite(p.temp) ? p.temp : null,
+          cityName: typeof p.cityName === 'string' ? p.cityName : null,
+          section: typeof p.section === 'string' ? p.section : null,
+          at: typeof p.at === 'number' && Number.isFinite(p.at) ? p.at : 0,
+        };
+      } catch { return null; }
+    }
+
+    // 1. 岸点淡脚印：在 dots 循环渲染完之后调用，::after 外环不改变 .lost-dot 自身外接框
+    function applyFootprints(sectionSlug: string | null): void {
+      document.querySelectorAll<HTMLElement>('.lost-dot.is-footprint').forEach((el) => {
+        el.classList.remove('is-footprint');
+        const label = el.getAttribute('aria-label') || '';
+        if (label.endsWith(FOOTPRINT_ARIA_SUFFIX)) el.setAttribute('aria-label', label.slice(0, -FOOTPRINT_ARIA_SUFFIX.length));
+      });
+      document.querySelectorAll<HTMLElement>('.lost-coord.is-footprint').forEach((el) => el.classList.remove('is-footprint'));
+      document.querySelectorAll('.lost-memory-footprint').forEach((el) => el.remove());
+      if (!sectionSlug) return;
+      const lake = lakes.find((l) => l.section === sectionSlug);
+      if (!lake) return;
+      const dot = document.querySelector<HTMLElement>(`.lost-dot[data-code="${lake.code}"]`);
+      if (dot) {
+        dot.classList.add('is-footprint');
+        const label = dot.getAttribute('aria-label') || '';
+        if (!label.includes(FOOTPRINT_ARIA_SUFFIX)) dot.setAttribute('aria-label', label + FOOTPRINT_ARIA_SUFFIX);
+      }
+      const card = document.querySelector<HTMLElement>(`.lost-coord[data-code="${lake.code}"]`);
+      if (card) {
+        card.classList.add('is-footprint');
+        if (!card.querySelector('.lost-memory-footprint')) {
+          const tag = document.createElement('span');
+          tag.className = 'lost-memory-footprint lost-footprint-tag';
+          tag.textContent = '上次来处';
+          card.appendChild(tag);
+        }
+      }
+    }
+
+    const currentSection = readValidSection(safeLocalGet(LAST_SECTION_KEY));
+    applyFootprints(currentSection);
+
+    // 2. 404 自动接住死信：只认精确编号 / 原路径 / 末段编号 / 完整原名，不用模糊子串乱猜
+    let archiveRecords: ArchiveRecord[] = [];
+    try {
+      const parsed = JSON.parse(document.getElementById('lost-archive-data')?.textContent || '[]');
+      if (Array.isArray(parsed)) archiveRecords = parsed as ArchiveRecord[];
+    } catch { archiveRecords = []; }
+    if (archiveHint && archiveLink && archiveRecords.length) {
+      try {
+        const decodedPath = safeDecodePath(location.pathname);
+        const { exact } = findLostRecords(decodedPath, archiveRecords);
+        if (exact.length > 0) {
+          archiveLink.href = `/lost-and-found/?q=${encodeURIComponent(exact[0].originalId)}`;
+          archiveHint.hidden = false;
+        }
+      } catch { /* 匹配异常时保持 hidden，不影响 404 其它功能 */ }
+    }
+
+    // 3. 月相（纯本地立算，不依赖天气网络）
+    const moon = computeMoon();
+    if (moon.isFull && stage) stage.classList.add('is-full-moon');
+
+    const last = readLastSnapshot();
+    const noteSection = currentSection || (last ? readValidSection(last.section) : null);
+
+    function directionSentence(secSlug: string | null): string {
+      if (!secSlug) return '';
+      const lk = lakes.find((l) => l.section === secSlug);
+      const name = lk ? lk.sectionName || lk.name : secSlug;
+      return `上次你从「${name}」的方向进来过，岸点留着你的淡脚印。`;
+    }
+
+    function tempPart(temp: number | null): string {
+      return temp !== null ? ` ${temp}°C` : '';
+    }
+
+    function isRainKind(kind: string | null | undefined): boolean {
+      return kind === 'rain' || kind === 'storm';
+    }
+
+    function composeFinalNote(snap: MemorySnapshot, prev: MemorySnapshot | null, secSlug: string | null): string {
+      const hasWeather = Boolean(snap.weatherKind && snap.weatherLabel);
+      let core = '';
+
+      if (!prev) {
+        core = hasWeather
+          ? `这次路过：${snap.cityName ?? ''}${snap.weatherLabel}${tempPart(snap.temp)} · ${snap.moonName}。湖会把今晚记下来。`
+          : `这次路过，今晚是${snap.moonName}。湖会把今晚记下来。`;
+        const eggs = getEggs();
+        if (eggs.includes('stone-chime')) {
+          core = core.replace('。湖会把今晚记下来。', '。岸石认得你，按 m 还会响。湖会把今晚记下来。');
+        }
+      } else {
+        const prevHasWeather = Boolean(prev.weatherKind && prev.weatherLabel);
+        if (prev.isFull && snap.isFull) {
+          core = '你上次来也是满月，湖岸还是亮着的。';
+        } else if (prev.isFull || snap.isFull) {
+          core = `上次你来这里时是${prev.moonName}，今晚是${snap.moonName}。`;
+        } else if (prevHasWeather && hasWeather) {
+          const prevRain = isRainKind(prev.weatherKind);
+          const curRain = isRainKind(snap.weatherKind);
+          if (prevRain && curRain) {
+            core = '和上次你来时一样，湖上还是在下雨。';
+          } else if (prevRain && snap.weatherKind === 'clear') {
+            core = `上次你来这里时是雨天（${prev.weatherLabel}${tempPart(prev.temp)}），这次放晴了。`;
+          } else if (prevRain) {
+            core = `上次你来这里时是雨天（${prev.weatherLabel}${tempPart(prev.temp)}），这次是${snap.weatherLabel}。`;
+          } else if (curRain) {
+            core = `上次你来这里时是${prev.weatherLabel}，这次下起雨了。`;
+          } else if (prev.weatherKind === snap.weatherKind && prev.weatherLabel === snap.weatherLabel) {
+            core = `和上次你来时一样，湖上还是${snap.weatherLabel}。`;
+          } else {
+            core = `上次你来这里时是${prev.weatherLabel}，这次是${snap.weatherLabel}。`;
+          }
+        } else if (!prevHasWeather) {
+          core = `上次你来时月亮是${prev.moonName}，这次是${snap.moonName}。`;
+        } else {
+          core = `上次你来这里时是${prev.weatherLabel}，这次天气躲进雾里没报到，今晚是${snap.moonName}。`;
+        }
+      }
+
+      return `${core}${directionSentence(secSlug)}`;
+    }
+
+    // 天气拉取前的瞬时文案（同样含「记下」，天气返回后替换为完整对比句）
+    if (noteEl) {
+      if (!last) {
+        noteEl.textContent = `这次路过，今晚是${moon.name}。湖会把今晚记下来。`;
+      } else {
+        noteEl.textContent = `湖还记得这台设备，正在核对今晚的天气与月相。${directionSentence(noteSection)}`;
+      }
+    }
+
+    // 滚出视口暂停装饰动画
+    if (stage && typeof IntersectionObserver !== 'undefined') {
+      const io = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.target === stage) stage.classList.toggle('is-offscreen', !entry.isIntersecting || document.hidden);
+        }
+      }, { threshold: 0.02 });
+      io.observe(stage);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stage.classList.add('is-offscreen');
+      });
+    }
+
+    let cityId = 'changsha';
+    try {
+      const savedCity = safeLocalGet(WEATHER_CITY_KEY);
+      if (savedCity && HUNAN_CITIES.some((c) => c.id === savedCity)) cityId = savedCity;
+    } catch { /* 忽略本地存储异常，默认长沙 */ }
+
+    fetchLakeWeather(cityId).catch(() => null).then((weather) => {
+      if (stage) {
+        stage.classList.remove('is-rainy', 'is-snowy', 'is-foggy');
+        if (weather) {
+          if (weather.kind === 'rain' || weather.kind === 'storm') stage.classList.add('is-rainy');
+          else if (weather.kind === 'snow') stage.classList.add('is-snowy');
+          else if (weather.kind === 'fog') stage.classList.add('is-foggy');
+        }
+      }
+      const snap: MemorySnapshot = {
+        moonName: moon.name,
+        isFull: moon.isFull,
+        weatherKind: weather ? weather.kind : null,
+        weatherLabel: weather ? weather.label : null,
+        temp: weather ? weather.temperature : null,
+        cityName: weather ? weather.cityName : null,
+        section: currentSection,
+        at: Date.now(),
+      };
+      if (noteEl) noteEl.textContent = composeFinalNote(snap, last, noteSection);
+      try { localStorage.setItem(MEMORY_KEY, JSON.stringify(snap)); } catch { /* 存储不可用时静默 */ }
+    });
+  })();
+
+  void (null as unknown as ShelfKind);
+</script>
