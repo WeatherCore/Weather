@@ -1,0 +1,48 @@
+/* src/styles/stone-chime.css
+   湖心石琴共用样式：六块岸石的击键反馈与状态读数。位置由各页面（404 / 总图）用 left/top 决定。 */
+.stone-chime-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(159, 224, 255, .58);
+  border-radius: 46% 54% 42% 58% / 58% 42% 58% 42%;
+  background: rgba(10, 28, 48, .92);
+  color: #eaf3ff;
+  font-family: var(--serif, "Songti SC", serif);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(4, 12, 22, .6);
+  transition: transform .16s ease, background-color .16s ease, border-color .16s ease;
+  touch-action: manipulation;
+}
+.stone-chime-key:hover {
+  border-color: #9fe0ff;
+  background: rgba(24, 58, 92, .96);
+  transform: translateY(-1px);
+}
+.stone-chime-key:active { transform: translateY(1px); }
+.stone-chime-key:focus-visible {
+  outline: 2px solid #9fe0ff;
+  outline-offset: 3px;
+}
+.stone-chime-key.is-struck {
+  background: #9fe0ff;
+  border-color: #eaf3ff;
+  color: #081524;
+  box-shadow: 0 0 0 5px rgba(159, 224, 255, .22);
+  transform: translateY(1px);
+}
+.stone-chime-status {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  color: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stone-chime-key { transition: none; }
+  .stone-chime-key:hover, .stone-chime-key.is-struck, .stone-chime-key:active { transform: none; }
+}
