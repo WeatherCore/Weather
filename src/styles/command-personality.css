@@ -1,0 +1,46 @@
+/* src/styles/command-personality.css
+   命令行的「湖性格」样式：只服务命令行输出，新增类名统一 cmd-p- 前缀，不改 global.css。 */
+
+/* 对齐面板宽度契约：窄屏 global.css 的 94vw 也不盖掉 min(640px, 92vw)。 */
+.cmd-backdrop .cmd-panel {
+  width: min(640px, 92vw);
+  max-width: 92vw;
+  box-sizing: border-box;
+}
+
+.cmd-backdrop .cmd-out {
+  overflow-wrap: anywhere;
+}
+
+.cmd-p-moon-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+
+.cmd-p-moon {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.cmd-p-nowrap {
+  white-space: nowrap;
+}
+
+/* 梦话取自真实长文分句，用衬线体与工具箱输出轻轻区分开。 */
+.cmd-p-dream {
+  font-family: var(--serif);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.cmd-p-link {
+  overflow-wrap: anywhere;
+}
+
+.cmd-out a.cmd-p-link:focus-visible,
+.cmd-out a:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}

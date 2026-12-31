@@ -2,19 +2,29 @@
 // src/components/CommandPalette.astro
 // 视觉签名之一：轻量命令行浮层 + 随机漫游（共识 Q43=B）。
 // 纯前端，名单来自站内真实数据；不做发光/霓虹/跟随动画。
+// 湖层性格：除了工具箱命令，湖本身也会回答 fish / rm / dive / moon / weather / dream 等指令。
 import { notes } from '../data/notes';
 import { allRepos } from '../data/github';
 import { getArticles } from '../data/articles';
 import { csdnPosts } from '../data/csdn';
+import { buildDreamBank } from '../lib/sentences';
+import '../styles/command-personality.css';
 
 const articles = getArticles();
+const saleNotes = notes.filter((n) => n.status !== 'removed');
 const items = [
-  ...notes.map((n) => ({ name: n.title, url: `/notes/${n.id}/`, kind: 'note' })),
+  ...saleNotes.map((n) => ({ name: n.title, url: `/notes/${n.id}/`, kind: 'note' })),
   ...allRepos.map((r) => ({ name: r.name, url: `/github/${r.name}/`, kind: 'repo' })),
   ...articles.map((a) => ({ name: a.title, url: `/articles/${a.slug}/`, kind: 'article' })),
   ...csdnPosts.map((p) => ({ name: p.title, url: `/csdn/${p.id}/`, kind: 'csdn' })),
 ];
-const counts = { note: notes.length, repo: allRepos.length, article: articles.length, csdn: csdnPosts.length };
+const counts = { note: saleNotes.length, repo: allRepos.length, article: articles.length, csdn: csdnPosts.length };
+// 「湖里没有鱼，只有 110 条内容」：notes 全目录（含 1 条已下架）+ allRepos + articles + csdnPosts = 30 + 42 + 19 + 19。
+const catalogTotal = notes.length + allRepos.length + articles.length + csdnPosts.length;
+// 梦话只用轻量 dream bank（≤152 句真实短句，约 6–8KB），不内联整篇正文。
+const dreamBank = buildDreamBank(articles);
+// JSON 通过 <script type="application/json"> 传给模块脚本；把 `<` 转成 < 防 `</script>` 提前闭合。
+const cmdDataJson = JSON.stringify({ items, counts, catalogTotal, dreamBank }).replace(/</g, '\\u003c');
 ---
 <div class="cmd-backdrop" id="cmd-backdrop" aria-hidden="true">
   <div class="cmd-panel" role="dialog" aria-modal="true" aria-labelledby="cmd-title">
@@ -30,119 +40,359 @@ const counts = { note: notes.length, repo: allRepos.length, article: articles.le
     </div>
   </div>
 </div>
+<script type="application/json" id="cmd-data" is:inline set:html={cmdDataJson}></script>
 
-<script define:vars={{ items, counts }}>
-  const backdrop = document.getElementById('cmd-backdrop');
-  const panel = backdrop?.querySelector('.cmd-panel');
-  const out = document.getElementById('cmd-out');
-  const input = document.getElementById('cmd-input');
-  const close = document.getElementById('cmd-close');
-  const openBtn = document.getElementById('cmd-open');
-  const roamBtn = document.getElementById('cmd-roam');
-  let history = [];
-  let hi = 0;
-  let lastFocus = null;
+<script>
+  import {
+    HUNAN_CITIES,
+    computeMoon,
+    moonDiscInnerSvg,
+    fetchLakeWeather,
+    formatLakeWeatherLine,
+    type HunanCity,
+    type WeatherReading,
+  } from '../lib/weather-moon';
+  import { composeDreamLine, type SentenceBank } from '../lib/sentences';
+  import type { DreamLine } from '../lib/sentences';
 
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
+  interface CmdItem {
+    name: string;
+    url: string;
+    kind: string;
   }
-  function print(html) { if (out) out.innerHTML = html; }
-  function isOpen() { return !!backdrop?.classList.contains('open'); }
-  function toggle(on, opener) {
-    if (!backdrop) return;
-    const opening = !!on && !isOpen();
-    if (opening) lastFocus = opener || document.activeElement;
-    backdrop.classList.toggle('open', on);
-    backdrop.setAttribute('aria-hidden', on ? 'false' : 'true');
-    if (on) {
-      input?.focus();
-    } else {
-      if (input) input.value = '';
-      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
-      lastFocus = null;
+  interface CmdData {
+    items: CmdItem[];
+    counts: { note: number; repo: number; article: number; csdn: number };
+    catalogTotal: number;
+    dreamBank: SentenceBank;
+  }
+
+  const globalScope = window as unknown as { __liyeniaCommandPaletteInit?: boolean };
+
+  function initCommandPalette(): void {
+    const dataEl = document.getElementById('cmd-data');
+    let data: CmdData = {
+      items: [],
+      counts: { note: 0, repo: 0, article: 0, csdn: 0 },
+      catalogTotal: 0,
+      dreamBank: { bySlug: {}, all: [] },
+    };
+    try {
+      if (dataEl && dataEl.textContent) data = JSON.parse(dataEl.textContent) as CmdData;
+    } catch {}
+
+    const items: CmdItem[] = Array.isArray(data.items) ? data.items : [];
+    const counts = data.counts || { note: 0, repo: 0, article: 0, csdn: 0 };
+    const catalogTotal = typeof data.catalogTotal === 'number' ? data.catalogTotal : 0;
+    const dreamBank: SentenceBank = data.dreamBank && Array.isArray(data.dreamBank.all)
+      ? data.dreamBank
+      : { bySlug: {}, all: [] };
+
+    const backdrop = document.getElementById('cmd-backdrop') as HTMLElement | null;
+    const panel = (backdrop?.querySelector('.cmd-panel') as HTMLElement | null) ?? null;
+    const out = document.getElementById('cmd-out') as HTMLElement | null;
+    const input = document.getElementById('cmd-input') as HTMLInputElement | null;
+    const close = document.getElementById('cmd-close') as HTMLButtonElement | null;
+    const openBtn = document.getElementById('cmd-open') as HTMLButtonElement | null;
+    const roamBtn = document.getElementById('cmd-roam') as HTMLButtonElement | null;
+
+    if (!backdrop || !panel || !out || !input) return;
+
+    let history: string[] = [];
+    let hi = 0;
+    let lastFocus: Element | null = null;
+    let runSeq = 0;
+    let helpCount = 0;
+    let lastDream = '';
+
+    function esc(s: unknown): string {
+      return String(s).replace(/[&<>"']/g, (c) => {
+        switch (c) {
+          case '&': return '&amp;';
+          case '<': return '&lt;';
+          case '>': return '&gt;';
+          case '"': return '&quot;';
+          default: return '&#39;';
+        }
+      });
     }
-  }
-  function go(url) { window.location.href = url; }
-  function random() {
-    if (!items.length) return;
-    go(items[Math.floor(Math.random() * items.length)].url);
-  }
-
-  function listing(kind) {
-    const list = items.filter((x) => kind === 'all' || x.kind === kind);
-    const shown = list.slice(0, 40).map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join('<br>');
-    const tail = list.length > 40 ? `<br>… 共 ${list.length} 条，只列前 40` : `<br>— ${list.length} 条`;
-    return shown + tail;
-  }
-
-  const help = [
-    '命令：<br>',
-    'help — 本帮助<br>',
-    `ls notes — 列出 ${counts.note} 份笔记<br>`,
-    `ls repos — 列出 ${counts.repo} 个仓库<br>`,
-    `ls articles — 列出 ${counts.article} 篇长文<br>`,
-    `ls csdn — 列出 ${counts.csdn} 篇刷题<br>`,
-    'ls — 列出全部<br>',
-    'open &lt;名称&gt; — 模糊匹配并打开<br>',
-    'random — 随机漫游<br>',
-    'voice — 打开语音实验室',
-  ].join('');
-
-  function run(raw) {
-    const line = raw.trim();
-    if (!line) return;
-    history.push(line); hi = history.length;
-    const [cmd, ...rest] = line.split(/\s+/);
-    const arg = rest.join(' ');
-    switch (cmd.toLowerCase()) {
-      case 'help':
-        print(help);
-        break;
-      case 'ls':
-        if (arg === 'notes') print(listing('note'));
-        else if (arg === 'repos') print(listing('repo'));
-        else if (arg === 'articles') print(listing('article'));
-        else if (arg === 'csdn') print(listing('csdn'));
-        else if (arg === '') print(listing('all'));
-        else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos / articles / csdn`);
-        break;
-      case 'open': {
-        if (!arg) { print('open: 需要名称，例如 open Code-Probe'); break; }
-        const q = arg.toLowerCase();
-        const hit = items.find((x) => x.name.toLowerCase() === q) || items.find((x) => x.name.toLowerCase().includes(q));
-        if (hit) go(hit.url);
-        else print(`open: 没有匹配「${esc(arg)}」的条目`);
-        break;
+    // 容器 CSS 为 white-space: pre-wrap，统一用 \n 分行：textContent 与 innerText 都保留真实换行。
+    function print(html: string): void {
+      if (out) out.innerHTML = html;
+    }
+    function isOpen(): boolean {
+      return !!backdrop?.classList.contains('open');
+    }
+    function toggle(on: boolean, opener?: Element | null): void {
+      if (!backdrop) return;
+      const opening = !!on && !isOpen();
+      if (opening) lastFocus = opener || document.activeElement;
+      backdrop.classList.toggle('open', !!on);
+      backdrop.setAttribute('aria-hidden', on ? 'false' : 'true');
+      if (on) {
+        input?.focus();
+      } else {
+        if (input) input.value = '';
+        const target = lastFocus as HTMLElement | null;
+        if (target && typeof target.focus === 'function' && target.isConnected !== false) target.focus();
+        lastFocus = null;
       }
-      case 'random': random(); break;
-      case 'voice': go('/voice/'); break;
-      default: print(`未知命令「${esc(cmd)}」。输入 help 查看可用命令。`);
     }
+    // url 只来自构建期白名单数据或这里写死的常量路径。
+    function go(url: string): void {
+      window.location.href = url;
+    }
+    function requestEgg(id: string): void {
+      try {
+        document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id } }));
+      } catch {}
+    }
+    function readUrls(): Set<string> {
+      try {
+        const list = JSON.parse(localStorage.getItem('liyenia-read-v1') || '[]');
+        if (!Array.isArray(list)) return new Set();
+        return new Set(list.map((item) => item && item.url).filter((u) => typeof u === 'string'));
+      } catch {
+        return new Set();
+      }
+    }
+    function random(preferUnread = true): void {
+      if (!items.length) return;
+      const read = readUrls();
+      const fresh = items.filter((item) => !read.has(item.url));
+      const pool = preferUnread && fresh.length ? fresh : items;
+      go(pool[Math.floor(Math.random() * pool.length)].url);
+    }
+
+    function listing(kind: string): string {
+      const list = items.filter((x) => kind === 'all' || x.kind === kind);
+      const shown = list.slice(0, 40).map((x) => `<a class="cmd-p-link" href="${esc(x.url)}">${esc(x.name)}</a>`).join('\n');
+      const tail = list.length > 40 ? `… 共 ${list.length} 条，只列前 40` : `· ${list.length} 条`;
+      return (shown ? shown + '\n' : '') + esc(tail);
+    }
+
+    const baseHelpLines = [
+      '命令：',
+      'help · 本帮助',
+      `ls notes · 列出 ${counts.note} 份笔记`,
+      `ls repos · 列出 ${counts.repo} 个仓库`,
+      `ls articles · 列出 ${counts.article} 篇长文`,
+      `ls csdn · 列出 ${counts.csdn} 篇刷题`,
+      'ls · 列出全部',
+      'open &lt;名称&gt; · 模糊匹配并打开',
+      'random · 随机漫游（优先挑还没读过的）',
+      'voice · 打开语音实验室',
+    ];
+    const helpWhispers = ['fish', 'dive', 'moon', 'weather', 'dream'];
+
+    function runHelp(): void {
+      helpCount += 1;
+      const lines = [...baseHelpLines];
+      if (helpCount > 1) {
+        const word = helpWhispers[(helpCount - 2) % helpWhispers.length];
+        lines.unshift(`（水底下有人小声说：「试试 ${esc(word)}」）`);
+      }
+      lines.push('……还有几个没写进来');
+      print(lines.join('\n'));
+    }
+
+    async function runWeather(query: string, seq: number): Promise<void> {
+      const q = query.trim();
+      let city: HunanCity | null = null;
+      if (!q) {
+        city = HUNAN_CITIES.find((c) => c.id === 'changsha') ?? HUNAN_CITIES[0];
+      } else {
+        const ql = q.toLowerCase();
+        city = HUNAN_CITIES.find((c) => c.name === q)
+          ?? HUNAN_CITIES.find((c) => c.name.includes(q) || q.includes(c.name) || c.id.toLowerCase() === ql)
+          ?? null;
+      }
+      if (!city) {
+        if (seq !== runSeq) return;
+        print(`湖只接了湖南这几座城：${esc(HUNAN_CITIES.map((c) => c.name).join('、'))}\n<a class="cmd-p-link" href="/map/">去湖岸总图看天气 →</a>`);
+        return;
+      }
+
+      print('正在问湖南的风……');
+      let reading: WeatherReading | null = null;
+      try {
+        reading = await fetchLakeWeather(city.id);
+      } catch {
+        reading = null;
+      }
+      // 迟到的结果不得覆盖用户之后执行的新命令输出。
+      if (seq !== runSeq) return;
+
+      if (reading) {
+        const moon = computeMoon();
+        const line = formatLakeWeatherLine(reading, moon);
+        const wind = Number.isFinite(reading.windSpeed) ? reading.windSpeed : 0;
+        print(`${esc(line)}\n风速 ${esc(wind)} km/h\n<a class="cmd-p-link" href="/map/">去湖面看天气 →</a>`);
+        requestEgg('moon');
+      } else {
+        print(`湖这会儿没回话（天气没拉到）。月亮还在：${esc(computeMoon().name)}`);
+      }
+    }
+
+    function runDream(): void {
+      if (!dreamBank.all.length) {
+        print('湖这会儿很安静，一句话也捞不上来。');
+        return;
+      }
+      let line: DreamLine | null = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const candidate = composeDreamLine(dreamBank, Math.random);
+        if (!candidate) continue;
+        line = candidate;
+        if (candidate.text !== lastDream) break;
+      }
+      if (!line) {
+        print('湖这会儿很安静，一句话也捞不上来。');
+        return;
+      }
+      lastDream = line.text;
+      const sources = line.sources.filter((s) => s && typeof s.slug === 'string' && /^[a-z0-9-]+$/.test(s.slug));
+      const links = sources.map((s) => `<a class="cmd-p-link" href="/articles/${s.slug}/">《${esc(s.title)}》</a>`);
+      const parts = ['湖说了一句梦话：', `<span class="cmd-p-dream">「${esc(line.text)}」</span>`];
+      if (links.length > 1) parts.push(`字是从这两篇里捞出来的：${links.join(' · ')}`);
+      else if (links.length === 1) parts.push(`字是从这篇里捞出来的：${links[0]}`);
+      print(parts.join('\n'));
+    }
+
+    function run(raw: string): void {
+      const line = raw.trim();
+      if (!line) return;
+      history.push(line);
+      hi = history.length;
+      const seq = ++runSeq;
+      const [cmd, ...rest] = line.split(/\s+/);
+      const arg = rest.join(' ');
+      const cmdLower = cmd.toLowerCase();
+
+      // 所有 rm / rmdir 开头的删除尝试一律拒绝并指向湖底。
+      if (/^(rm|rmdir)([\s-]|$)/i.test(line)) {
+        print('湖不删除任何东西，它只是把东西沉下去。\n<a class="cmd-p-link" href="/sunken/">去湖底看看沉下去的东西 →</a>');
+        return;
+      }
+
+      switch (cmdLower) {
+        case 'help':
+          runHelp();
+          break;
+        case 'ls':
+          if (arg === 'notes') print(listing('note'));
+          else if (arg === 'repos') print(listing('repo'));
+          else if (arg === 'articles') print(listing('article'));
+          else if (arg === 'csdn') print(listing('csdn'));
+          else if (arg === '') print(listing('all'));
+          else print(`ls: 无此分类「${esc(arg)}」，可用 notes / repos / articles / csdn`);
+          break;
+        case 'open': {
+          if (!arg) { print('open: 需要名称，例如 open Code-Probe'); break; }
+          const q = arg.toLowerCase();
+          const hit = items.find((x) => x.name.toLowerCase() === q) || items.find((x) => x.name.toLowerCase().includes(q));
+          if (hit) go(hit.url);
+          else print(`open: 没有匹配「${esc(arg)}」的条目`);
+          break;
+        }
+        case 'random':
+          random(arg !== 'all');
+          break;
+        case 'voice':
+          go('/voice/');
+          break;
+
+        // 湖的另一半：不进 help 的性格命令。
+        case 'fish':
+          print(`湖里没有鱼，只有 ${catalogTotal} 条内容。`);
+          break;
+        case 'dive':
+          print('下潜中。水面上看不见的东西，都在湖底。');
+          requestEgg('sunken');
+          go(arg ? `/sunken/?q=${encodeURIComponent(arg)}` : '/sunken/');
+          break;
+        case 'moon':
+        case '月相': {
+          const m = computeMoon();
+          const svg = `<svg class="cmd-p-moon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false">${moonDiscInnerSvg(m)}</svg>`;
+          const lines = [
+            `<span class="cmd-p-moon-line">${svg}<span>今晚湖上的月亮：${esc(m.name)} · <span class="cmd-p-nowrap">照亮约 ${Math.round(m.illumination * 100)}%</span> · <span class="cmd-p-nowrap">月龄 ${m.ageDays.toFixed(1)} 天</span></span></span>`,
+          ];
+          if (m.isFull) lines.push('满月，湖面的水位涨了一点。');
+          lines.push('<a class="cmd-p-link" href="/map/">去湖岸总图看月亮 →</a>');
+          print(lines.join('\n'));
+          requestEgg('moon');
+          break;
+        }
+        case 'weather':
+        case '天气':
+          void runWeather(arg, seq);
+          break;
+        case 'dream':
+          runDream();
+          break;
+
+        // 隐藏直达：不进 help，像湖面上的暗桩。
+        case 'academy':
+          go('/academy/');
+          break;
+        case 'play':
+          go('/articles/play/');
+          break;
+        case 'stars':
+        case 'constellation':
+          go('/articles/constellation/');
+          break;
+        case 'bottle':
+          go('/bottle/');
+          break;
+
+        default:
+          print(`未知命令「${esc(cmd)}」。输入 help 查看可用命令。`);
+      }
+    }
+
+    openBtn?.addEventListener('click', () => toggle(true, openBtn));
+    close?.addEventListener('click', () => toggle(false));
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) toggle(false); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpen()) { e.preventDefault(); toggle(false); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); toggle(!isOpen()); }
+    });
+    // 对话框焦点陷阱：Tab 只在面板内循环（含输出区里的链接），不把焦点丢到背后页面。
+    panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const focusables = Array.from(
+        panel.querySelectorAll<HTMLElement>('a[href], button, input, [tabindex]:not([tabindex="-1"])')
+      ).filter((el) => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !active || !panel.contains(active))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (active === last || !active || !panel.contains(active))) { e.preventDefault(); first.focus(); }
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        run(input.value);
+        input.value = '';
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (hi > 0) { hi--; input.value = history[hi] ?? ''; }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (hi < history.length) {
+          hi = Math.min(history.length, hi + 1);
+          input.value = history[hi] || '';
+        }
+      }
+    });
+    roamBtn?.addEventListener('click', () => random());
   }
 
-  openBtn?.addEventListener('click', () => toggle(true, openBtn));
-  close?.addEventListener('click', () => toggle(false));
-  backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) toggle(false); });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen()) { e.preventDefault(); toggle(false); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); toggle(true); }
-  });
-  // 对话框焦点陷阱：Tab 只在面板内循环，不把焦点丢到背后页面。
-  panel?.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab') return;
-    const focusables = Array.from(
-      panel.querySelectorAll('a[href], button, input, [tabindex]:not([tabindex="-1"])')
-    ).filter((el) => el.offsetParent !== null);
-    if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  });
-  input?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { run(input.value); input.value = ''; }
-    if (e.key === 'ArrowUp' && hi > 0) { hi--; input.value = history[hi]; }
-    if (e.key === 'ArrowDown' && hi < history.length - 1) { hi++; input.value = history[hi]; }
-  });
-  roamBtn?.addEventListener('click', random);
+  if (!globalScope.__liyeniaCommandPaletteInit) {
+    globalScope.__liyeniaCommandPaletteInit = true;
+    initCommandPalette();
+  }
 </script>
