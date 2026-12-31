@@ -1,0 +1,304 @@
+/* src/styles/lost-memory.css
+   404「让水纹记住你」增量样式：只加类名 lost-memory- / lost-weather- 与指定状态类 is-footprint，
+   不修改 global.css 与 lost-chime.css 的任何规则。
+   所有装饰层 pointer-events: none 且位于 .lost-dot / .lost-stone 下层，绝不拦截点击与 elementFromPoint。 */
+
+.lost-memory-fx {
+  position: absolute;
+  inset: 4px 0 6px;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lost-memory-fx *,
+.lost-memory-fx *::before,
+.lost-memory-fx *::after {
+  pointer-events: none !important;
+}
+
+.lost-memory-mist,
+.lost-weather-rain,
+.lost-weather-snow,
+.lost-weather-ripples,
+.lost-memory-moonlight {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* 雨 / 雾薄纱：叠在湖面 SVG 之上、岸点与石头之下，增强雾浓视觉而不碰 .lost-atmo 本体 */
+.lost-memory-mist {
+  inset: -6%;
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+
+.lost-stage.is-rainy .lost-memory-mist {
+  opacity: 1;
+  background:
+    radial-gradient(58% 48% at 28% 30%, rgba(182, 201, 222, .24), transparent 76%),
+    radial-gradient(54% 46% at 74% 68%, rgba(160, 188, 218, .22), transparent 76%),
+    linear-gradient(180deg, rgba(182, 201, 222, .12), rgba(12, 32, 56, .04) 48%, rgba(182, 201, 222, .14));
+  filter: blur(6px);
+}
+
+.lost-stage.is-foggy .lost-memory-mist {
+  opacity: 1;
+  background:
+    radial-gradient(64% 54% at 34% 38%, rgba(198, 214, 232, .34), transparent 78%),
+    radial-gradient(58% 50% at 76% 62%, rgba(182, 201, 222, .3), transparent 78%),
+    linear-gradient(180deg, rgba(182, 201, 222, .24), rgba(182, 201, 222, .2));
+  filter: blur(8px);
+}
+
+.lost-stage.is-rainy .lost-map {
+  filter: saturate(.92);
+}
+
+/* 斜雨丝：两层周期 SVG 按自身斜率方向平移整数周期，无缝循环 */
+.lost-weather-rain {
+  inset: -140px 0 -140px;
+  opacity: 0;
+  transition: opacity .7s ease;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Cg stroke='%239fe0ff' stroke-opacity='0.32' stroke-width='1.1' stroke-linecap='round'%3E%3Cline x1='0' y1='0' x2='-23' y2='46'/%3E%3Cline x1='0' y1='64' x2='-23' y2='110'/%3E%3Cline x1='32' y1='0' x2='15' y2='34'/%3E%3Cline x1='32' y1='64' x2='15' y2='98'/%3E%3Cline x1='64' y1='0' x2='41' y2='46'/%3E%3Cline x1='64' y1='64' x2='41' y2='110'/%3E%3Cline x1='96' y1='0' x2='79' y2='34'/%3E%3Cline x1='96' y1='64' x2='79' y2='98'/%3E%3Cline x1='-32' y1='0' x2='-49' y2='34'/%3E%3Cline x1='-32' y1='64' x2='-49' y2='98'/%3E%3Cline x1='-64' y1='0' x2='-87' y2='46'/%3E%3Cline x1='-64' y1='64' x2='-87' y2='110'/%3E%3Cline x1='-96' y1='0' x2='-113' y2='34'/%3E%3Cline x1='-96' y1='64' x2='-113' y2='98'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg stroke='%23eaf3ff' stroke-opacity='0.22' stroke-width='1'%3E%3Cline x1='0' y1='0' x2='-12' y2='24'/%3E%3Cline x1='0' y1='48' x2='-12' y2='72'/%3E%3Cline x1='24' y1='0' x2='12' y2='24'/%3E%3Cline x1='24' y1='48' x2='12' y2='72'/%3E%3Cline x1='48' y1='0' x2='36' y2='24'/%3E%3Cline x1='48' y1='48' x2='36' y2='72'/%3E%3Cline x1='72' y1='0' x2='60' y2='24'/%3E%3Cline x1='72' y1='48' x2='60' y2='72'/%3E%3Cline x1='-24' y1='0' x2='-36' y2='24'/%3E%3Cline x1='-24' y1='48' x2='-36' y2='72'/%3E%3Cline x1='-48' y1='0' x2='-60' y2='24'/%3E%3Cline x1='-48' y1='48' x2='-60' y2='72'/%3E%3Cline x1='-72' y1='0' x2='-84' y2='24'/%3E%3Cline x1='-72' y1='48' x2='-84' y2='72'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 128px 128px, 96px 96px;
+}
+
+.lost-stage.is-rainy .lost-weather-rain {
+  opacity: 1;
+  animation: lost-weather-rain-fall 1.05s linear infinite;
+}
+
+/* 雨点落在湖面的细环 */
+.lost-weather-ripples {
+  inset: 0;
+  opacity: 0;
+  transition: opacity .8s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='360' viewBox='0 0 800 360' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='none' stroke='%239fe0ff' stroke-opacity='0.5' stroke-width='1'%3E%3Cellipse cx='150' cy='110' rx='26' ry='7'/%3E%3Cellipse cx='330' cy='210' rx='32' ry='9'/%3E%3Cellipse cx='520' cy='140' rx='22' ry='6'/%3E%3Cellipse cx='640' cy='250' rx='30' ry='8'/%3E%3Cellipse cx='240' cy='285' rx='20' ry='5'/%3E%3Cellipse cx='460' cy='80' rx='18' ry='5'/%3E%3Cellipse cx='700' cy='110' rx='20' ry='6'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+}
+
+.lost-stage.is-rainy .lost-weather-ripples {
+  opacity: .62;
+  animation: lost-weather-ripple-pulse 3.6s ease-in-out infinite;
+}
+
+/* 细雪缓落：横向轻摆后回到原位，纵向恰走一个周期，首尾一致 */
+.lost-weather-snow {
+  inset: -80px 0 -80px;
+  opacity: 0;
+  transition: opacity .9s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='%23eaf3ff' fill-opacity='0.7'%3E%3Ccircle cx='14' cy='8' r='1.6'/%3E%3Ccircle cx='62' cy='22' r='1.2'/%3E%3Ccircle cx='118' cy='12' r='1.8'/%3E%3Ccircle cx='148' cy='42' r='1.2'/%3E%3Ccircle cx='34' cy='54' r='1.4'/%3E%3Ccircle cx='92' cy='64' r='1.7'/%3E%3Ccircle cx='128' cy='76' r='1.3'/%3E%3Ccircle cx='20' cy='92' r='1.8'/%3E%3Ccircle cx='72' cy='104' r='1.3'/%3E%3Ccircle cx='112' cy='114' r='1.6'/%3E%3Ccircle cx='150' cy='122' r='1.4'/%3E%3Ccircle cx='46' cy='136' r='1.6'/%3E%3Ccircle cx='98' cy='148' r='1.2'/%3E%3Ccircle cx='134' cy='152' r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 160px 160px;
+}
+
+.lost-stage.is-snowy .lost-weather-snow {
+  opacity: .85;
+  animation: lost-weather-snow-fall 8s linear infinite;
+}
+
+.lost-stage.is-snowy .lost-memory-mist {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(182, 201, 222, .10), rgba(182, 201, 222, .16));
+}
+
+/* 满月：湖岸亮一格，湖水微抬亮度，水面多一层克制的几何月光倒影 */
+.lost-memory-moonlight {
+  left: 50%;
+  top: 53%;
+  width: 240px;
+  height: 112px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  background: radial-gradient(ellipse at center, rgba(234, 243, 255, .15) 0%, rgba(159, 224, 255, .07) 44%, transparent 74%);
+}
+
+.lost-memory-moonlight::before,
+.lost-memory-moonlight::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(159, 224, 255, .34);
+}
+
+.lost-memory-moonlight::before { inset: 24px 44px; }
+.lost-memory-moonlight::after { inset: 40px 72px; border-color: rgba(234, 243, 255, .28); }
+
+.lost-stage.is-full-moon .lost-memory-moonlight {
+  opacity: 1;
+}
+
+/* 放在天气 filter 之后，保证雨夜满月也能亮一格 */
+.lost-stage.is-full-moon .lost-map {
+  filter: brightness(1.08);
+}
+
+.lost-stage.is-full-moon .lost-shore-line {
+  stroke: #9fe0ff;
+  stroke-width: 1.9;
+  filter: drop-shadow(0 0 5px rgba(159, 224, 255, .42));
+}
+
+/* 舞台滚出视口或页面隐藏时暂停装饰动画 */
+.lost-stage.is-offscreen .lost-weather-rain,
+.lost-stage.is-offscreen .lost-weather-snow,
+.lost-stage.is-offscreen .lost-weather-ripples {
+  animation-play-state: paused !important;
+}
+
+@keyframes lost-weather-rain-fall {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: -64px 128px, -48px 96px; }
+}
+
+@keyframes lost-weather-ripple-pulse {
+  0%, 100% { opacity: .3; }
+  50% { opacity: .72; }
+}
+
+@keyframes lost-weather-snow-fall {
+  0% { background-position: 0 0; }
+  50% { background-position: -18px 80px; }
+  100% { background-position: 0 160px; }
+}
+
+/* 记忆文案行：普通可读 <p role="status">，空内容不占位 */
+.lost-memory-note {
+  margin: 0 26px;
+  padding: 0 0 13px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: #b6c9de;
+  overflow-wrap: anywhere;
+  position: relative;
+  z-index: 4;
+}
+
+.lost-memory-note::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  vertical-align: 1px;
+  background: rgba(159, 224, 255, .75);
+}
+
+.lost-memory-note:empty {
+  display: none;
+}
+
+/* 岸点淡脚印：用 ::after 画虚线圆环，不改变 .lost-dot 自身外接框与中心命中 */
+.lost-dot.is-footprint::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  border: 1px dashed rgba(159, 224, 255, .72);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(159, 224, 255, .12);
+}
+
+.lost-coord.is-footprint {
+  background-image: linear-gradient(rgba(232, 241, 251, .42), rgba(232, 241, 251, .42));
+}
+
+.lost-memory-footprint {
+  align-self: flex-start;
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #185fa5;
+  background: #e8f1fb;
+  border: 1px dashed rgba(24, 95, 165, .55);
+  padding: 1px 6px;
+}
+
+/* 404 接住死信的提示条（浅底面板内） */
+.lost-memory-hint {
+  margin: 8px 0 0;
+  padding: 8px 11px;
+  background: #e8f1fb;
+  border: 1px solid #185fa5;
+  border-left: 4px solid #185fa5;
+  color: #1a2634;
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.lost-memory-hint[hidden] { display: none !important; }
+
+.lost-memory-hint a {
+  color: #124b84;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+.lost-memory-hint a:hover { text-decoration-thickness: 2px; }
+.lost-memory-hint a:focus-visible { outline: 2px solid var(--ops); outline-offset: 2px; }
+
+/* 去失物招领入口 */
+.lost-memory-lf-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ops);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.lost-memory-lf-link:hover { border-bottom-color: var(--ops); }
+.lost-memory-lf-link:focus-visible { outline: 2px solid var(--ops); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .lost-memory-note {
+    margin: 0 14px;
+    padding-bottom: 11px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .lost-dot.is-footprint::after { left: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lost-memory-mist,
+  .lost-weather-rain,
+  .lost-weather-snow,
+  .lost-weather-ripples,
+  .lost-memory-moonlight {
+    transition: none !important;
+  }
+  /* 静止为完整可读的斜雨纹 / 涟漪 / 雪点静态帧 */
+  .lost-stage.is-rainy .lost-weather-rain,
+  .lost-stage.is-snowy .lost-weather-snow,
+  .lost-stage.is-rainy .lost-weather-ripples {
+    animation: none !important;
+  }
+  .lost-stage.is-rainy .lost-weather-rain { opacity: 1; }
+  .lost-stage.is-rainy .lost-weather-ripples { opacity: .5; }
+  .lost-stage.is-snowy .lost-weather-snow { opacity: .85; }
+}
+
+/* 修复全站 .lost-btn 的 display:inline-flex 覆盖 hidden 属性导致「去最近的那条路」未猜中时也显示的问题 */
+.lost .lost-btn[hidden] { display: none !important; }
+
