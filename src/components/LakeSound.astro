@@ -1,0 +1,131 @@
+---
+// src/components/LakeSound.astro
+// 湖的声音：默认关闭的「湖声」开关 + 「声音只存在这台设备」小字 + 环境状态读数。
+// 纯 Web Audio 合成，无外部音频文件；挂在 /map/ 的 .lake-chime-bar 内，与手动石琴互不干扰。
+import '../styles/lake-sound.css';
+---
+
+<span class="lake-sound-root" id="lake-sound" data-on="false">
+  <button
+    type="button"
+    id="lake-sound-toggle"
+    class="lake-sound-btn"
+    aria-pressed="false"
+    aria-describedby="lake-sound-local lake-sound-status"
+    title="湖声：风声、水汽与岸石轻轻试音，全部在这台设备上合成"
+  >
+    <svg class="lake-sound-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M2 6h2.4L8 3.2v9.6L4.4 10H2V6Z"></path>
+      <path class="lake-sound-wave" d="M10.5 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.8a6.1 6.1 0 0 1 0 8.4"></path>
+    </svg>
+    <span class="lake-sound-label">湖声</span>
+    <span class="lake-sound-dot" aria-hidden="true"></span>
+  </button>
+  <span class="lake-sound-local" id="lake-sound-local">声音只存在这台设备</span>
+  <span class="lake-sound-status" id="lake-sound-status" role="status" aria-live="polite">湖声 · 关</span>
+</span>
+
+<script>
+  import { LakeSoundEngine } from '../lib/lake-sound';
+  import { fetchLakeWeather, HUNAN_CITIES } from '../lib/weather-moon';
+  import type { WeatherKind } from '../lib/weather-moon';
+
+  const rootEl = document.getElementById('lake-sound');
+  const btn = document.getElementById('lake-sound-toggle') as HTMLButtonElement | null;
+  const statusEl = document.getElementById('lake-sound-status');
+  const citySelect = document.getElementById('lake-city-select') as HTMLSelectElement | null;
+
+  if (rootEl && btn && statusEl && rootEl.dataset.bound !== 'true') {
+    rootEl.dataset.bound = 'true';
+
+    const CITY_KEY = 'liyenia-weather-city';
+    const engine = new LakeSoundEngine();
+    let weatherSeq = 0;
+
+    function validCityId(raw: string | null | undefined): boolean {
+      return !!raw && HUNAN_CITIES.some((c) => c.id === raw);
+    }
+
+    function readCityId(): string {
+      if (citySelect && validCityId(citySelect.value)) return citySelect.value;
+      try {
+        const saved = localStorage.getItem(CITY_KEY);
+        if (validCityId(saved)) return saved as string;
+      } catch {}
+      return 'changsha';
+    }
+
+    function statusForKind(kind: WeatherKind | null): string {
+      if (kind === 'rain') return '雨声加了一层 · 石琴试音中';
+      if (kind === 'storm') return '雨声厚了一层 · 石琴试音中';
+      if (kind === 'fog') return '雾里很轻 · 石琴试音中';
+      if (kind === 'snow') return '雪气很轻 · 石琴试音中';
+      return '风与湖汽 · 石琴试音中';
+    }
+
+    // 只在文案真正变化时写入 DOM，避免 role=status 重复播报刷屏。
+    function writeStatus(text: string): void {
+      if (statusEl.textContent !== text) statusEl.textContent = text;
+    }
+
+    function syncToggleUi(on: boolean): void {
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.classList.toggle('is-on', on);
+      rootEl.dataset.on = on ? 'true' : 'false';
+    }
+
+    async function syncWeather(): Promise<void> {
+      if (!engine.enabled) return;
+      const seq = ++weatherSeq;
+      const cityId = readCityId();
+      let reading = null;
+      try {
+        // force 默认 false：地图刚拉过天气就直接命中 15 分钟 session 缓存，零重复网络请求。
+        reading = await fetchLakeWeather(cityId);
+      } catch {
+        reading = null;
+      }
+      if (seq !== weatherSeq || !engine.enabled) return;
+      // 拉不到天气时 reading 为 null：退回风与湖汽基础层，不显示任何天气错误信息。
+      engine.setWeather(reading);
+      writeStatus(statusForKind(reading ? reading.kind : null));
+    }
+
+    btn.addEventListener('click', () => {
+      if (engine.enabled) {
+        weatherSeq++;
+        engine.stop();
+        syncToggleUi(false);
+        writeStatus('湖声 · 关');
+        return;
+      }
+      const ok = engine.start();
+      if (!ok) {
+        syncToggleUi(false);
+        writeStatus('湖声 · 关');
+        return;
+      }
+      syncToggleUi(true);
+      writeStatus(statusForKind(null));
+      void syncWeather();
+    });
+
+    citySelect?.addEventListener('change', () => {
+      if (!engine.enabled) return;
+      void syncWeather();
+    });
+
+    const onWake = (): void => {
+      if (engine.enabled) void syncWeather();
+    };
+    window.addEventListener('focus', onWake);
+    window.addEventListener('pageshow', onWake);
+
+    window.addEventListener('pagehide', () => {
+      weatherSeq++;
+      engine.destroy();
+      syncToggleUi(false);
+      writeStatus('湖声 · 关');
+    });
+  }
+</script>

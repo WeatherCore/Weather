@@ -1,0 +1,131 @@
+/* src/styles/lake-sound.css
+   湖的声音：湖岸总图 .lake-chime-bar 内的「湖声」开关与环境状态小字。
+   浅纸底 #f7f9fc（继承 .lake-stage-foot），方角、1px 边、mono 小标签，主强调色锁定蓝图青 var(--ops)。 */
+
+.lake-sound-root {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2, #42536a);
+}
+
+.lake-sound-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  min-width: 68px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #b9c7d9);
+  border-radius: 0;
+  background: #ffffff;
+  color: var(--ink, #1a2634);
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+
+.lake-sound-btn:hover {
+  border-color: var(--ops, #185fa5);
+  background: var(--ops-l, #e8f1fb);
+  color: #123f6e;
+}
+
+.lake-sound-btn:active {
+  transform: translateY(1px);
+}
+
+.lake-sound-btn:focus-visible {
+  outline: 2px solid var(--ops, #185fa5);
+  outline-offset: 2px;
+}
+
+.lake-sound-btn[aria-pressed="true"],
+.lake-sound-btn[aria-pressed="true"]:hover {
+  background: var(--ops, #185fa5);
+  border-color: var(--ops, #185fa5);
+  color: #ffffff;
+}
+
+.lake-sound-icon {
+  flex: none;
+  display: block;
+}
+
+.lake-sound-wave {
+  opacity: .38;
+  transition: opacity .2s ease;
+}
+
+.lake-sound-btn[aria-pressed="true"] .lake-sound-wave {
+  opacity: 1;
+}
+
+.lake-sound-label {
+  white-space: nowrap;
+}
+
+.lake-sound-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: transparent;
+}
+
+.lake-sound-btn[aria-pressed="true"] .lake-sound-dot {
+  background: #9fe0ff;
+  border-color: #9fe0ff;
+}
+
+.lake-sound-local {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #42536a;
+  white-space: nowrap;
+}
+
+.lake-sound-status {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #42536a;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.lake-sound-root[data-on="true"] .lake-sound-status {
+  color: var(--ops, #185fa5);
+}
+
+@media (max-width: 720px) {
+  .lake-sound-btn {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lake-sound-btn,
+  .lake-sound-wave {
+    transition: none !important;
+  }
+  .lake-sound-btn:active {
+    transform: none;
+  }
+}

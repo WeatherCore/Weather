@@ -1,0 +1,398 @@
+/* src/styles/map-magic.css
+   湖岸总图的四处湖层增量：湖心学院浮岛/水纹、天气与月相水面、脚印与只看未读、六块岸石。
+   只服务 src/pages/map/index.astro，不改 global.css。方角、1px 线、蓝图青为主强调色。 */
+
+/* ---------- 通用与节点隐藏 ---------- */
+.lake-node[hidden] { display: none !important; }
+.lake-center-ripple[hidden] { display: none !important; }
+/* 首次渲染直接落到最终脚印明暗，不做从亮到暗的初次闪烁过渡 */
+.lake-nodes.lake-init-still .lake-node,
+.lake-nodes.lake-init-still .lake-node-dot { transition: none !important; }
+
+/* ---------- A. 湖心学院：未达标水纹，达标浮岛 ---------- */
+.lake-center-ripple {
+  pointer-events: none;
+}
+.lake-ripple-ring {
+  stroke: rgba(159, 224, 255, .34);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lake-ripple-breathe 9s ease-in-out infinite;
+}
+.lake-ripple-ring-1 { animation-delay: 0s; stroke-opacity: .85; }
+.lake-ripple-ring-2 { animation-delay: -3s; stroke-opacity: .65; }
+.lake-ripple-ring-3 { animation-delay: -6s; stroke-opacity: .45; }
+
+@keyframes lake-ripple-breathe {
+  0%, 100% { opacity: .32; transform: scale(.96); }
+  50% { opacity: .78; transform: scale(1.04); }
+}
+
+.lake-academy-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* 装饰岛影与几何塔顶：位置为 1200×620 画布上的 (672, 273)，与铭牌同轴居中 */
+.lake-academy-art {
+  position: absolute;
+  left: 56%;
+  top: 44.032258%;
+  z-index: 1;
+  width: 48px;
+  height: 28px;
+  margin-left: -24px;
+  margin-top: -14px;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px rgba(4, 12, 22, .45));
+  animation: lake-academy-art-in .82s cubic-bezier(.2, .7, .2, 1) both;
+}
+
+/* 链接本体盒子固定不动，保证任何动画帧都不与节点发生矩形相交；上浮位移放在内部铜牌上 */
+.lake-academy {
+  position: absolute;
+  left: 56%;
+  top: 47.258065%;
+  z-index: 2;
+  width: 64px;
+  height: 32px;
+  margin-left: -32px;
+  margin-top: -16px;
+  display: block;
+  pointer-events: auto;
+  border-radius: 0;
+  text-decoration: none;
+  color: #eaf3ff;
+  animation: lake-academy-fade .82s ease-out both;
+}
+.lake-academy-plate {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b1e36;
+  border: 1px solid #9fe0ff;
+  box-shadow: 0 3px 0 rgba(4, 12, 22, .55), inset 0 0 0 2px rgba(159, 224, 255, .08);
+  color: #eaf3ff;
+  font-family: var(--serif);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  animation: lake-academy-plate-rise .82s cubic-bezier(.2, .7, .2, 1) both;
+}
+/* 铜牌角标：与全站蓝图角标一致 */
+.lake-academy::before,
+.lake-academy::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-color: #9fe0ff;
+  border-style: solid;
+  pointer-events: none;
+  z-index: 1;
+}
+.lake-academy::before { left: -3px; top: -3px; border-width: 1px 0 0 1px; }
+.lake-academy::after { right: -3px; bottom: -3px; border-width: 0 1px 1px 0; }
+
+.lake-academy:hover .lake-academy-plate {
+  background: #122a44;
+  color: #ffffff;
+}
+.lake-academy:focus-visible {
+  outline: 2px solid #9fe0ff;
+  outline-offset: 4px;
+}
+
+@keyframes lake-academy-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes lake-academy-plate-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes lake-academy-art-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- D. 六块岸石（石琴键样式来自共享 stone-chime.css） ---------- */
+.lake-stone-btn {
+  position: absolute;
+  z-index: 5;
+  margin-left: -17px;
+  margin-top: -16px;
+  pointer-events: auto;
+}
+.lake-chime-bar {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line-soft);
+}
+.lake-chime-hint {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lake-chime-status {
+  color: var(--ops);
+  font-weight: 600;
+}
+
+/* ---------- B. 天气与月相水位图层 ---------- */
+.lake-svg {
+  transition: filter .6s ease;
+}
+.lake-stage.is-fog .lake-svg {
+  filter: saturate(.72) brightness(.92);
+}
+.lake-stage.is-cloudy .lake-svg {
+  filter: saturate(.9) brightness(.96);
+}
+.lake-stage.is-storm .lake-svg {
+  filter: saturate(.8) brightness(.9);
+}
+
+.lake-sky-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+  transition: background-color .6s ease;
+}
+.lake-sky-fx::before,
+.lake-sky-fx::after,
+.lake-fx-snow {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+/* 斜向细雨：纯 CSS 斜纹 + background-position 合成层动画 */
+.lake-sky-fx::before {
+  inset: -90px -110px;
+  background-image:
+    repeating-linear-gradient(104deg, rgba(159, 224, 255, 0) 0px, rgba(159, 224, 255, 0) 17px, rgba(159, 224, 255, .17) 17.6px, rgba(159, 224, 255, 0) 18.6px),
+    repeating-linear-gradient(104deg, rgba(234, 243, 255, 0) 0px, rgba(234, 243, 255, 0) 29px, rgba(234, 243, 255, .11) 29.6px, rgba(234, 243, 255, 0) 30.6px);
+  background-size: 140px 140px, 180px 180px;
+}
+.lake-stage.is-rain .lake-sky-fx::before {
+  opacity: 1;
+  animation: lake-rain-fall 1.5s linear infinite;
+}
+@keyframes lake-rain-fall {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: -34px 140px, -44px 180px; }
+}
+
+/* 雾带：薄雾水平缓慢漂移，节点与标签在更高层不受影响 */
+.lake-sky-fx::after {
+  background:
+    linear-gradient(180deg, rgba(182, 201, 222, 0) 18%, rgba(182, 201, 222, .13) 30%, rgba(182, 201, 222, .04) 42%, rgba(182, 201, 222, .14) 56%, rgba(182, 201, 222, .03) 70%, rgba(182, 201, 222, .1) 84%, rgba(182, 201, 222, 0) 96%);
+  background-size: 100% 140%;
+}
+.lake-stage.is-fog .lake-sky-fx {
+  background: rgba(182, 201, 222, .05);
+}
+.lake-stage.is-fog .lake-sky-fx::after {
+  opacity: 1;
+  animation: lake-fog-drift 22s ease-in-out infinite alternate;
+}
+@keyframes lake-fog-drift {
+  from { background-position: 0 0; transform: translateX(-1.5%); }
+  to { background-position: 0 8%; transform: translateX(1.5%); }
+}
+
+.lake-stage.is-cloudy .lake-sky-fx {
+  background: rgba(11, 30, 54, .08);
+}
+.lake-stage.is-clear .lake-sky-fx {
+  background: radial-gradient(ellipse at 50% 36%, rgba(159, 224, 255, .065), rgba(159, 224, 255, 0) 64%);
+}
+
+/* 小雪：稀疏白点缓慢下落 */
+.lake-fx-snow {
+  background-image:
+    radial-gradient(circle, rgba(234, 243, 255, .75) 1px, transparent 1.6px),
+    radial-gradient(circle, rgba(234, 243, 255, .55) 1.2px, transparent 1.8px);
+  background-size: 96px 96px, 150px 150px;
+  background-position: 12px 20px, 60px 70px;
+}
+.lake-stage.is-snow .lake-fx-snow {
+  opacity: .65;
+  animation: lake-snow-fall 14s linear infinite;
+}
+@keyframes lake-snow-fall {
+  from { background-position: 12px 0, 60px 0; }
+  to { background-position: 24px 96px, 42px 150px; }
+}
+
+/* 月相水位：本地月相驱动，底部反光带与 1px 细波线 */
+.lake-moon-tide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 120px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(159, 224, 255, .095), rgba(159, 224, 255, .035) 58%, rgba(159, 224, 255, 0));
+  transition: transform 1s ease;
+}
+.lake-moon-tide::before {
+  content: "";
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(159, 224, 255, .05), rgba(159, 224, 255, .32) 25%, rgba(159, 224, 255, .16) 50%, rgba(159, 224, 255, .3) 76%, rgba(159, 224, 255, .05));
+}
+
+/* 离开视口或页面隐藏时暂停动画 */
+.lake-stage.is-offscreen .lake-sky-fx::before,
+.lake-stage.is-offscreen .lake-sky-fx::after,
+.lake-stage.is-offscreen .lake-fx-snow,
+.lake-stage.is-offscreen .lake-ripple-ring {
+  animation-play-state: paused;
+}
+
+/* 读数条与湖南城市切换 */
+.lake-sky-bar {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line-soft);
+}
+.lake-sky-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.lake-sky-line[hidden] { display: none !important; }
+.lake-moon-icon {
+  flex: 0 0 auto;
+  display: block;
+}
+.lake-city-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.lake-city-select {
+  min-height: 32px;
+  padding: 3px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.lake-city-select:hover { border-color: var(--ops); }
+.lake-city-select:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}
+
+/* ---------- C. 只看未读与脚印图例 ---------- */
+.lake-footprint-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 2px;
+}
+.lake-chip-unread {
+  border-color: var(--ops);
+  color: var(--ops);
+  font-weight: 600;
+  background: var(--paper);
+}
+.lake-chip-unread:hover {
+  border-color: var(--ops);
+  background: var(--ops-l);
+}
+.lake-chip-unread.on,
+.lake-chip-unread[aria-pressed="true"] {
+  background: var(--ops);
+  border-color: var(--ops);
+  color: #ffffff;
+}
+.lake-chip-unread:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}
+.lake-footprint-key {
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .lake-stone-btn {
+    width: 36px;
+    height: 36px;
+    margin-left: -18px;
+    margin-top: -18px;
+  }
+  .lake-chip-unread { min-height: 40px; }
+  .lake-city-select { min-height: 36px; }
+}
+
+/* reduced-motion：一切循环/位移动画静止，保留完整静态帧与最终态 */
+@media (prefers-reduced-motion: reduce) {
+  .lake-ripple-ring,
+  .lake-academy,
+  .lake-academy-plate,
+  .lake-academy-art,
+  .lake-sky-fx::before,
+  .lake-sky-fx::after,
+  .lake-fx-snow {
+    animation: none !important;
+  }
+  .lake-ripple-ring { opacity: .55; transform: none; }
+  .lake-academy,
+  .lake-academy-plate,
+  .lake-academy-art {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .lake-svg,
+  .lake-sky-fx,
+  .lake-moon-tide {
+    transition: none !important;
+  }
+  /* 雨/雾在静止态仍然保留可读图层，只是不再移动 */
+  .lake-stage.is-rain .lake-sky-fx::before { opacity: .8; }
+  .lake-stage.is-fog .lake-sky-fx::after { opacity: .9; transform: none; }
+}

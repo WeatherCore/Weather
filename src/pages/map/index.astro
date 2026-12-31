@@ -1,0 +1,864 @@
+---
+// src/pages/map/index.astro
+// 湖岸总图：把全站 109 条内容（29 在售笔记 + 42 仓库 + 19 长文 + 19 刷题）落在一张 1200×620 的湖岸图上。
+// 六个方向是六段岸线，湖心两座岛是长文与刷题；点节点进详情页，可按类型/方向筛选，可键盘操作。
+// 湖层增量：湖心学院条件浮岛/水纹、湖南天气与本地月相水位、已读脚印与只看未读、六块湖心石琴岸石。
+// 坐标全部来自 src/lib/map-data.ts；桌面端整图显示，窄屏改为可横向拖动的完整图纸（不挤扁、不叠字）。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { buildMapData } from '../../lib/map-data';
+import { notes } from '../../data/notes';
+import { allRepos } from '../../data/github';
+import { getArticles } from '../../data/articles';
+import { csdnPosts } from '../../data/csdn';
+import { sqlExercises } from '../../data/sql-practice';
+import { STONE_NOTES } from '../../lib/stone-chime';
+import { HUNAN_CITIES } from '../../lib/weather-moon';
+import LakeSound from '../../components/LakeSound.astro';
+import type { LakeTotals } from '../../lib/lake-progress';
+import '../../styles/map-read.css';
+import '../../styles/map-magic.css';
+
+const { shores, islands, nodes } = buildMapData();
+const total = nodes.length;
+const countOf = (kind: string) => nodes.filter((n) => n.kind === kind).length;
+
+const lakeTotals: LakeTotals = {
+  note: notes.length,
+  repo: allRepos.length,
+  article: getArticles().length,
+  csdn: csdnPosts.length,
+  sqlRunnable: sqlExercises.filter((e) => e.mode === 'run').length,
+};
+const runnableSqlSlugs = sqlExercises.filter((e) => e.mode === 'run').map((e) => e.slug);
+const academyJson = JSON.stringify({ totals: lakeTotals, runnableSqlSlugs }).replace(/</g, '\\u003c');
+
+// 六块岸石相对各岸线标签锚点的固定画布偏移（1200×620 坐标系），落在岸地留白里。
+// 经多视口矩形求解验证：与全部节点、岸线/岛标签、湖心学院及彼此零相交。
+const stoneOffsets: Record<string, { dx: number; dy: number }> = {
+  security: { dx: -138, dy: 30 },
+  'ai-rag': { dx: -187, dy: 34 },
+  'cloud-ops': { dx: -157, dy: -6 },
+  'java-backend': { dx: -151, dy: -6 },
+  'lang-tools': { dx: -172, dy: -12 },
+  other: { dx: -115, dy: -8 },
+};
+
+// 岛的有机轮廓：12 个点 + 固定种子的轻微起伏，用闭合 Catmull-Rom 转成贝塞尔路径。
+// 位置每次构建都一致，不依赖随机数，也不会因为数据量变化而漂移。
+function islandPath(cx: number, cy: number, rx: number, ry: number, seed: number): string {
+  const n = 12;
+  const pts = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + 0.05 * Math.sin(i * 2.3 + seed) + 0.032 * Math.cos(i * 1.7 + seed * 1.9);
+    return { x: cx + Math.cos(a) * rx * k, y: cy + Math.sin(a) * ry * k };
+  });
+  let d = `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return `${d}Z`;
+}
+const contours = [
+  islandPath(600, 336, 520, 244, 3.2),
+  islandPath(600, 330, 432, 198, 1.4),
+];
+---
+<BaseLayout
+  title="湖岸总图"
+  description="把站内笔记、仓库、长文与刷题放进同一张湖岸蓝图：六个方向岸线、两座湖心岛，点节点直接进入详情页。"
+  current="map"
+  ogImage="/og/map.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="lake">
+    <header class="lake-hero">
+      <div class="lake-hero-main">
+        <p class="lake-eyebrow">
+          <span class="lake-eyebrow-code">IDX / MAP</span>
+          <span class="lake-eyebrow-rule" aria-hidden="true"></span>
+          <span>LIYENIA ATLAS</span>
+        </p>
+        <div class="lake-title-row">
+          <span class="lake-title-mark" aria-hidden="true"></span>
+          <h1>湖岸总图</h1>
+        </div>
+        <p class="lake-tagline">没有路标的湖，但每一个坐标都标着名字。</p>
+        <p class="lake-intro">
+          六个方向是六段岸线，湖心两座岛放着长文与刷题。这张图不按推荐流排列：点任意一个节点就进入它的详情页；想静下心翻，就用下面的类型与方向筛选。
+        </p>
+        <dl class="lake-metrics" aria-label="湖岸总图概览">
+          <div class="lake-metric"><dt>个节点</dt><dd>{total}</dd></div>
+          <div class="lake-metric"><dt>条方向岸线</dt><dd>{shores.length}</dd></div>
+          <div class="lake-metric"><dt>座湖心岛</dt><dd>{islands.length}</dd></div>
+          <div class="lake-metric"><dt>需要登录</dt><dd>0</dd></div>
+        </dl>
+      </div>
+      <aside class="lake-legend" aria-label="图例与筛选">
+        <div class="lake-legend-head">
+          <span class="lake-legend-code">LEGEND / 图例</span>
+          <span class="kicker">点击筛选</span>
+        </div>
+        <div class="lake-legend-kinds" role="group" aria-label="按内容类型筛选">
+          <button class="lake-chip on" type="button" data-kind="all" aria-pressed="true">全部 <b>{total}</b></button>
+          {['note', 'repo', 'article', 'csdn'].map((kind) => (
+            <button class="lake-chip lake-chip-{kind}" type="button" data-kind={kind} aria-pressed="false">
+              {kind === 'note' ? '笔记' : kind === 'repo' ? '仓库' : kind === 'article' ? '长文' : '刷题'}
+              <b>{countOf(kind)}</b>
+            </button>
+          ))}
+        </div>
+        <div class="lake-legend-rule" aria-hidden="true"></div>
+        <div class="lake-legend-shores" role="group" aria-label="按方向筛选">
+          <button class="lake-chip lake-chip-shore on" type="button" data-shore="all" aria-pressed="true">全部岸线</button>
+          {shores.map((s) => (
+            <button class="lake-chip lake-chip-shore" type="button" data-shore={s.slug} aria-pressed="false" style={`--chip-color:${s.color}`}>
+              <span class="lake-chip-dot" style={`background:${s.color}`} aria-hidden="true"></span>{s.name} <b>{s.count}</b>
+            </button>
+          ))}
+          <button class="lake-chip lake-chip-shore" type="button" data-shore="article" aria-pressed="false" style="--chip-color:#534AB7">
+            <span class="lake-chip-dot" style="background:#534AB7" aria-hidden="true"></span>长文岛 <b>{countOf('article')}</b>
+          </button>
+          <button class="lake-chip lake-chip-shore" type="button" data-shore="csdn" aria-pressed="false" style="--chip-color:#0F6E56">
+            <span class="lake-chip-dot" style="background:#0F6E56" aria-hidden="true"></span>刷题岛 <b>{countOf('csdn')}</b>
+          </button>
+        </div>
+        <div class="lake-footprint-bar">
+          <button class="lake-chip lake-chip-unread" id="lake-unread-only" type="button" aria-pressed="false" aria-controls="lake-list lake-nodes">只看未读</button>
+          <span class="lake-footprint-key">亮着的是还没读过的，暗下去的是走过的</span>
+        </div>
+        <div class="lake-legend-foot">
+          <p class="lake-legend-status" id="lake-status" role="status" aria-live="polite">
+            显示全部 {total} 个节点。
+          </p>
+          <div class="lake-legend-actions">
+            <button class="lake-chip lake-chip-ghost" id="lake-reset" type="button" hidden>清空筛选 ×</button>
+            <button class="lake-chip lake-chip-roam" id="lake-roam" type="button" title="在当前筛选结果里随机挑一个节点（优先未读）">随机登岸 ↝</button>
+          </div>
+        </div>
+      </aside>
+    </header>
+
+    <section class="lake-stage" id="lake-stage" aria-labelledby="lake-stage-title">
+      <h2 id="lake-stage-title" class="lake-sr">湖岸地图</h2>
+      <p class="lake-pan-hint" aria-hidden="true"><span>←</span> 左右拖动图纸看完整湖岸 <span>→</span></p>
+      <div class="lake-viewport" id="lake-viewport" tabindex="0" role="region" aria-label="湖岸地图，可横向滚动；点任意节点进入详情页">
+        <div class="lake-canvas">
+          <svg class="lake-svg" viewBox="0 0 1200 620" role="img" aria-label={`湖岸总图：顶部与底部六段方向岸线，中央是长文岛与刷题岛，共 ${total} 个内容节点`} preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <radialGradient id="lake-water" cx="50%" cy="46%" r="62%">
+                <stop offset="0%" stop-color="#1a3a60" />
+                <stop offset="55%" stop-color="#0f2642" />
+                <stop offset="100%" stop-color="#081524" />
+              </radialGradient>
+              <linearGradient id="lake-land-top" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#122a44" />
+                <stop offset="100%" stop-color="#0a1d33" />
+              </linearGradient>
+              <linearGradient id="lake-land-bottom" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0c2038" />
+                <stop offset="100%" stop-color="#0a1b2f" />
+              </linearGradient>
+              <pattern id="lake-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M40 0H0V40" fill="none" stroke="rgba(159,224,255,.10)" stroke-width="1" />
+              </pattern>
+              <pattern id="lake-dots" width="8" height="8" patternUnits="userSpaceOnUse">
+                <circle cx="1" cy="1" r=".6" fill="rgba(159,224,255,.12)" />
+              </pattern>
+            </defs>
+
+            <rect width="1200" height="620" fill="url(#lake-water)" />
+            <rect width="1200" height="620" fill="url(#lake-dots)" />
+            <rect width="1200" height="620" fill="url(#lake-grid)" />
+
+            <!-- 水深等值线：让湖面有“图纸”的层次，不承载数据 -->
+            <g aria-hidden="true" fill="none" stroke="rgba(159,224,255,.085)" stroke-width="1">
+              {contours.map((d) => <path d={d} />)}
+            </g>
+
+            <!-- 上下岸地形 -->
+            <path d="M0 0H1200V116C1040 146 900 112 760 132C610 154 490 108 340 128C210 146 100 112 0 138Z" fill="url(#lake-land-top)" stroke="rgba(159,224,255,.25)" stroke-width="1.5" />
+            <path d="M0 620H1200V504C1050 474 910 506 770 486C620 464 500 512 350 492C220 474 110 508 0 482Z" fill="url(#lake-land-bottom)" stroke="rgba(159,224,255,.25)" stroke-width="1.5" />
+
+            <!-- 六段岸线的布点区域：用所属方向的颜色做极淡的底色 + 虚线边界 -->
+            <g aria-hidden="true">
+              {shores.map((s) => (
+                <ellipse cx={s.cx} cy={s.cy} rx={s.rx + 24} ry={s.ry + 16} fill={s.color} fill-opacity=".10" stroke={s.color} stroke-opacity=".30" stroke-width="1" stroke-dasharray="2 6" />
+              ))}
+            </g>
+
+            <!-- 湖心两座岛 -->
+            {islands.map((island) => (
+              <g class="lake-island-group" data-island={island.kind} aria-hidden="true">
+                <path
+                  d={islandPath(island.x, island.y, island.rx, island.ry, island.kind === 'article' ? 1.2 : 4.1)}
+                  fill="rgba(7,18,32,.78)"
+                  stroke={island.color}
+                  stroke-opacity=".9"
+                  stroke-width="1.6"
+                  stroke-dasharray="6 5"
+                />
+                <path
+                  d={islandPath(island.x, island.y, island.rx - 15, island.ry - 12, island.kind === 'article' ? 2.4 : 0.8)}
+                  fill="rgba(255,255,255,.035)"
+                  stroke="rgba(159,224,255,.22)"
+                  stroke-width="1"
+                />
+              </g>
+            ))}
+
+            <!-- 岸线标签到节点区的引线 -->
+            <g aria-hidden="true">
+              {shores.map((s) => {
+                const y1 = s.labelSide === 'top' ? s.y + 15 : s.y - 15;
+                const y2 = s.labelSide === 'top' ? s.cy - s.ry - 6 : s.cy + s.ry + 6;
+                return <line x1={s.x} y1={y1} x2={s.cx} y2={y2} stroke="rgba(234,243,255,.26)" stroke-width="1" stroke-dasharray="2 5" />;
+              })}
+            </g>
+
+            <!-- 图纸边框与刻度 -->
+            <g aria-hidden="true" fill="none" stroke="rgba(159,224,255,.3)">
+              <rect x="10.5" y="10.5" width="1179" height="599" stroke-opacity=".55" />
+              <path d="M10.5 34V10.5H34 M1166 10.5H1189.5V34 M1189.5 586V609.5H1166 M34 609.5H10.5V586" stroke-width="2" stroke-opacity=".6" />
+              {Array.from({ length: 11 }, (_, i) => 100 + i * 100).map((x) => (
+                <g stroke-opacity=".45">
+                  <line x1={x} y1="10.5" x2={x} y2={x % 200 === 0 ? 22 : 17} />
+                  <line x1={x} y1="609.5" x2={x} y2={x % 200 === 0 ? 598 : 603} />
+                </g>
+              ))}
+              {Array.from({ length: 5 }, (_, i) => 100 + i * 100).map((y) => (
+                <g stroke-opacity=".45">
+                  <line x1="10.5" y1={y} x2="20" y2={y} />
+                  <line x1="1189.5" y1={y} x2="1180" y2={y} />
+                </g>
+              ))}
+            </g>
+
+            <!-- 图签与指北针 -->
+            <g aria-hidden="true" font-family="ui-monospace, Consolas, monospace" fill="rgba(234,243,255,.58)" letter-spacing=".12em">
+              <text x="24" y="40" font-size="9.5">LIURNIA · SITE ATLAS</text>
+              <text x="24" y="53" font-size="8.5" fill="rgba(159,224,255,.45)">FIG.01 / {total} NODES</text>
+            </g>
+            <g aria-hidden="true" transform="translate(1150 56)" fill="none" stroke="rgba(234,243,255,.55)" stroke-width="1">
+              <path d="M0 14V-10" />
+              <path d="M-4 -4L0 -12L4 -4" />
+              <text y="30" text-anchor="middle" fill="rgba(234,243,255,.6)" stroke="none" font-family="ui-monospace, Consolas, monospace" font-size="9" letter-spacing=".1em">N</text>
+            </g>
+
+            <!-- 湖心水纹：未浮起时唯一的痕迹；无文字、无标题、无链接、无 label -->
+            <g id="lake-center-ripple" class="lake-center-ripple" aria-hidden="true" fill="none">
+              <circle class="lake-ripple-ring lake-ripple-ring-1" cx="672" cy="282" r="22" />
+              <circle class="lake-ripple-ring lake-ripple-ring-2" cx="672" cy="282" r="40" />
+              <circle class="lake-ripple-ring lake-ripple-ring-3" cx="672" cy="282" r="58" />
+            </g>
+          </svg>
+
+          <!-- 天气、雾、雪与月光水位：纯装饰层，位于水面之上、节点与标签之下，不拦截任何点击 -->
+          <div class="lake-sky-fx" id="lake-sky-fx" aria-hidden="true">
+            <div class="lake-fx-snow"></div>
+          </div>
+          <div class="lake-moon-tide" id="lake-moon-tide" aria-hidden="true"></div>
+
+          <!-- DOM 节点层：每个节点是一个 <a>，位置用百分比覆盖在 SVG 上，缩放/拖动不跑位 -->
+          <div class="lake-nodes" id="lake-nodes">
+            {shores.map((s) => (
+              <a
+                class="lake-shore-label"
+                href={`/sections/${s.slug}/`}
+                data-shore-label={s.slug}
+                style={`left:${(s.x / 1200) * 100}%;top:${(s.y / 620) * 100}%;--node-color:${s.color}`}
+                aria-label={`${s.name}方向，${s.count} 个节点，去方向页`}
+              >
+                <span class="lake-shore-code" aria-hidden="true">{s.code}</span>
+                <span class="lake-shore-name">{s.name}</span>
+                <span class="lake-shore-count" aria-hidden="true">{String(s.count).padStart(2, '0')}</span>
+              </a>
+            ))}
+            {islands.map((island) => (
+              <span
+                class="lake-island-label"
+                data-island-label={island.kind}
+                style={`left:${(island.x / 1200) * 100}%;top:${((island.y - island.ry) / 620) * 100}%;--node-color:${island.color}`}
+              >
+                {island.label} · {island.count}
+              </span>
+            ))}
+            {nodes.map((n) => (
+              <a
+                class={`lake-node lake-node-${n.kind}`}
+                href={n.href}
+                data-kind={n.kind}
+                data-section={n.section}
+                style={`left:${(n.x / 1200) * 100}%;top:${(n.y / 620) * 100}%`}
+                title={`${n.title} · ${n.meta}`}
+                aria-label={`${n.title}，${n.meta}`}
+              >
+                <span class="lake-node-dot" aria-hidden="true"></span>
+                <span class="lake-node-label">{n.title}</span>
+              </a>
+            ))}
+            {shores.map((s, i) => {
+              const note = STONE_NOTES[i % STONE_NOTES.length];
+              const off = stoneOffsets[s.slug] ?? { dx: 0, dy: 0 };
+              const sx = s.x + off.dx;
+              const sy = s.y + off.dy;
+              const spokenName = i === STONE_NOTES.length - 1 ? '高宫' : note.name;
+              return (
+                <button
+                  type="button"
+                  class="stone-chime-key lake-stone-btn"
+                  data-stone-note={i}
+                  data-stone-shore={s.slug}
+                  style={`left:${(sx / 1200) * 100}%;top:${(sy / 620) * 100}%`}
+                  aria-label={`湖心石琴 · ${spokenName}（${note.western}），点击弹奏`}
+                  title={`湖心石琴 · ${spokenName}（${note.western}）`}
+                >{note.name}</button>
+              );
+            })}
+            <div id="lake-academy-slot" class="lake-academy-slot"></div>
+            <div class="lake-empty" id="lake-empty" hidden>这一组筛选下没有节点。</div>
+          </div>
+        </div>
+      </div>
+      <div class="lake-stage-foot">
+        <span><i class="lake-key lake-key-note" aria-hidden="true"></i>笔记</span>
+        <span><i class="lake-key lake-key-repo" aria-hidden="true"></i>仓库</span>
+        <span><i class="lake-key lake-key-article" aria-hidden="true"></i>长文</span>
+        <span><i class="lake-key lake-key-csdn" aria-hidden="true"></i>刷题</span>
+        <span class="lake-read-key"><i class="lake-key lake-key-read" aria-hidden="true"></i>走过的</span>
+        <span class="lake-read-status" id="lake-read-status" role="status" aria-live="polite">本机已读 0 / {total}</span>
+        <span class="lake-stage-note">点节点进入详情页 · 位置是手工排布的示意，不是地理坐标。</span>
+        <div class="lake-sky-bar">
+          <span id="lake-sky-line" class="lake-sky-line" hidden><svg id="lake-moon-icon" class="lake-moon-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"></svg><span id="lake-sky-text"></span></span>
+          <label class="lake-city-label" for="lake-city-select">湖南城市</label>
+          <select class="lake-city-select" id="lake-city-select" aria-label="湖南城市">
+            {HUNAN_CITIES.map((c) => <option value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div class="lake-chime-bar">
+          <span class="lake-chime-hint">湖心石琴：点岸边的六块石头，或按 m</span>
+          <span class="stone-chime-status lake-chime-status" data-stone-status aria-live="polite">湖心石琴 · 待敲响</span>
+          <LakeSound />
+        </div>
+      </div>
+    </section>
+
+    <section class="panel lake-list-panel" aria-labelledby="lake-list-title">
+      <div class="panel-head">
+        <span class="idx">LIST /</span><span class="title" id="lake-list-title">图上节点清单</span>
+        <span class="kicker" id="lake-list-kicker">全部 {total} 条</span>
+        <span class="spacer"></span>
+        <span class="stamp">与上方筛选联动 · 纯静态</span>
+      </div>
+      <div class="panel-body tight">
+        <div class="lake-list" id="lake-list">
+          {nodes.map((n) => (
+            <a class="lake-list-row" href={n.href} data-kind={n.kind} data-section={n.section}>
+              <span class={`lake-list-mark lake-list-mark-${n.kind}`}>{n.kind === 'note' ? '记' : n.kind === 'repo' ? '仓' : n.kind === 'article' ? '文' : '题'}</span>
+              <span class="lake-list-main">
+                <span class="lake-list-title">{n.title}</span>
+                <span class="lake-list-meta">{n.meta}</span>
+              </span>
+              <span class="lake-list-go" aria-hidden="true">→</span>
+            </a>
+          ))}
+        </div>
+        <div class="lake-list-empty" id="lake-list-empty" hidden>这一组筛选下没有节点。</div>
+      </div>
+      <div class="lake-list-more">
+        <button class="lake-list-toggle" id="lake-list-toggle" type="button" aria-expanded="false" aria-controls="lake-list">展开全部 {total} 条 <span aria-hidden="true">▾</span></button>
+        <span class="lake-list-more-note">清单只在当前筛选结果内展开</span>
+      </div>
+    </section>
+  </div>
+
+  <script type="application/json" id="lake-academy-config" set:html={academyJson}></script>
+</BaseLayout>
+
+<script>
+  import { getReadItems } from '../../scripts/shelf';
+  import { readAcademyProgress } from '../../lib/lake-progress';
+  import type { LakeTotals } from '../../lib/lake-progress';
+  import {
+    fetchLakeWeather,
+    computeMoon,
+    moonDiscInnerSvg,
+    formatLakeWeatherLine,
+    HUNAN_CITIES,
+  } from '../../lib/weather-moon';
+  import type { WeatherKind } from '../../lib/weather-moon';
+  import { initStoneChime } from '../../lib/stone-chime';
+
+  const stageEl = document.getElementById('lake-stage');
+  const statusEl = document.getElementById('lake-status');
+  const listKicker = document.getElementById('lake-list-kicker');
+  const emptyEl = document.getElementById('lake-list-empty');
+  const emptyMapEl = document.getElementById('lake-empty');
+  const resetBtn = document.getElementById('lake-reset') as HTMLButtonElement | null;
+  const roamBtn = document.getElementById('lake-roam') as HTMLButtonElement | null;
+  const unreadOnlyBtn = document.getElementById('lake-unread-only') as HTMLButtonElement | null;
+  const listPanel = document.querySelector<HTMLElement>('.lake-list-panel');
+  const listToggle = document.getElementById('lake-list-toggle') as HTMLButtonElement | null;
+  const viewport = document.getElementById('lake-viewport');
+  const nodeEls = [...document.querySelectorAll<HTMLElement>('.lake-node')];
+  const listEls = [...document.querySelectorAll<HTMLElement>('.lake-list-row')];
+  const islandGroups = [...document.querySelectorAll<HTMLElement>('.lake-island-group')];
+  const shoreLabels = [...document.querySelectorAll<HTMLElement>('[data-shore-label]')];
+  const islandLabels = [...document.querySelectorAll<HTMLElement>('[data-island-label]')];
+  const kindBtns = [...document.querySelectorAll<HTMLButtonElement>('.lake-chip[data-kind]')];
+  const shoreBtns = [...document.querySelectorAll<HTMLButtonElement>('.lake-chip[data-shore]')];
+  const readStatus = document.getElementById('lake-read-status');
+
+  let kind = 'all';
+  let shore = 'all';
+  let unreadOnly = false;
+
+  // URL 归一化：去 origin、去查询串与尾斜杠，与书架/阅读记录对齐。
+  function pathOf(raw: string | null | undefined): string {
+    if (!raw) return '';
+    try {
+      const p = new URL(raw, window.location.origin).pathname;
+      return p.replace(/\/+$/, '') || '/';
+    } catch {
+      return '';
+    }
+  }
+
+  function readPathSet(): Set<string> {
+    try {
+      return new Set(getReadItems().map((item) => pathOf(item.url)).filter(Boolean));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function matches(el: HTMLElement): boolean {
+    const elKind = el.dataset.kind || '';
+    const elSection = el.dataset.section || '';
+    const kindOk = kind === 'all' || elKind === kind;
+    const shoreOk =
+      shore === 'all' ||
+      elSection === shore ||
+      (shore === 'article' && elSection === 'island-article') ||
+      (shore === 'csdn' && elSection === 'island-csdn');
+    return kindOk && shoreOk;
+  }
+
+  function emptyMessage(): string {
+    if (unreadOnly) {
+      return kind === 'all' && shore === 'all' ? '未读的湖岸都看过了。' : '这一组筛选下没有未读节点了。';
+    }
+    return '这一组筛选下没有节点。';
+  }
+
+  // 统一的筛选 + 脚印 + 已读变暗渲染：地图节点与清单行始终用同一组条件计算。
+  function apply(): void {
+    const paths = readPathSet();
+    let nodeCount = 0;
+    let readCount = 0;
+
+    nodeEls.forEach((el) => {
+      const norm = pathOf(el.getAttribute('href'));
+      const read = paths.has(norm);
+      if (read) readCount++;
+      const base = el.dataset.baseLabel || el.getAttribute('aria-label') || '';
+      el.dataset.baseLabel = base;
+      el.classList.toggle('is-read', read);
+      el.setAttribute('aria-label', read ? `${base}，本机已读` : base);
+
+      const inGroup = matches(el);
+      const visible = unreadOnly ? (inGroup && !read) : true;
+      el.hidden = !visible;
+      el.classList.toggle('is-dim', !inGroup);
+      const interactive = visible && inGroup;
+      el.style.pointerEvents = interactive ? '' : 'none';
+      el.setAttribute('aria-hidden', interactive ? 'false' : 'true');
+      el.tabIndex = interactive ? 0 : -1;
+      if (inGroup && (!unreadOnly || !read)) nodeCount++;
+    });
+
+    let listCount = 0;
+    listEls.forEach((el) => {
+      const read = paths.has(pathOf(el.getAttribute('href')));
+      el.classList.toggle('is-read', read);
+      const ok = matches(el) && (!unreadOnly || !read);
+      el.hidden = !ok;
+      if (ok) listCount++;
+    });
+
+    if (readStatus) readStatus.textContent = `本机已读 ${readCount} / ${nodeEls.length}`;
+    if (emptyEl) {
+      emptyEl.textContent = emptyMessage();
+      emptyEl.hidden = listCount > 0;
+    }
+    if (emptyMapEl) {
+      emptyMapEl.textContent = emptyMessage();
+      emptyMapEl.hidden = nodeCount > 0;
+    }
+    islandGroups.forEach((g) => {
+      const islandKind = g.dataset.island || '';
+      const dim = (kind !== 'all' && kind !== islandKind) || (shore !== 'all' && shore !== islandKind);
+      g.classList.toggle('is-dim', dim);
+    });
+    islandLabels.forEach((label) => {
+      const islandKind = label.dataset.islandLabel || '';
+      const dim = (kind !== 'all' && kind !== islandKind) || (shore !== 'all' && shore !== islandKind);
+      label.classList.toggle('is-dim', dim);
+    });
+    shoreLabels.forEach((label) => {
+      const slug = label.dataset.shoreLabel || '';
+      label.classList.toggle('is-dim', shore !== 'all' && shore !== slug);
+    });
+    if (statusEl) {
+      if (nodeCount === 0) {
+        statusEl.textContent = emptyMessage();
+      } else if (unreadOnly) {
+        statusEl.textContent = `显示 ${nodeCount} 个节点（只看未读）。`;
+      } else if (kind !== 'all' || shore !== 'all') {
+        statusEl.textContent = `显示 ${nodeCount} 个节点（共 ${nodeEls.length} 个）。`;
+      } else {
+        statusEl.textContent = `显示全部 ${nodeCount} 个节点。`;
+      }
+    }
+    if (listKicker) listKicker.textContent = `${listCount} 条`;
+    if (listToggle) {
+      listToggle.hidden = listCount === 0;
+      const expanded = listPanel?.classList.contains('is-expanded') ?? false;
+      const label = expanded ? '收起清单' : `展开 ${listCount} 条`;
+      const arrow = document.createElement('span');
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = expanded ? '▴' : '▾';
+      listToggle.replaceChildren(document.createTextNode(`${label} `), arrow);
+    }
+    kindBtns.forEach((b) => {
+      const on = b.dataset.kind === kind;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    shoreBtns.forEach((b) => {
+      const on = b.dataset.shore === shore;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (unreadOnlyBtn) {
+      unreadOnlyBtn.classList.toggle('on', unreadOnly);
+      unreadOnlyBtn.setAttribute('aria-pressed', unreadOnly ? 'true' : 'false');
+    }
+    if (resetBtn) resetBtn.hidden = !(kind !== 'all' || shore !== 'all' || unreadOnly);
+  }
+
+  kindBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      kind = btn.dataset.kind || 'all';
+      apply();
+    });
+  });
+  shoreBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      shore = btn.dataset.shore || 'all';
+      apply();
+    });
+  });
+  unreadOnlyBtn?.addEventListener('click', () => {
+    unreadOnly = !unreadOnly;
+    apply();
+  });
+  resetBtn?.addEventListener('click', () => {
+    kind = 'all';
+    shore = 'all';
+    unreadOnly = false;
+    apply();
+  });
+  listToggle?.addEventListener('click', () => {
+    if (!listPanel || !listToggle) return;
+    const expanded = listPanel.classList.toggle('is-expanded');
+    listToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    apply();
+  });
+
+  // 随机登岸：只在当前实际可见（未隐藏、未压暗）的节点里挑；优先本机还没读过的。
+  roamBtn?.addEventListener('click', () => {
+    const visible = nodeEls.filter((el) => !el.hidden && !el.classList.contains('is-dim')) as HTMLAnchorElement[];
+    if (!visible.length) {
+      if (statusEl) statusEl.textContent = '这一组筛选下没有可登岸的节点，先清空筛选。';
+      return;
+    }
+    const read = readPathSet();
+    const fresh = visible.filter((el) => !read.has(pathOf(el.getAttribute('href'))));
+    const pool = fresh.length ? fresh : visible;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const href = pick.getAttribute('href');
+    if (href) window.location.href = href;
+  });
+
+  const nodesLayer = document.getElementById('lake-nodes');
+  nodesLayer?.classList.add('lake-init-still');
+  apply();
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => nodesLayer?.classList.remove('lake-init-still'));
+  });
+
+  // 窄屏下图纸宽于视口：初始滚到湖心（两座岛），并允许键盘/手指横向拖动。
+  const centerMap = () => {
+    if (!viewport || viewport.scrollWidth <= viewport.clientWidth + 4) return;
+    viewport.scrollLeft = Math.round((viewport.scrollWidth - viewport.clientWidth) / 2);
+  };
+  if (viewport) {
+    window.requestAnimationFrame(centerMap);
+  }
+
+  // ===== A. 湖心学院：未达标只有静默水纹；达标时浮岛出现；本机数据变化时静默收回或浮起 =====
+  const rippleEl = document.getElementById('lake-center-ripple');
+  const academySlot = document.getElementById('lake-academy-slot');
+  let lakeTotals: LakeTotals | null = null;
+  let runnableSqlSlugs: string[] = [];
+  try {
+    const raw = JSON.parse(document.getElementById('lake-academy-config')?.textContent || '{}');
+    if (raw && raw.totals && typeof raw.totals === 'object') {
+      lakeTotals = raw.totals as LakeTotals;
+      runnableSqlSlugs = Array.isArray(raw.runnableSqlSlugs) ? raw.runnableSqlSlugs.map(String) : [];
+    }
+  } catch {}
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag: string, attrs: Record<string, string>): SVGElement {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  }
+
+  function buildAcademyArt(): SVGSVGElement {
+    const svg = svgEl('svg', {
+      class: 'lake-academy-art',
+      viewBox: '0 0 96 56',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    }) as SVGSVGElement;
+    // 有机轮廓岛影：岛肩落在铭牌上沿，下缘藏进铜牌后
+    svg.appendChild(svgEl('path', {
+      d: 'M5 32 C7 24.5 19 21.5 32 21 C46 19.5 65 20.5 79 24 C89 26.5 92 32 85 35.5 C70 39.5 21 39 5 32 Z',
+      fill: '#0b1e36',
+      stroke: '#9fe0ff',
+      'stroke-width': '1.5',
+      'stroke-linejoin': 'round',
+    }));
+    svg.appendChild(svgEl('path', {
+      d: 'M12 30.5 C28 26.5 68 26.5 84 30.5',
+      fill: 'none',
+      stroke: 'rgba(159,224,255,.4)',
+      'stroke-width': '1',
+    }));
+    // 两侧小塔楼
+    for (const d of ['M21 25 V18.5 L25 13.5 L29 18.5 V23.5', 'M67 23.5 V18.5 L71 13.5 L75 18.5 V25']) {
+      svg.appendChild(svgEl('path', {
+        d,
+        fill: '#0b1e36',
+        stroke: '#9fe0ff',
+        'stroke-width': '1.3',
+        'stroke-linejoin': 'round',
+      }));
+    }
+    // 主厅与尖顶（居中 x=48，正对下方铭牌中心）
+    svg.appendChild(svgEl('path', {
+      d: 'M33 23 V15.5 H63 V23',
+      fill: '#122a44',
+      stroke: '#9fe0ff',
+      'stroke-width': '1.5',
+      'stroke-linejoin': 'round',
+    }));
+    svg.appendChild(svgEl('path', {
+      d: 'M29 15.5 L48 4.5 L67 15.5 Z',
+      fill: '#0f2642',
+      stroke: '#9fe0ff',
+      'stroke-width': '1.5',
+      'stroke-linejoin': 'round',
+    }));
+    svg.appendChild(svgEl('path', {
+      d: 'M48 4.5 V1.2',
+      fill: 'none',
+      stroke: '#9fe0ff',
+      'stroke-width': '1.4',
+      'stroke-linecap': 'round',
+    }));
+    // 拱窗与侧窗几何线条
+    svg.appendChild(svgEl('path', {
+      d: 'M44.5 23 V19.8 A3.5 3 0 0 1 51.5 19.8 V23',
+      fill: 'rgba(159,224,255,.2)',
+      stroke: '#9fe0ff',
+      'stroke-width': '1.1',
+    }));
+    svg.appendChild(svgEl('path', {
+      d: 'M38 21.5 V18.5 M58 21.5 V18.5',
+      fill: 'none',
+      stroke: '#9fe0ff',
+      'stroke-width': '1.2',
+      'stroke-linecap': 'round',
+    }));
+    return svg;
+  }
+
+  function buildAcademyLink(): HTMLAnchorElement {
+    const link = document.createElement('a');
+    link.className = 'lake-academy';
+    link.href = '/academy/';
+    link.setAttribute('aria-label', '湖心学院已浮起，进入湖心学院');
+    link.tabIndex = 0;
+    const plate = document.createElement('span');
+    plate.className = 'lake-academy-plate';
+    plate.textContent = '湖心学院';
+    link.appendChild(plate);
+    link.addEventListener('click', () => {
+      document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'academy' } }));
+    });
+    return link;
+  }
+
+  function evaluateAcademy(): void {
+    if (!lakeTotals || !academySlot) {
+      academySlot?.replaceChildren();
+      return;
+    }
+    let unlocked = false;
+    try {
+      unlocked = readAcademyProgress(lakeTotals, runnableSqlSlugs).unlocked;
+    } catch {
+      unlocked = false;
+    }
+    if (unlocked) {
+      rippleEl?.setAttribute('hidden', '');
+      if (!academySlot.querySelector('.lake-academy')) {
+        const art = buildAcademyArt();
+        const link = buildAcademyLink();
+        academySlot.replaceChildren(art, link);
+      }
+    } else {
+      rippleEl?.removeAttribute('hidden');
+      if (academySlot.childElementCount > 0) academySlot.replaceChildren();
+    }
+  }
+
+  evaluateAcademy();
+
+  // ===== B. 湖南天气与本地月相水位 =====
+  const skyLine = document.getElementById('lake-sky-line');
+  const skyText = document.getElementById('lake-sky-text');
+  const moonIcon = document.getElementById('lake-moon-icon');
+  const tideEl = document.getElementById('lake-moon-tide');
+  const citySelect = document.getElementById('lake-city-select') as HTMLSelectElement | null;
+  const CITY_KEY = 'liyenia-weather-city';
+  const WEATHER_CLASS_NAMES = ['is-rain', 'is-fog', 'is-cloudy', 'is-snow', 'is-clear'];
+
+  function validCityId(raw: string | null | undefined): string {
+    return raw && HUNAN_CITIES.some((c) => c.id === raw) ? raw : HUNAN_CITIES[0].id;
+  }
+
+  let currentCityId = HUNAN_CITIES[0].id;
+  try {
+    currentCityId = validCityId(localStorage.getItem(CITY_KEY));
+  } catch {
+    currentCityId = HUNAN_CITIES[0].id;
+  }
+  if (citySelect) citySelect.value = currentCityId;
+
+  // 月相与水位完全本地计算：即使天气拉不到，水位升降照常生效。
+  function syncMoonTide(): ReturnType<typeof computeMoon> {
+    const moon = computeMoon();
+    if (tideEl) {
+      tideEl.style.transform = `translateY(${-moon.waterLiftPx}px)`;
+      tideEl.dataset.waterLift = String(moon.waterLiftPx);
+    }
+    if (moonIcon) moonIcon.innerHTML = moonDiscInnerSvg(moon);
+    return moon;
+  }
+  syncMoonTide();
+
+  function clearWeatherClasses(): void {
+    stageEl?.classList.remove(...WEATHER_CLASS_NAMES);
+  }
+
+  function applyWeatherKind(kindName: WeatherKind): void {
+    clearWeatherClasses();
+    if (!stageEl) return;
+    if (kindName === 'rain' || kindName === 'storm') stageEl.classList.add('is-rain');
+    else stageEl.classList.add(`is-${kindName}`);
+  }
+
+  function hideWeatherLine(): void {
+    if (skyLine) skyLine.hidden = true;
+    if (skyText) skyText.textContent = '';
+    clearWeatherClasses();
+  }
+
+  let weatherToken = 0;
+  async function loadWeather(cityId: string, force: boolean): Promise<void> {
+    const token = ++weatherToken;
+    hideWeatherLine();
+    let reading = null;
+    try {
+      reading = await fetchLakeWeather(cityId, force ? { force: true } : undefined);
+    } catch {
+      reading = null;
+    }
+    if (token !== weatherToken || cityId !== currentCityId) return;
+    if (!reading) {
+      hideWeatherLine();
+      return;
+    }
+    const moon = syncMoonTide();
+    if (skyText) skyText.textContent = formatLakeWeatherLine(reading, moon);
+    if (skyLine) skyLine.hidden = false;
+    applyWeatherKind(reading.kind);
+    document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'moon' } }));
+  }
+
+  void loadWeather(currentCityId, false);
+
+  citySelect?.addEventListener('change', () => {
+    const next = validCityId(citySelect.value);
+    currentCityId = next;
+    citySelect.value = next;
+    try {
+      localStorage.setItem(CITY_KEY, next);
+    } catch {}
+    void loadWeather(next, true);
+  });
+
+  // 滚出视口或页面隐藏时暂停装饰动画，回到视口再恢复。
+  function syncStageVisibility(visible: boolean): void {
+    stageEl?.classList.toggle('is-offscreen', !visible);
+  }
+  if (stageEl && typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === stageEl) syncStageVisibility(entry.isIntersecting && !document.hidden);
+      }
+    }, { threshold: 0.02 });
+    io.observe(stageEl);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stageEl?.classList.add('is-offscreen');
+    else stageEl?.classList.remove('is-offscreen');
+  });
+
+  // 湖心石琴：共享模块统一处理点击、m 键让位、Web Audio、彩蛋与 .is-struck。
+  initStoneChime();
+
+  // 本机进度/已读变化时统一重读：脚印与只看未读走 apply()，湖心岛走 evaluateAcademy()。
+  function refreshLocalState(): void {
+    apply();
+    evaluateAcademy();
+  }
+  window.addEventListener('pageshow', refreshLocalState);
+  window.addEventListener('focus', refreshLocalState);
+  window.addEventListener('storage', (event) => {
+    if (!event.key || event.key === 'liyenia-read-v1' || event.key === 'liyenia-sql-done-v1') refreshLocalState();
+  });
+</script>

@@ -1,0 +1,52 @@
+/* 湖岸总图：本机已读脚印（只属于 src/pages/map/index.astro 的增量样式）
+   读过的节点像走过的暗脚印：整体变暗、圆点略去饱和；未读保持全亮。
+   若同时被类型/方向筛选压暗（.is-dim），筛选态极暗优先。 */
+.lake-read-key { display: inline-flex; align-items: center; gap: 0; }
+.lake-key-read {
+  border: 1px solid rgba(86, 101, 123, .45);
+  border-radius: 50%;
+  background: rgba(86, 101, 123, .28);
+  position: relative;
+}
+.lake-key-read::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: rgba(86, 101, 123, .5);
+}
+.lake-read-status {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.lake-stage-note { margin-left: 0; }
+
+.lake-node:not(.is-read) {
+  opacity: 1;
+}
+.lake-node.is-read {
+  opacity: .42;
+}
+.lake-node.is-read .lake-node-dot {
+  filter: saturate(.45);
+  box-shadow: 0 0 0 1px rgba(8, 21, 36, .55);
+}
+/* 筛选未命中优先于已读变暗：保持极暗轮廓（不再出现已读亮外环） */
+.lake-node.is-dim,
+.lake-node.is-read.is-dim {
+  opacity: .12;
+}
+.lake-node:focus-visible .lake-node-dot {
+  outline: 2px solid #eaf3ff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .lake-read-status { margin-left: 0; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lake-node.is-read .lake-node-dot { transition: none; }
+}
