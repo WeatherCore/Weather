@@ -1,0 +1,446 @@
+---
+// src/pages/verify/index.astro
+// 证书校验页 /verify/：把毕业证链接（或 ?degree= 编码、?degree=&s= 查询串）放进来，
+// 在本地比对证书上的数字与链接摘要/校验印，盖出「与链接一致」或「这张证被水泡过」。
+// 纯靠链接自身的摘要与校验印核对，不需要账号；公开工具页（不标 noindex）。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/academy.css';
+import '../../styles/verify.css';
+---
+<BaseLayout
+  title="证书校验"
+  description="把湖心学院毕业证的链接放进来，核对证书上的数字与链接摘要。"
+  current="none"
+  ogImage="/og/default.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="verify-page" id="verify-app">
+    <header class="verify-hero">
+      <p class="verify-eyebrow">DEGREE / VERIFY THE PAPER</p>
+      <h1 class="verify-title">证书校验</h1>
+      <p class="verify-tagline">纸上的数，要和链接里的数一样。</p>
+      <p class="verify-intro">把别人寄给你的毕业证链接粘贴进来；湖会比对证书上的已读、长文、SQL、彩蛋数字与链接摘要，不需要账号。</p>
+      <ul class="verify-specs" aria-label="校验依据">
+        <li class="verify-spec"><span class="verify-spec-k">01 / 纸面读数</span><span>从证书 SVG 的对应位置读出已读、长文、SQL 与彩蛋数。</span></li>
+        <li class="verify-spec"><span class="verify-spec-k">02 / 两处摘要</span><span>对照证书编码内的 sum 与网址外层独立参数 s。</span></li>
+        <li class="verify-spec"><span class="verify-spec-k">03 / 校验印</span><span>重算 16 位校验印，核对落款、日期与数字是否被改。</span></li>
+      </ul>
+    </header>
+
+    <section class="verify-input-card" aria-labelledby="verify-form-title">
+      <div class="verify-card-head">
+        <div class="verify-card-head-left">
+          <span class="verify-card-idx">INPUT /</span>
+          <h2 class="verify-card-title" id="verify-form-title">放进一张毕业证</h2>
+        </div>
+        <span class="verify-card-tag">本地核对 · 不上传</span>
+      </div>
+      <div class="verify-card-body">
+        <label class="verify-label" for="verify-input">毕业证的完整链接（或 ?degree= 编码串）</label>
+        <textarea
+          id="verify-input"
+          rows="3"
+          placeholder="粘贴 https://weathercore.cc.cd/academy/?degree=... 或带 ?degree= 的链接"
+          spellcheck="false"
+          autocomplete="off"
+          aria-describedby="verify-input-hint verify-error"
+        ></textarea>
+        <p class="verify-input-hint" id="verify-input-hint">支持三种格式：完整网址、?degree=...&amp;s=... 查询串、或光秃秃的 degree 编码串。回车可直接核对。</p>
+        <div class="verify-actions">
+          <button type="button" id="verify-submit" class="verify-btn verify-btn-primary">核对这张证</button>
+          <button type="button" id="verify-clear" class="verify-btn">清空</button>
+          <button type="button" id="verify-example" class="verify-btn">试一张真的示例证</button>
+        </div>
+        <p id="verify-error" class="verify-error" role="alert" hidden></p>
+      </div>
+    </section>
+
+    <div id="verify-result" class="verify-result" aria-live="polite" hidden></div>
+
+    <noscript>
+      <p class="verify-noscript">核对毕业证需要开启浏览器 JavaScript。所有解码与比对都只在你自己的浏览器里完成，不会发往服务器。</p>
+    </noscript>
+
+    <footer class="verify-footer">
+      <a class="verify-academy-link" href="/academy/">去看看湖心学院 →</a>
+      <span class="verify-footer-note">如果这台设备还没达到浮起条件，学院页会显示「还在水下」。</span>
+    </footer>
+  </div>
+</BaseLayout>
+
+<script>
+  import {
+    DEGREE_PARAM,
+    DEGREE_SUM_PARAM,
+    buildDegreeShareUrl,
+    computeDegreeSum,
+    decodeDegree,
+    encodeDegree,
+    type DegreeSharePayload,
+  } from '../../lib/degree-share';
+  import {
+    buildAcademyDegreeHref,
+    createDegreeVerifyHowNote,
+    parseDegreeInput,
+    renderDegreeVerifyPanel,
+    verifyDegree,
+    type DegreeRenderedNumbers,
+    type DegreeVerifyResult,
+  } from '../../lib/degree-verify';
+  import { buildDegreeSvg, displayNameOf } from '../../lib/degree-svg';
+
+  const inputEl = document.getElementById('verify-input') as HTMLTextAreaElement | null;
+  const submitBtn = document.getElementById('verify-submit');
+  const clearBtn = document.getElementById('verify-clear');
+  const exampleBtn = document.getElementById('verify-example');
+  const errorBox = document.getElementById('verify-error');
+  const resultBox = document.getElementById('verify-result');
+
+  let currentSvgMarkup = '';
+  let currentDegreeNameForFile = 'liyenia-degree';
+
+  function h<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function svgElementFromString(svgMarkup: string): SVGSVGElement | null {
+    try {
+      const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+      const rootNode = doc.documentElement;
+      if (!rootNode || rootNode.localName !== 'svg' || rootNode.namespaceURI !== 'http://www.w3.org/2000/svg') return null;
+      if (doc.getElementsByTagName('parsererror').length > 0 || rootNode.getElementsByTagName('parsererror').length > 0) return null;
+      const imported = document.importNode(rootNode, true) as unknown as SVGSVGElement;
+      if (imported.tagName.toLowerCase() !== 'svg') return null;
+      return imported;
+    } catch {
+      return null;
+    }
+  }
+
+  function mountSvgInto(container: HTMLElement, p: DegreeSharePayload, stampText?: string): SVGSVGElement | null {
+    const node = svgElementFromString(buildDegreeSvg(p, stampText));
+    if (!node) {
+      container.replaceChildren(h('p', 'degree-summary', '证书预览暂时没有画出来，可以点「下载 SVG」查看完整证书。'));
+      return null;
+    }
+    node.setAttribute('class', 'degree-svg');
+    container.replaceChildren(node);
+    return node;
+  }
+
+  function readRenderedNumbers(svgNode: SVGSVGElement | null): DegreeRenderedNumbers | undefined {
+    if (!svgNode) return undefined;
+    const pick = (key: string) => svgNode.querySelector(`[data-cert-field="${key}"]`)?.textContent ?? undefined;
+    const read = pick('read');
+    const article = pick('article');
+    const sql = pick('sql');
+    const eggs = pick('eggs');
+    return {
+      ...(read !== undefined ? { read } : {}),
+      ...(article !== undefined ? { article } : {}),
+      ...(sql !== undefined ? { sql } : {}),
+      ...(eggs !== undefined ? { eggs } : {}),
+    };
+  }
+
+  function clearError(): void {
+    if (!errorBox) return;
+    errorBox.hidden = true;
+    errorBox.textContent = '';
+  }
+
+  function showError(reason: string): void {
+    currentSvgMarkup = '';
+    if (errorBox) {
+      errorBox.textContent = `这张证无法核对：${reason}`;
+      errorBox.hidden = false;
+    }
+    if (!resultBox) return;
+    const card = h('section', 'verify-error-card');
+    card.setAttribute('aria-label', '无法核对毕业证');
+    card.append(
+      h('p', 'verify-error-card-eyebrow', 'VERIFY / LINK NOT READABLE'),
+      h('h2', 'verify-error-card-title', '这张证无法核对'),
+      h('p', 'verify-error-card-body', reason),
+      h('p', 'verify-error-card-hint', '如果链接在转发或换行时被截断，请重新复制完整链接（含 ?degree= 与 &s=）再试一次；也可以点上方「试一张真的示例证」看看正常核对长什么样。'),
+    );
+    resultBox.replaceChildren(card);
+    resultBox.hidden = false;
+  }
+
+  function triggerDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function rasterizePng(svgMarkup: string): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2400;
+      canvas.height = 1520;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || typeof canvas.toBlob !== 'function') {
+        reject(new Error('当前浏览器不支持 canvas 导出'));
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
+      const image = new Image();
+      image.decoding = 'async';
+      let settled = false;
+      let timer = 0;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        fn();
+      };
+      timer = window.setTimeout(() => {
+        finish(() => reject(new Error('PNG 绘制超时')));
+      }, 15000);
+      image.onload = () => {
+        finish(() => {
+          try {
+            ctx.fillStyle = '#e9eef5';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(image, 0, 0, 2400, 1520);
+            canvas.toBlob((blob) => {
+              if (blob && blob.size > 0) resolve(blob);
+              else reject(new Error('浏览器返回了空 PNG'));
+            }, 'image/png');
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error('PNG 绘制失败'));
+          }
+        });
+      };
+      image.onerror = () => {
+        finish(() => reject(new Error('SVG 载入失败')));
+      };
+      image.src = url;
+    });
+  }
+
+  function syncResultUrl(degreeParam: string, outerSum?: string): void {
+    try {
+      const u = new URL(window.location.href);
+      u.search = '';
+      u.hash = '';
+      u.searchParams.set(DEGREE_PARAM, degreeParam);
+      if (outerSum !== undefined) u.searchParams.set(DEGREE_SUM_PARAM, outerSum);
+      window.history.replaceState(window.history.state, '', `${u.pathname}${u.search}`);
+    } catch {}
+  }
+
+  function runVerify(opts: { syncUrl?: boolean; scroll?: boolean } = {}): DegreeVerifyResult | null {
+    if (!inputEl || !resultBox) return null;
+    clearError();
+    const parsed = parseDegreeInput(inputEl.value);
+    if ('error' in parsed) {
+      showError(parsed.error);
+      return null;
+    }
+    const decoded = decodeDegree(parsed.degreeParam);
+    if (!decoded.ok) {
+      showError(decoded.error);
+      return null;
+    }
+
+    const payload = decoded.payload;
+    const outerSum = parsed.outerSum;
+    const initial = verifyDegree(payload, outerSum);
+
+    const card = h('section', `verify-result-card verify-result-card-${resultStatusKey(initial)}`);
+    card.setAttribute('aria-label', '毕业证核对结果');
+    const head = h('div', 'verify-card-head');
+    const headLeft = h('div', 'verify-card-head-left');
+    headLeft.append(h('span', 'verify-card-idx', 'RESULT /'), h('h2', 'verify-card-title', '纸面证书与核对'));
+    const tagText = initial.status === 'mismatch' ? '核对未通过' : initial.status === 'legacy' ? '旧版未附摘要' : '核对通过';
+    const tag = h('span', `verify-result-tag verify-result-tag-${resultStatusKey(initial)}`, tagText);
+    head.append(headLeft, tag);
+
+    const body = h('div', 'verify-card-body');
+    const layout = h('div', 'degree-verify-layout');
+
+    const certCol = h('div', 'degree-verify-cert-col');
+    const stage = h('div', 'degree-stage');
+    stage.dataset.degreePreview = 'true';
+    const svgNode = mountSvgInto(stage, payload, initial.stampText);
+    const result = verifyDegree(payload, outerSum, { rendered: readRenderedNumbers(svgNode) });
+    let finalSvgNode = svgNode;
+    if (result.stampText !== initial.stampText || !svgNode) {
+      finalSvgNode = mountSvgInto(stage, payload, result.stampText);
+    }
+    // 再读一次最终挂在页面上的 SVG 数字，并据此刷新面板（certValue 100% 取自当前纸上 DOM）
+    const finalResult = verifyDegree(payload, outerSum, { rendered: readRenderedNumbers(finalSvgNode) });
+    currentSvgMarkup = buildDegreeSvg(payload, finalResult.stampText);
+    certCol.append(stage);
+
+    const summary = h(
+      'p',
+      'degree-summary',
+      `落款 ${displayNameOf(payload.name)} · 已读 ${payload.read}/110 · 长文 ${payload.article}/19 · SQL ${payload.sql}/15 · 彩蛋 ${payload.eggs.length}/12 · 签发 ${payload.date}`,
+    );
+    const dlRow = h('div', 'verify-dl-actions');
+    const svgBtn = h('button', 'verify-btn', '下载 SVG');
+    svgBtn.type = 'button';
+    svgBtn.id = 'verify-dl-svg';
+    const pngBtn = h('button', 'verify-btn', '下载 PNG');
+    pngBtn.type = 'button';
+    pngBtn.id = 'verify-dl-png';
+    pngBtn.dataset.degreePngBtn = 'true';
+    const academyLink = h('a', 'verify-open-academy', '在学院页打开这张证 →');
+    academyLink.href = buildAcademyDegreeHref(parsed.degreeParam, outerSum);
+    const dlStatus = h('p', 'degree-status');
+    dlStatus.setAttribute('role', 'status');
+    dlStatus.setAttribute('aria-live', 'polite');
+    dlRow.append(svgBtn, pngBtn, academyLink);
+
+    svgBtn.addEventListener('click', () => {
+      if (!currentSvgMarkup) return;
+      try {
+        const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n', currentSvgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+        triggerDownload(blob, currentDegreeNameForFile + '.svg');
+        dlStatus.textContent = `已导出带核验印章的 SVG：${currentDegreeNameForFile}.svg。`;
+        dlStatus.className = 'degree-status degree-status-ok';
+      } catch {
+        dlStatus.textContent = '导出 SVG 失败，请稍后再试。';
+        dlStatus.className = 'degree-status degree-status-bad';
+      }
+    });
+
+    let pngBusy = false;
+    pngBtn.addEventListener('click', () => {
+      if (pngBusy || !currentSvgMarkup) return;
+      pngBusy = true;
+      pngBtn.disabled = true;
+      pngBtn.setAttribute('aria-busy', 'true');
+      dlStatus.textContent = '正在绘制 PNG（2400 × 1520）…';
+      dlStatus.className = 'degree-status';
+      rasterizePng(currentSvgMarkup)
+        .then((blob) => {
+          triggerDownload(blob, currentDegreeNameForFile + '.png');
+          dlStatus.textContent = `已导出带核验印章的 PNG：${currentDegreeNameForFile}.png（2400 × 1520）。`;
+          dlStatus.className = 'degree-status degree-status-ok';
+        })
+        .catch((err: unknown) => {
+          const reason = err instanceof Error && err.message ? err.message : '未知错误';
+          dlStatus.textContent = `导出 PNG 失败（${reason}），可以改用「下载 SVG」。`;
+          dlStatus.className = 'degree-status degree-status-bad';
+        })
+        .finally(() => {
+          pngBusy = false;
+          pngBtn.disabled = false;
+          pngBtn.setAttribute('aria-busy', 'false');
+        });
+    });
+
+    certCol.append(summary, dlRow, dlStatus, createDegreeVerifyHowNote(document));
+
+    const verifyCol = h('div', 'degree-verify-panel-col');
+    const slot = h('div', 'degree-verify-slot');
+    renderDegreeVerifyPanel(slot, finalResult);
+    verifyCol.append(slot);
+
+    layout.append(certCol, verifyCol);
+    body.append(layout);
+    card.append(head, body);
+
+    currentDegreeNameForFile = `liyenia-degree-${payload.read}-${payload.article}-${payload.sql}`;
+    resultBox.replaceChildren(card);
+    resultBox.hidden = false;
+
+    if (opts.syncUrl !== false) syncResultUrl(parsed.degreeParam, outerSum);
+
+    if (opts.scroll) {
+      try {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        card.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      } catch {}
+    }
+    return finalResult;
+  }
+
+  function resultStatusKey(r: DegreeVerifyResult): 'sealed' | 'mismatch' | 'legacy' {
+    return r.status;
+  }
+
+  function buildExampleUrl(): string {
+    const example: DegreeSharePayload = {
+      v: 1,
+      name: '湖之读者',
+      read: 55,
+      article: 19,
+      sql: 8,
+      eggs: ['academy', 'radio'],
+      date: '2026-12-28',
+      path: 'read',
+    };
+    return buildDegreeShareUrl(`${window.location.origin}/academy/`, example);
+  }
+
+  submitBtn?.addEventListener('click', () => { runVerify({ syncUrl: true, scroll: true }); });
+
+  clearBtn?.addEventListener('click', () => {
+    if (!inputEl || !resultBox) return;
+    inputEl.value = '';
+    clearError();
+    resultBox.replaceChildren();
+    resultBox.hidden = true;
+    currentSvgMarkup = '';
+    try {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    } catch {}
+    inputEl.focus();
+  });
+
+  exampleBtn?.addEventListener('click', () => {
+    if (!inputEl) return;
+    inputEl.value = buildExampleUrl();
+    runVerify({ syncUrl: true, scroll: true });
+  });
+
+  inputEl?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
+      event.preventDefault();
+      runVerify({ syncUrl: true, scroll: true });
+    }
+  });
+
+  // 初始支持 /verify/?degree=<编码>&s=<摘要> 与 /verify/?link=<完整链接或编码>
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const linkParam = params.get('link');
+    const degreeParam = params.get(DEGREE_PARAM);
+    if (linkParam !== null && linkParam.trim() !== '') {
+      if (inputEl) {
+        inputEl.value = linkParam;
+        runVerify({ syncUrl: true, scroll: false });
+      }
+    } else if (degreeParam !== null) {
+      const outerSum = params.get(DEGREE_SUM_PARAM) ?? undefined;
+      const academyUrl = new URL('/academy/', window.location.origin);
+      academyUrl.searchParams.set(DEGREE_PARAM, degreeParam);
+      if (outerSum !== undefined) academyUrl.searchParams.set(DEGREE_SUM_PARAM, outerSum);
+      if (inputEl) {
+        inputEl.value = academyUrl.href;
+        runVerify({ syncUrl: true, scroll: false });
+      }
+    }
+  } catch {
+    // 初始参数意外时保持输入页可用，不抛错
+  }
+</script>

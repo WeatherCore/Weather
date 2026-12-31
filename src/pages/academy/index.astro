@@ -1,0 +1,1164 @@
+---
+// src/pages/academy/index.astro
+// 隐藏页 /academy/：湖心的学院浮起来。
+// SSR 只输出安静的水下骨架（深蓝水纹舞台、「还在水下。」、回湖岸链接），不放任何预填进度或已解锁内容；
+// 客户端读取本机 liyenia-read-v1 / liyenia-sql-done-v1 判定是否浮起，或按 ?degree= 展示寄来的毕业证。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/academy.css';
+import { notes } from '../../data/notes';
+import { allRepos } from '../../data/github';
+import { csdnPosts } from '../../data/csdn';
+import { getArticles } from '../../data/articles';
+import { sqlExercises } from '../../data/sql-practice';
+import type { LakeTotals } from '../../lib/lake-progress';
+
+const runnableSqlSlugs = sqlExercises.filter((exercise) => exercise.mode === 'run').map((exercise) => exercise.slug);
+const totals: LakeTotals = {
+  note: notes.length,
+  repo: allRepos.length,
+  article: getArticles().length,
+  csdn: csdnPosts.length,
+  sqlRunnable: runnableSqlSlugs.length,
+};
+const metaJson = JSON.stringify({ totals, runnableSqlSlugs }).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="湖心学院"
+  description="利耶尼亚湖心的魔法学院：湖之利耶尼亚藏在水下的一页，只有湖心浮起或收到寄来的毕业证时才会打开。"
+  noindex
+  ogImage="/og/default.png"
+  accent="var(--air)"
+  tint="var(--air-l)"
+>
+  <div class="acad-root" id="acad-root">
+    <div class="acad-live-notice" id="acad-notice" hidden></div>
+    <div id="acad-stage">
+      <section class="acad-underwater" id="acad-underwater" aria-label="湖心水下">
+        <div class="acad-water-stage">
+          <h1 class="acad-sr-only">湖心学院</h1>
+          <svg class="acad-water-svg" viewBox="0 0 800 340" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+            <defs>
+              <pattern id="acad-water-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#132c49" stroke-width="1" />
+              </pattern>
+            </defs>
+            <rect x="0" y="0" width="800" height="340" fill="url(#acad-water-grid)" />
+            <line x1="400" y1="12" x2="400" y2="328" stroke="#1d4066" stroke-width="1" stroke-dasharray="4 6" />
+            <line x1="24" y1="170" x2="776" y2="170" stroke="#1d4066" stroke-width="1" stroke-dasharray="4 6" />
+            <ellipse cx="400" cy="170" rx="64" ry="22" fill="none" stroke="#7cc4f5" stroke-width="1.2" stroke-opacity="0.55" />
+            <ellipse cx="400" cy="170" rx="118" ry="40" fill="none" stroke="#4f8fc9" stroke-width="1.2" stroke-opacity="0.5" />
+            <ellipse cx="400" cy="170" rx="184" ry="62" fill="none" stroke="#3a6fa6" stroke-width="1.2" stroke-opacity="0.45" />
+            <ellipse cx="400" cy="170" rx="262" ry="88" fill="none" stroke="#9fe0ff" stroke-width="1" stroke-opacity="0.28" stroke-dasharray="140 36 64 48" />
+            <ellipse cx="400" cy="170" rx="346" ry="116" fill="none" stroke="#2e5b8a" stroke-width="1.2" stroke-opacity="0.4" />
+            <ellipse cx="400" cy="170" rx="430" ry="145" fill="none" stroke="#2e5b8a" stroke-width="1" stroke-opacity="0.25" stroke-dasharray="60 28" />
+            <path d="M330 168 L366 150 L434 150 L470 168 L446 184 L354 184 Z" fill="none" stroke="#9fe0ff" stroke-width="1" stroke-opacity="0.32" />
+            <path d="M350 166 L376 156 L424 156 L450 166 L432 176 L368 176 Z" fill="none" stroke="#9fe0ff" stroke-width="1" stroke-opacity="0.22" />
+            <path d="M28 28 H44 M28 28 V44 M772 28 H756 M772 28 V44 M28 312 H44 M28 312 V296 M772 312 H756 M772 312 V296" fill="none" stroke="#9fe0ff" stroke-width="1.5" stroke-opacity="0.7" />
+          </svg>
+          <p class="acad-underwater-text">还在水下。</p>
+          <a class="acad-shore-link" href="/map/">回湖岸看看</a>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script type="application/json" id="acad-meta" set:html={metaJson}></script>
+</BaseLayout>
+
+<script>
+  import { readAcademyProgress, type AcademyProgress, type LakeKind, type LakeTotals } from '../../lib/lake-progress';
+  import { EASTER_EGGS, getEggs, markEgg } from '../../lib/easter-eggs';
+  import { countRunnableSqlDone } from '../../lib/sql-progress';
+  import { getReadItems, getSavedItems } from '../../scripts/shelf';
+  import {
+    DEGREE_PARAM,
+    buildDegreeShareUrl,
+    cleanDegreeName,
+    computeDegreeSum,
+    decodeDegree,
+    degreeToday,
+    encodeDegree,
+    type DegreeSharePayload,
+  } from '../../lib/degree-share';
+  import {
+    buildVerifyHref,
+    createDegreeVerifyHowNote,
+    renderDegreeVerifyPanel,
+    verifyDegree,
+    type DegreeRenderedNumbers,
+    type DegreeVerifyResult,
+  } from '../../lib/degree-verify';
+  import {
+    buildDegreeSvg,
+    displayNameOf,
+    octagramStarPath,
+    serialFor,
+    squarePoints,
+  } from '../../lib/degree-svg';
+
+  type ViewMode = 'underwater' | 'own' | 'shared';
+  type NoticeKind = '' | 'invalid-degree' | 'not-qualified';
+
+  interface AcadMeta {
+    totals: LakeTotals;
+    runnableSqlSlugs: string[];
+  }
+
+  const KIND_ORDER: LakeKind[] = ['note', 'repo', 'article', 'csdn'];
+  const KIND_LABELS: Record<LakeKind, string> = {
+    note: '笔记试读',
+    repo: '仓库档案',
+    article: '原创长文',
+    csdn: 'CSDN 题解',
+  };
+  const KIND_CODES: Record<LakeKind, string> = {
+    note: 'NOTE',
+    repo: 'REPO',
+    article: 'ESSAY',
+    csdn: 'CSDN',
+  };
+
+  const metaEl = document.getElementById('acad-meta');
+  const meta: AcadMeta = JSON.parse(metaEl?.textContent || '{"totals":{"note":30,"repo":42,"article":19,"csdn":19,"sqlRunnable":15},"runnableSqlSlugs":[]}');
+  const noticeBox = document.getElementById('acad-notice');
+  const stageRoot = document.getElementById('acad-stage');
+  const underwaterTemplate = stageRoot?.querySelector('.acad-underwater')?.cloneNode(true) as HTMLElement | undefined;
+
+  let currentMode: ViewMode = 'underwater';
+  let underwaterNoticeState: NoticeKind = '';
+  let currentSignature = '';
+  let ownName = '湖之读者';
+  let latestSnap: OwnSnapshot | null = null;
+  let currentDegreePayload: DegreeSharePayload | null = null;
+  let currentStampText: string | undefined = undefined;
+  let activeStatusEl: HTMLElement | null = null;
+  let pngBusy = false;
+
+  interface OwnSnapshot {
+    progress: AcademyProgress;
+    byKind: Record<LakeKind, number>;
+    sqlDone: number;
+    savedCount: number;
+    lastTitle: string;
+    lastWhen: string;
+    eggs: string[];
+  }
+
+  interface OwnRefs {
+    letterSerial: HTMLElement;
+    letterDate: HTMLElement;
+    kindCounts: Record<LakeKind, HTMLElement>;
+    kindBars: Record<LakeKind, HTMLElement>;
+    readTotal: HTMLElement;
+    readSub: HTMLElement;
+    sqlDone: HTMLElement;
+    sqlSub: HTMLElement;
+    savedCount: HTMLElement;
+    lastTitle: HTMLElement;
+    lastWhen: HTMLElement;
+    pathText: HTMLElement;
+    eggCount: HTMLElement;
+    eggGrid: HTMLElement;
+    nameInput: HTMLInputElement;
+    linkInput: HTMLInputElement;
+    verifyLink: HTMLAnchorElement;
+    summary: HTMLElement;
+    degreeStage: HTMLElement;
+  }
+  let ownRefs: OwnRefs | null = null;
+
+  function h<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function sectionHead(idx: string, title: string, tagText?: string, titleId?: string): { head: HTMLElement; tagEl: HTMLElement | null } {
+    const head = h('div', 'acad-section-head');
+    head.append(h('span', 'acad-section-idx', idx));
+    const heading = h('h2', 'acad-section-title', title);
+    if (titleId) heading.id = titleId;
+    head.append(heading);
+    let tagEl: HTMLElement | null = null;
+    if (tagText !== undefined) {
+      tagEl = h('span', 'acad-section-tag', tagText);
+      head.append(tagEl);
+    }
+    return { head, tagEl };
+  }
+
+  // ---------- 时间（编号、铭文与证书 SVG 几何已抽到 src/lib/degree-svg.ts 共用） ----------
+  function formatRelativeTime(value: unknown): string {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '';
+    const diff = Date.now() - value;
+    if (diff < 60 * 1000 && diff >= -5 * 60 * 1000) return '刚刚';
+    if (diff < 0) return formatDay(value);
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 60) return `${Math.max(1, minutes)} 分钟前`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} 小时前`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `${days} 天前`;
+    return formatDay(value);
+  }
+
+  function formatDay(ms: number): string {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(new Date(ms));
+    } catch {
+      return '';
+    }
+  }
+
+  function buildAcademySealSvg(): string {
+    // 深蓝校徽/印章：八角星 + 湖水波纹同心圆，纯几何线条
+    const cx = 100;
+    const cy = 92;
+    const rays: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI / 4) * i - Math.PI / 2;
+      const x1 = cx + Math.cos(a) * 58;
+      const y1 = cy + Math.sin(a) * 58;
+      const x2 = cx + Math.cos(a) * 66;
+      const y2 = cy + Math.sin(a) * 66;
+      rays.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#9fe0ff" stroke-width="1.2"/>`);
+    }
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" class="acad-seal-svg" role="img" aria-label="湖心学院校徽：八角星与水波纹">`,
+      `<rect x="0" y="0" width="200" height="200" fill="#0b1e36"/>`,
+      `<rect x="9" y="9" width="182" height="182" fill="none" stroke="#9fe0ff" stroke-width="1" stroke-opacity="0.65"/>`,
+      `<rect x="15" y="15" width="170" height="170" fill="none" stroke="#3b6b9e" stroke-width="1"/>`,
+      `<circle cx="${cx}" cy="${cy}" r="68" fill="none" stroke="#9fe0ff" stroke-width="1.4"/>`,
+      `<circle cx="${cx}" cy="${cy}" r="52" fill="none" stroke="#9fe0ff" stroke-width="1" stroke-opacity="0.7"/>`,
+      rays.join(''),
+      `<polygon points="${squarePoints(cx, cy, 36, -90)}" fill="none" stroke="#eaf3ff" stroke-width="1.8"/>`,
+      `<polygon points="${squarePoints(cx, cy, 36, -45)}" fill="none" stroke="#eaf3ff" stroke-width="1.8"/>`,
+      `<path d="${octagramStarPath(cx, cy, 42)}" fill="none" stroke="#9fe0ff" stroke-width="1"/>`,
+      `<circle cx="${cx}" cy="${cy}" r="10" fill="none" stroke="#eaf3ff" stroke-width="1.5"/>`,
+      `<path d="M52 166 Q76 158 100 166 T148 166" fill="none" stroke="#9fe0ff" stroke-width="1.5"/>`,
+      `<path d="M62 175 Q81 168 100 175 T138 175" fill="none" stroke="#9fe0ff" stroke-width="1.2" stroke-opacity="0.75"/>`,
+      `</svg>`,
+    ].join('');
+  }
+
+  function svgElementFromString(svgMarkup: string): SVGSVGElement | null {
+    try {
+      const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+      const rootNode = doc.documentElement;
+      if (!rootNode || rootNode.localName !== 'svg' || rootNode.namespaceURI !== 'http://www.w3.org/2000/svg') return null;
+      if (doc.getElementsByTagName('parsererror').length > 0 || rootNode.getElementsByTagName('parsererror').length > 0) return null;
+      const imported = document.importNode(rootNode, true) as unknown as SVGSVGElement;
+      if (imported.tagName.toLowerCase() !== 'svg') return null;
+      return imported;
+    } catch {
+      return null;
+    }
+  }
+
+  function mountDegreeSvg(container: HTMLElement, p: DegreeSharePayload, stampText?: string): SVGSVGElement | null {
+    const svgNode = svgElementFromString(buildDegreeSvg(p, stampText));
+    if (!svgNode) {
+      const fallback = h('p', 'degree-summary', '证书预览暂时没有画出来，可以点「下载 SVG」在浏览器里查看完整证书。');
+      container.replaceChildren(fallback);
+      return null;
+    }
+    svgNode.setAttribute('class', 'degree-svg');
+    container.replaceChildren(svgNode);
+    return svgNode;
+  }
+
+  /** 从已挂载到页面上的证书 SVG 中读出纸面数字（data-cert-field 锚点）。 */
+  function readRenderedNumbers(svgNode: SVGSVGElement | null): DegreeRenderedNumbers | undefined {
+    if (!svgNode) return undefined;
+    const pick = (key: string) => svgNode.querySelector(`[data-cert-field="${key}"]`)?.textContent ?? undefined;
+    const read = pick('read');
+    const article = pick('article');
+    const sql = pick('sql');
+    const eggs = pick('eggs');
+    return {
+      ...(read !== undefined ? { read } : {}),
+      ...(article !== undefined ? { article } : {}),
+      ...(sql !== undefined ? { sql } : {}),
+      ...(eggs !== undefined ? { eggs } : {}),
+    };
+  }
+
+  /** 先按载荷盖初版印章挂载 SVG，再从真实 DOM 纸面读数复核一次，确保 certValue 真取自纸上。 */
+  function renderVerifiedDegree(container: HTMLElement, p: DegreeSharePayload, outerSum?: string): DegreeVerifyResult {
+    const initial = verifyDegree(p, outerSum);
+    const svgNode = mountDegreeSvg(container, p, initial.stampText);
+    const result = verifyDegree(p, outerSum, { rendered: readRenderedNumbers(svgNode) });
+    if (result.stampText !== initial.stampText) {
+      mountDegreeSvg(container, p, result.stampText);
+    }
+    return result;
+  }
+
+  function appendParsedSvg(container: HTMLElement, svgMarkup: string): void {
+    const node = svgElementFromString(svgMarkup);
+    if (node) container.replaceChildren(node);
+  }
+
+  // ---------- 本机数据汇总 ----------
+  function collectOwnSnapshot(): OwnSnapshot {
+    // 只有在本机已解锁、要展示学院时才标记 academy 彩蛋；分享视图绝不调用。
+    markEgg('academy');
+    const progress = readAcademyProgress(meta.totals, meta.runnableSqlSlugs);
+    const eggs = getEggs();
+
+    let sqlRaw: unknown = [];
+    try { sqlRaw = JSON.parse(localStorage.getItem('liyenia-sql-done-v1') || '[]'); } catch { sqlRaw = []; }
+    const sqlDone = countRunnableSqlDone(sqlRaw);
+
+    // 四个类型已读：优先按 getReadItems() 去重计数；若与进度口径不一致（例如外部只写了最小 {kind,id} 记录），
+    // 采用 computeAcademyProgress 的同源 byKind，保证各类型之和严格等于总已读 X。
+    const fromShelf: Record<LakeKind, number> = { note: 0, repo: 0, article: 0, csdn: 0 };
+    try {
+      const seen = new Set<string>();
+      for (const item of getReadItems()) {
+        const kind = item.kind as LakeKind;
+        if (!KIND_ORDER.includes(kind) || !item.id) continue;
+        const key = `${kind}:${item.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        fromShelf[kind] += 1;
+      }
+    } catch {}
+    const cappedShelf: Record<LakeKind, number> = {
+      note: Math.min(meta.totals.note, fromShelf.note),
+      repo: Math.min(meta.totals.repo, fromShelf.repo),
+      article: Math.min(meta.totals.article, fromShelf.article),
+      csdn: Math.min(meta.totals.csdn, fromShelf.csdn),
+    };
+    const shelfSum = KIND_ORDER.reduce((s, k) => s + cappedShelf[k], 0);
+    const byKind = shelfSum === progress.readTotal ? cappedShelf : progress.byKind;
+
+    let savedCount = 0;
+    try { savedCount = getSavedItems().length; } catch { savedCount = 0; }
+
+    let lastTitle = '';
+    let lastWhen = '';
+    try {
+      const raw = localStorage.getItem('liyenia-last-visit-v1');
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object') {
+        const obj = parsed as Record<string, unknown>;
+        if (typeof obj.title === 'string') lastTitle = obj.title.replace(/\s+/g, ' ').trim();
+        const ts = typeof obj.visitedAt === 'number' ? obj.visitedAt : obj.seenAt;
+        lastWhen = formatRelativeTime(ts);
+      }
+    } catch {
+      lastTitle = '';
+      lastWhen = '';
+    }
+
+    return { progress, byKind, sqlDone, savedCount, lastTitle, lastWhen, eggs };
+  }
+
+  function pathFor(p: AcademyProgress): 'read' | 'essay-sql' | 'both' {
+    if (p.readHalfReached && p.essaySqlReached) return 'both';
+    return p.readHalfReached ? 'read' : 'essay-sql';
+  }
+
+  function buildOwnPayload(snap: OwnSnapshot): DegreeSharePayload {
+    const cleaned = cleanDegreeName(ownName);
+    return {
+      v: 1,
+      ...(cleaned ? { name: cleaned } : {}),
+      read: snap.progress.readTotal,
+      article: snap.byKind.article,
+      sql: snap.sqlDone,
+      eggs: snap.eggs,
+      date: degreeToday(),
+      path: pathFor(snap.progress),
+    };
+  }
+
+  function pathExplanation(snap: OwnSnapshot): string {
+    const p = snap.progress;
+    if (p.readHalfReached && p.essaySqlReached) {
+      return `两条路都通了：你在 ${p.total} 条内容里已读 ${p.readTotal} 条（过半线 ${p.readHalfTarget} 条），同时 ${meta.totals.article} 篇长文全部读完、SQL 跑通 ${snap.sqlDone}/${meta.totals.sqlRunnable} 道（过半线 ${p.sqlHalfTarget} 道）。湖的一半和长文的尽头一起把学院托出了水面。`;
+    }
+    if (p.readHalfReached) {
+      return `你从「已读过半」这条路走到湖心：全站 ${p.total} 条内容里，你在这台设备上读过了 ${p.readTotal} 条，越过了 ${p.readHalfTarget} 条的过半线，书页在水下叠成了基座。`;
+    }
+    return `你从「长文全读 + SQL 过半」这条路走到湖心：${meta.totals.article} 篇原创长文已经全部读过，可运行 SQL 跑通 ${snap.sqlDone}/${meta.totals.sqlRunnable} 道（过半线 ${p.sqlHalfTarget} 道），长文与查询一起让学院浮了起来。`;
+  }
+
+  function degreeSummaryText(p: DegreeSharePayload): string {
+    return `落款 ${displayNameOf(p.name)} · 已读 ${p.read}/110 · 长文 ${p.article}/19 · SQL ${p.sql}/15 · 彩蛋 ${p.eggs.length}/12 · 签发 ${p.date} · 编号 ${serialFor(p.date, p.read, p.eggs.length)}`;
+  }
+
+  function buildShareUrl(p: DegreeSharePayload): string {
+    const normalizedPath = window.location.pathname.replace(/\/+$/, '') + '/';
+    const base = new URL(normalizedPath, window.location.origin).href;
+    return buildDegreeShareUrl(base, p);
+  }
+
+  // ---------- 水下态与礼貌提示 ----------
+  function clearNotice(): void {
+    if (!noticeBox) return;
+    noticeBox.hidden = true;
+    noticeBox.replaceChildren();
+  }
+
+  function showNotice(kind: Exclude<NoticeKind, ''>): void {
+    if (!noticeBox) return;
+    const card = h('div', 'acad-notice');
+    if (kind === 'invalid-degree') {
+      card.append(
+        h('p', 'acad-notice-text', '这张毕业证的链接不完整'),
+        h('p', 'acad-notice-detail', '链接里的字迹缺了一段，读不出完整的证书。你可以看看自己这台设备能不能生成一张新的，或者回湖岸继续读几页。'),
+      );
+      const actions = h('div', 'acad-notice-actions');
+      const selfBtn = h('button', 'acad-btn acad-btn-primary', '生成我自己的毕业证');
+      selfBtn.type = 'button';
+      selfBtn.addEventListener('click', () => {
+        stripDegreeParam();
+        refresh('self');
+      });
+      const shore = h('a', 'acad-shore-link-inline', '回湖岸看看');
+      shore.href = '/map/';
+      actions.append(selfBtn, shore);
+      card.append(actions);
+    } else {
+      card.append(h('p', 'acad-notice-text', '你这台设备还没达到浮起条件，湖心现在只有一圈水纹。'));
+    }
+    noticeBox.replaceChildren(card);
+    noticeBox.hidden = false;
+  }
+
+  function renderUnderwater(notice: NoticeKind): void {
+    if (currentMode === 'underwater' && underwaterNoticeState === notice) return;
+    currentMode = 'underwater';
+    underwaterNoticeState = notice;
+    currentSignature = '';
+    currentDegreePayload = null;
+    currentStampText = undefined;
+    latestSnap = null;
+    ownRefs = null;
+    activeStatusEl = null;
+    if (stageRoot && underwaterTemplate) {
+      stageRoot.replaceChildren(underwaterTemplate.cloneNode(true));
+    }
+    if (notice) showNotice(notice);
+    else clearNotice();
+  }
+
+  function stripDegreeParam(): void {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete(DEGREE_PARAM);
+      url.searchParams.delete('s');
+      url.searchParams.delete('link');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {}
+  }
+
+  // ---------- 入学通知书 + 阅读画像 + 彩蛋清单 + 毕业证 ----------
+  function buildEggCard(egg: (typeof EASTER_EGGS)[number], unlocked: boolean): HTMLAnchorElement {
+    const card = h('a', unlocked ? 'acad-egg acad-egg-unlocked' : 'acad-egg acad-egg-locked');
+    card.href = egg.href;
+    card.dataset.eggId = egg.id;
+    card.dataset.unlocked = unlocked ? 'true' : 'false';
+    const top = h('span', 'acad-egg-top');
+    top.append(
+      h('span', 'acad-egg-code', egg.code),
+      h('span', 'acad-egg-state', unlocked ? '已点亮' : '未点亮'),
+    );
+    if (egg.core) top.append(h('span', 'acad-egg-core', '五处湖岸'));
+    card.append(top);
+    if (unlocked) {
+      card.append(
+        h('span', 'acad-egg-name', egg.name),
+        h('span', 'acad-egg-brief', egg.brief),
+        h('span', 'acad-egg-go', '再去看看 →'),
+      );
+      card.setAttribute('aria-label', `已点亮：${egg.name}。${egg.brief} 去复习`);
+    } else {
+      card.append(
+        h('span', 'acad-egg-hint', egg.hint),
+        h('span', 'acad-egg-go', '去寻迹 →'),
+      );
+      card.setAttribute('aria-label', `未点亮：线索，${egg.hint}`);
+    }
+    return card;
+  }
+
+  function renderEggGrid(grid: HTMLElement, eggs: string[], totalEggs: number): void {
+    const set = new Set(eggs);
+    grid.replaceChildren(...EASTER_EGGS.map((egg) => buildEggCard(egg, set.has(egg.id))));
+    grid.setAttribute('aria-label', `彩蛋收集册，已解锁 ${EASTER_EGGS.filter((e) => set.has(e.id)).length} / ${totalEggs}`);
+  }
+
+  function buildOwnDom(snap: OwnSnapshot): void {
+    if (!stageRoot) return;
+    const totalItems = meta.totals.note + meta.totals.repo + meta.totals.article + meta.totals.csdn;
+    const root = h('div', 'acad-own');
+
+    // 1. 顶部入学通知书
+    const letterWrap = h('div', 'acad-letter-wrap');
+    const letter = h('section', 'acad-letter');
+    letter.setAttribute('aria-labelledby', 'acad-letter-title');
+    const inner = h('div', 'acad-letter-inner');
+    inner.append(h('span', 'acad-letter-spine'));
+    const grid = h('div', 'acad-letter-grid');
+    const main = h('div', 'acad-letter-main');
+
+    const eyebrow = h('p', 'acad-letter-eyebrow');
+    eyebrow.append(
+      h('span', '', 'ACADEMY OF LIYENIA'),
+      h('span', 'acad-letter-eyebrow-sep', '·'),
+      h('span', '', 'ADMISSION NOTICE'),
+    );
+    const letterTitle = h('h1', 'acad-letter-title', '湖心学院 · 入学通知书');
+    letterTitle.id = 'acad-letter-title';
+    main.append(eyebrow, letterTitle);
+
+    const body = h('div', 'acad-letter-body');
+    body.append(
+      h('p', 'acad-letter-salute', '致在湖边走了很远的人：'),
+      h('p', '', '利耶尼亚的雾散到湖心时，水下的石阶会一级一级显出来。这个站借过湖的名字，借过雾里的湖岸、月相与六段岸线，却一直没有让湖心的学院露面。'),
+      h('p', '', '今天你留在本机的书页与查询在水下叠成了基座。「湖之利耶尼亚」与「学院」这两个名字，在这里真正汇合。兹请你登岸入院，查收你的阅读画像、点亮过的彩蛋，以及一张可以寄给别人的毕业证。'),
+    );
+    main.append(body);
+
+    const metaRow = h('div', 'acad-letter-meta');
+    const serialItem = h('span', 'acad-letter-meta-item');
+    serialItem.append(h('span', 'acad-letter-meta-label', '通知书编号'), h('span', 'acad-letter-serial'));
+    const dateItem = h('span', 'acad-letter-meta-item');
+    dateItem.append(h('span', 'acad-letter-meta-label', '签发日期'), h('span', 'acad-letter-date'));
+    const mapLink = h('a', 'acad-letter-map-link', '回湖岸总图 →');
+    mapLink.href = '/map/';
+    metaRow.append(serialItem, dateItem, mapLink);
+    main.append(metaRow);
+
+    const side = h('div', 'acad-letter-side');
+    const sealBox = h('div', 'acad-seal-box');
+    appendParsedSvg(sealBox, buildAcademySealSvg());
+    side.append(sealBox, h('p', 'acad-seal-caption', 'LAKE CENTER · SEAL'));
+
+    grid.append(main, side);
+    inner.append(grid);
+    letter.append(inner);
+    letterWrap.append(letter);
+    root.append(letterWrap);
+
+    // 2. 阅读画像
+    const profileSection = h('section', 'acad-section');
+    const profileHead = sectionHead('PROFILE /', '你的阅读画像', '只读本机记录，不上传');
+    const profileBody = h('div', 'acad-section-body');
+    const kindsGrid = h('div', 'acad-kinds');
+    const kindCounts = {} as Record<LakeKind, HTMLElement>;
+    const kindBars = {} as Record<LakeKind, HTMLElement>;
+    for (const kind of KIND_ORDER) {
+      const card = h('div', 'acad-kind');
+      const top = h('div', 'acad-kind-top');
+      top.append(h('span', 'acad-kind-code', KIND_CODES[kind]), h('span', 'acad-kind-name', KIND_LABELS[kind]));
+      const num = h('p', 'acad-kind-num');
+      const bar = h('span', 'acad-kind-bar');
+      const fill = h('span', 'acad-kind-bar-fill');
+      bar.append(fill);
+      bar.setAttribute('aria-hidden', 'true');
+      card.append(top, num, bar);
+      kindsGrid.append(card);
+      kindCounts[kind] = num;
+      kindBars[kind] = fill;
+    }
+
+    const facts = h('dl', 'acad-profile-facts');
+    const factItem = (label: string) => {
+      const box = h('div', 'acad-profile-fact');
+      const dt = h('dt', 'acad-profile-fact-label', label);
+      const dd = h('dd', 'acad-profile-fact-value');
+      const sub = h('span', 'acad-profile-fact-sub');
+      dd.append(sub);
+      box.append(dt, dd);
+      return { box, dd, sub };
+    };
+    const readFact = factItem('总已读 / READ');
+    const sqlFact = factItem('SQL 已跑通 / SQL');
+    const savedFact = factItem('本机收藏 / SAVED');
+    savedFact.sub.textContent = '存在这台设备的书架里';
+
+    const lastBox = h('div', 'acad-last-box');
+    const lastLabel = h('span', 'acad-profile-fact-label', '最近打开 / LAST OPENED');
+    const lastLine = h('div', 'acad-last-line');
+    const lastTitle = h('span', 'acad-last-title');
+    const lastWhen = h('span', 'acad-last-when');
+    lastLine.append(lastTitle, lastWhen);
+    lastBox.append(lastLabel, lastLine);
+    facts.append(readFact.box, sqlFact.box, savedFact.box, lastBox);
+
+    const pathNote = h('p', 'acad-path-note');
+    const pathText = h('span');
+    pathNote.append(h('span', 'acad-path-label', '读法路径'), pathText);
+
+    profileBody.append(kindsGrid, facts, pathNote);
+    profileSection.append(profileHead.head, profileBody);
+    root.append(profileSection);
+
+    // 3. 彩蛋清单
+    const eggSection = h('section', 'acad-section');
+    const eggHead = sectionHead('ARCHIVE /', '解锁过的彩蛋清单', `已解锁 ${snap.eggs.length} / ${EASTER_EGGS.length}`);
+    const eggBody = h('div', 'acad-section-body');
+    eggBody.append(h('p', 'acad-egg-legend', '带「五处湖岸」小标记的是湖岸最初藏下的五处核心去处；空槽里写着线索，点开就能去把它点亮。'));
+    const eggGrid = h('div', 'acad-eggs');
+    eggBody.append(eggGrid);
+    eggSection.append(eggHead.head, eggBody);
+    root.append(eggSection);
+
+    // 4. 毕业证
+    const degreeSection = h('section', 'degree-section');
+    degreeSection.setAttribute('aria-label', '毕业证');
+    const degreeHead = sectionHead('DEGREE /', '一张能寄出去的毕业证', '链接分享 · 不写入对方本机');
+    const degreeBody = h('div', 'acad-section-body');
+    const stageWrap = h('div', 'degree-stage-wrap');
+    const degreeStage = h('div', 'degree-stage');
+    degreeStage.dataset.degreePreview = 'true';
+    stageWrap.append(degreeStage);
+
+    const controls = h('div', 'degree-controls');
+    const nameRow = h('div', 'degree-name-row');
+    const nameLabel = h('label', 'degree-label', '证书落款');
+    nameLabel.htmlFor = 'degree-own-name';
+    const nameInput = h('input', 'degree-name-input');
+    nameInput.id = 'degree-own-name';
+    nameInput.type = 'text';
+    nameInput.maxLength = 16;
+    nameInput.autocomplete = 'off';
+    nameInput.value = ownName;
+    nameInput.setAttribute('aria-describedby', 'degree-own-name-hint');
+    const nameHint = h('span', 'degree-input-hint', '1 至 16 字，默认「湖之读者」。只留在当前页面，不写真实姓名也不上传。');
+    nameHint.id = 'degree-own-name-hint';
+    nameRow.append(nameLabel, nameInput, nameHint);
+
+    const summary = h('p', 'degree-summary');
+
+    const shareRow = h('div', 'degree-share-row');
+    const shareWrap = h('div', 'degree-share-field-wrap');
+    const linkLabel = h('label', 'degree-share-label', '毕业证分享链接（只读，可复制）');
+    linkLabel.htmlFor = 'degree-own-link';
+    const linkInput = h('input', 'degree-share-url');
+    linkInput.id = 'degree-own-link';
+    linkInput.type = 'text';
+    linkInput.readOnly = true;
+    shareWrap.append(linkLabel, linkInput);
+
+    const actions = h('div', 'degree-actions');
+    const copyBtn = h('button', 'degree-btn degree-btn-primary', '复制毕业证链接');
+    copyBtn.type = 'button';
+    const svgBtn = h('button', 'degree-btn', '下载 SVG');
+    svgBtn.type = 'button';
+    const pngBtn = h('button', 'degree-btn', '下载 PNG');
+    pngBtn.type = 'button';
+    pngBtn.dataset.degreePngBtn = 'true';
+    actions.append(copyBtn, svgBtn, pngBtn);
+    shareRow.append(shareWrap, actions);
+
+    const verifyRow = h('div', 'degree-own-verify-row');
+    const verifyLink = h('a', 'degree-own-verify-link', '校验这张证 →');
+    verifyLink.href = '/verify/';
+    verifyRow.append(verifyLink, h('span', 'degree-own-verify-hint', '放进校验页核对纸面数字与链接摘要。链接已带冗余摘要 s 与校验印。'));
+
+    const status = h('p', 'degree-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    activeStatusEl = status;
+
+    controls.append(nameRow, summary, shareRow, verifyRow, status);
+    degreeBody.append(stageWrap, controls);
+    degreeSection.append(degreeHead.head, degreeBody);
+    root.append(degreeSection);
+    root.append(h('p', 'degree-note', '对方点开链接，看到的是你寄出的这一张证书，不会改动对方本机的已读记录。落款只存在这一页里，换设备或刷新后会回到「湖之读者」。'));
+
+    stageRoot.replaceChildren(root);
+
+    ownRefs = {
+      letterSerial: serialItem.querySelector('.acad-letter-serial') as HTMLElement,
+      letterDate: dateItem.querySelector('.acad-letter-date') as HTMLElement,
+      kindCounts,
+      kindBars,
+      readTotal: readFact.dd,
+      readSub: readFact.sub,
+      sqlDone: sqlFact.dd,
+      sqlSub: sqlFact.sub,
+      savedCount: savedFact.dd,
+      lastTitle,
+      lastWhen,
+      pathText,
+      eggCount: eggHead.tagEl as HTMLElement,
+      eggGrid,
+      nameInput,
+      linkInput,
+      verifyLink,
+      summary,
+      degreeStage,
+    };
+
+    nameInput.addEventListener('input', () => {
+      ownName = nameInput.value.replace(/[\u0000-\u001f\u007f]/g, '');
+      if (latestSnap && ownRefs) {
+        updateOwnDegree(latestSnap, ownRefs);
+        currentSignature = ownSignature(latestSnap, buildOwnPayload(latestSnap));
+      }
+    });
+    copyBtn.addEventListener('click', () => { void copyOwnDegreeLink(); });
+    svgBtn.addEventListener('click', () => downloadCurrentSvg());
+    pngBtn.addEventListener('click', () => { void downloadCurrentPng(); });
+  }
+
+  function updateOwnDegree(snap: OwnSnapshot, refs: OwnRefs): DegreeSharePayload {
+    const payload = buildOwnPayload(snap);
+    currentDegreePayload = payload;
+    const ownVerify = renderVerifiedDegree(refs.degreeStage, payload, computeDegreeSum(payload));
+    currentStampText = ownVerify.stampText;
+    refs.summary.textContent = degreeSummaryText(payload);
+    refs.linkInput.value = buildShareUrl(payload);
+    refs.verifyLink.href = buildVerifyHref(encodeDegree(payload), computeDegreeSum(payload));
+    return payload;
+  }
+
+  function ownSignature(snap: OwnSnapshot, payload: DegreeSharePayload): string {
+    return JSON.stringify({
+      r: snap.progress.readTotal,
+      k: snap.byKind,
+      sql: snap.sqlDone,
+      saved: snap.savedCount,
+      lt: snap.lastTitle,
+      lw: snap.lastWhen,
+      eggs: snap.eggs,
+      serial: serialFor(payload.date, payload.read, payload.eggs.length),
+      date: payload.date,
+    });
+  }
+
+  function renderOwn(snap: OwnSnapshot, animate: boolean): void {
+    const isNewView = currentMode !== 'own';
+    if (isNewView) {
+      latestSnap = snap;
+      buildOwnDom(snap);
+      currentMode = 'own';
+      underwaterNoticeState = '';
+      currentSignature = '';
+      if (animate) {
+        const letterWrap = stageRoot?.querySelector('.acad-letter-wrap');
+        if (letterWrap && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          letterWrap.classList.add('acad-rise');
+        }
+      }
+    }
+    latestSnap = snap;
+    const payload = buildOwnPayload(snap);
+    const sig = ownSignature(snap, payload);
+    if (!isNewView && sig === currentSignature) return;
+    clearNotice();
+    currentSignature = sig;
+    const refs = ownRefs;
+    if (!refs) return;
+
+    refs.letterSerial.textContent = serialFor(payload.date, payload.read, payload.eggs.length);
+    refs.letterDate.textContent = payload.date;
+
+    for (const kind of KIND_ORDER) {
+      const count = snap.byKind[kind];
+      const total = meta.totals[kind];
+      refs.kindCounts[kind].replaceChildren(
+        document.createTextNode(String(count)),
+        h('span', 'acad-kind-total', ` / ${total}`),
+      );
+      const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((count / total) * 100))) : 0;
+      refs.kindBars[kind].style.width = `${pct}%`;
+    }
+
+    refs.readTotal.textContent = `${snap.progress.readTotal} / ${snap.progress.total}`;
+    refs.readSub.textContent = `已读过半线为 ${snap.progress.readHalfTarget} 条`;
+    refs.sqlDone.textContent = `${snap.sqlDone} / ${meta.totals.sqlRunnable}`;
+    refs.sqlSub.textContent = `可运行题 ${meta.totals.sqlRunnable} 道，过半需 ${snap.progress.sqlHalfTarget} 道`;
+    refs.savedCount.textContent = `${snap.savedCount} 条`;
+
+    if (snap.lastTitle) {
+      refs.lastTitle.textContent = snap.lastTitle;
+      refs.lastWhen.textContent = snap.lastWhen ? `· ${snap.lastWhen}` : '';
+    } else {
+      refs.lastTitle.textContent = '还没有';
+      refs.lastWhen.textContent = '';
+    }
+    refs.pathText.textContent = pathExplanation(snap);
+    refs.eggCount.textContent = `已解锁 ${snap.eggs.length} / ${EASTER_EGGS.length}`;
+    renderEggGrid(refs.eggGrid, snap.eggs, EASTER_EGGS.length);
+    updateOwnDegree(snap, refs);
+  }
+
+  // ---------- 寄给你的毕业证（只按链接渲染，绝不写本机记录） ----------
+  function pathLabel(path?: string): string {
+    if (path === 'read') return '寄件人的浮起路径：全站已读过半。';
+    if (path === 'essay-sql') return '寄件人的浮起路径：长文全部读完，且可运行 SQL 过半。';
+    if (path === 'both') return '寄件人的浮起路径：全站已读过半，且长文全读、SQL 过半。';
+    return '';
+  }
+
+  function verifyPreviewStatusLabel(payload: DegreeSharePayload, outerSum?: string): { text: string; cls: string } {
+    const r = verifyDegree(payload, outerSum);
+    if (r.status === 'mismatch') return { text: '链接核对不符', cls: 'degree-tag-bad' };
+    if (r.status === 'legacy') return { text: '旧版未附摘要', cls: 'degree-tag-legacy' };
+    return { text: '链接核对相符', cls: 'degree-tag-ok' };
+  }
+
+  function renderShared(p: DegreeSharePayload, outerSum?: string, rawDegree?: string): void {
+    const payload: DegreeSharePayload = {
+      v: 1,
+      ...(p.name ? { name: p.name } : {}),
+      read: p.read,
+      article: p.article,
+      sql: p.sql,
+      eggs: p.eggs,
+      date: p.date,
+      ...(p.path ? { path: p.path } : {}),
+      ...(p.sum !== undefined ? { sum: p.sum } : {}),
+      ...(p.sig !== undefined ? { sig: p.sig } : {}),
+    };
+    // 签名必须包含原始 degree 与外层 s：若用 encodeDegree 重编码会把被改过的 sum/sig 重算掉，导致篡改链接间不刷新
+    const sig = `shared:${rawDegree ?? JSON.stringify(payload)}|s=${outerSum ?? ''}`;
+    if (currentMode === 'shared' && currentSignature === sig) return;
+
+    currentMode = 'shared';
+    underwaterNoticeState = '';
+    currentSignature = sig;
+    latestSnap = null;
+    ownRefs = null;
+    currentDegreePayload = payload;
+    clearNotice();
+    if (!stageRoot) return;
+
+    const root = h('div', 'degree-shared');
+
+    // 顶部说明
+    const banner = h('section', 'degree-shared-banner');
+    banner.setAttribute('aria-labelledby', 'degree-shared-title');
+    banner.append(
+      h('p', 'degree-shared-eyebrow', 'LIYENIA · A DEGREE SENT TO YOU'),
+      h('h1', 'degree-shared-h1', '寄给你的毕业证'),
+      h('p', 'degree-shared-note', '这是一张别人寄给你的毕业证（来自链接，不是你的本机记录）'),
+    );
+    const pathText = pathLabel(payload.path);
+    if (pathText) banner.append(h('p', 'degree-shared-path', `${pathText} 下面这些数字只写在这张证里，不会进入你这台设备的书架。`));
+
+    const facts = h('dl', 'degree-shared-facts');
+    const addFact = (label: string, value: string, isName = false) => {
+      const item = h('div', isName ? 'degree-shared-fact degree-shared-fact-name' : 'degree-shared-fact');
+      const dt = h('dt', '', label);
+      const dd = h('dd', '', value);
+      item.append(dt, dd);
+      facts.append(item);
+    };
+    addFact('持证人落款', displayNameOf(payload.name), true);
+    addFact('签发日期', payload.date);
+    addFact('总已读', `${payload.read} / 110`);
+    addFact('原创长文', `${payload.article} / 19`);
+    addFact('SQL 已跑通', `${payload.sql} / 15`);
+    addFact('点亮彩蛋', `${payload.eggs.length} / 12`);
+    banner.append(facts);
+
+    const bannerActions = h('div', 'degree-shared-actions');
+    const ownBtn = h('button', 'degree-btn degree-btn-primary', '生成我自己的毕业证');
+    ownBtn.type = 'button';
+    ownBtn.addEventListener('click', () => {
+      // 只去掉 URL 上的 degree 参数，按本机真实进度重新判定；绝不把 payload 写进 localStorage。
+      stripDegreeParam();
+      refresh('self');
+    });
+    const shore = h('a', 'degree-shore-link', '回湖岸看看');
+    shore.href = '/map/';
+    bannerActions.append(ownBtn, shore);
+    banner.append(bannerActions);
+    root.append(banner);
+
+    // 证书预览（带纸面印章）与下载 + 「证书上的数字对得上吗」逐项面板
+    const degreeSection = h('section', 'degree-section');
+    degreeSection.setAttribute('aria-label', '寄来的毕业证证书');
+    const degreeTag = verifyPreviewStatusLabel(payload, outerSum);
+    const degreeHead = sectionHead('DEGREE /', '证书原文', degreeTag.text);
+    if (degreeHead.tagEl) degreeHead.tagEl.classList.add(degreeTag.cls);
+    const degreeBody = h('div', 'acad-section-body');
+    const layout = h('div', 'degree-verify-layout');
+
+    const certCol = h('div', 'degree-verify-cert-col');
+    const degreeStage = h('div', 'degree-stage');
+    degreeStage.dataset.degreePreview = 'true';
+    const verifyResult = renderVerifiedDegree(degreeStage, payload, outerSum);
+    currentStampText = verifyResult.stampText;
+    certCol.append(degreeStage);
+
+    const controls = h('div', 'degree-controls');
+    controls.append(h('p', 'degree-summary', degreeSummaryText(payload)));
+    const dlActions = h('div', 'degree-actions');
+    dlActions.style.justifyContent = 'flex-start';
+    const svgBtn = h('button', 'degree-btn', '下载 SVG');
+    svgBtn.type = 'button';
+    svgBtn.addEventListener('click', () => downloadCurrentSvg());
+    const pngBtn = h('button', 'degree-btn', '下载 PNG');
+    pngBtn.type = 'button';
+    pngBtn.dataset.degreePngBtn = 'true';
+    pngBtn.addEventListener('click', () => { void downloadCurrentPng(); });
+    dlActions.append(svgBtn, pngBtn);
+    const status = h('p', 'degree-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    activeStatusEl = status;
+    controls.append(dlActions, status);
+    certCol.append(controls, createDegreeVerifyHowNote(document));
+
+    const verifyCol = h('div', 'degree-verify-panel-col');
+    const verifySlot = h('div', 'degree-verify-slot');
+    renderDegreeVerifyPanel(verifySlot, verifyResult, {
+      verifyHref: buildVerifyHref(rawDegree ?? encodeDegree(payload), outerSum),
+    });
+    verifyCol.append(verifySlot);
+
+    layout.append(certCol, verifyCol);
+    degreeBody.append(layout);
+    degreeSection.append(degreeHead.head, degreeBody);
+    root.append(degreeSection);
+
+    // 链接里的彩蛋名单
+    const eggSection = h('section', 'degree-section');
+    const eggHead = sectionHead('EGGS /', '这张证点亮的彩蛋', `${payload.eggs.length} / 12`);
+    const eggBody = h('div', 'acad-section-body');
+    const eggSet = new Set(payload.eggs);
+    const defs = EASTER_EGGS.filter((egg) => eggSet.has(egg.id));
+    if (defs.length > 0) {
+      const ul = h('ul', 'degree-shared-egg-list');
+      for (const egg of defs) {
+        const li = h('li', 'degree-shared-egg-item');
+        li.dataset.eggId = egg.id;
+        const link = h('a', 'degree-shared-egg-link', '去看看 →');
+        link.href = egg.href;
+        li.append(
+          h('span', 'degree-shared-egg-code', egg.code),
+          h('span', 'degree-shared-egg-name', egg.name),
+          link,
+        );
+        ul.append(li);
+      }
+      eggBody.append(ul);
+    } else {
+      eggBody.append(h('p', 'degree-shared-empty', '这张毕业证上没有列出点亮的彩蛋。'));
+    }
+    eggSection.append(eggHead.head, eggBody);
+    root.append(eggSection);
+
+    stageRoot.replaceChildren(root);
+  }
+
+  // ---------- 导出与复制 ----------
+  function setDegreeStatus(message: string, kind: '' | 'ok' | 'warn' | 'bad' = ''): void {
+    const el = activeStatusEl && activeStatusEl.isConnected ? activeStatusEl : stageRoot?.querySelector<HTMLElement>('[role="status"]');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('degree-status-ok', 'degree-status-warn', 'degree-status-bad');
+    if (kind === 'ok') el.classList.add('degree-status-ok');
+    if (kind === 'warn') el.classList.add('degree-status-warn');
+    if (kind === 'bad') el.classList.add('degree-status-bad');
+  }
+
+  function triggerDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function downloadCurrentSvg(): void {
+    if (!currentDegreePayload) return;
+    try {
+      const svgMarkup = buildDegreeSvg(currentDegreePayload, currentStampText);
+      const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n', svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+      triggerDownload(blob, 'liyenia-degree.svg');
+      setDegreeStatus('已导出 SVG：liyenia-degree.svg。', 'ok');
+    } catch {
+      setDegreeStatus('导出 SVG 失败，请稍后再试。', 'bad');
+    }
+  }
+
+  function rasterizePng(svgMarkup: string): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2400;
+      canvas.height = 1520;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || typeof canvas.toBlob !== 'function') {
+        reject(new Error('当前浏览器不支持 canvas 导出'));
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
+      const image = new Image();
+      image.decoding = 'async';
+      let settled = false;
+      let timer = 0;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        fn();
+      };
+      timer = window.setTimeout(() => {
+        finish(() => reject(new Error('PNG 绘制超时')));
+      }, 15000);
+      image.onload = () => {
+        finish(() => {
+          try {
+            ctx.fillStyle = '#e9eef5';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(image, 0, 0, 2400, 1520);
+            canvas.toBlob((blob) => {
+              if (blob && blob.size > 0) resolve(blob);
+              else reject(new Error('浏览器返回了空 PNG'));
+            }, 'image/png');
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error('PNG 绘制失败'));
+          }
+        });
+      };
+      image.onerror = () => {
+        finish(() => reject(new Error('SVG 载入失败')));
+      };
+      image.src = url;
+    });
+  }
+
+  function syncPngButtons(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-degree-png-btn]').forEach((btn) => {
+      btn.disabled = pngBusy;
+      btn.setAttribute('aria-busy', pngBusy ? 'true' : 'false');
+    });
+  }
+
+  async function downloadCurrentPng(): Promise<void> {
+    if (pngBusy) return;
+    if (!currentDegreePayload) return;
+    pngBusy = true;
+    syncPngButtons();
+    setDegreeStatus('正在绘制 PNG（2400 × 1520）…', '');
+    try {
+      const snapshot = buildDegreeSvg(currentDegreePayload, currentStampText);
+      const blob = await rasterizePng(snapshot);
+      triggerDownload(blob, 'liyenia-degree.png');
+      setDegreeStatus('已导出 PNG：liyenia-degree.png（2400 × 1520）。', 'ok');
+    } catch (err) {
+      const reason = err instanceof Error && err.message ? err.message : '未知错误';
+      setDegreeStatus(`导出 PNG 失败（${reason}），可以改用「下载 SVG」。`, 'bad');
+    } finally {
+      pngBusy = false;
+      syncPngButtons();
+    }
+  }
+
+  function legacyCopyText(text: string): boolean {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.left = '-9999px';
+      area.style.top = '0';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function copyOwnDegreeLink(): Promise<void> {
+    if (currentMode !== 'own' || !currentDegreePayload) return;
+    const payload = currentDegreePayload;
+    let link = '';
+    try {
+      link = buildShareUrl(payload);
+    } catch {
+      setDegreeStatus('链接生成失败，请稍后再试。', 'bad');
+      return;
+    }
+    if (ownRefs) ownRefs.linkInput.value = link;
+
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(link);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) copied = legacyCopyText(link);
+
+    if (copied) {
+      setDegreeStatus('已复制毕业证链接，可以直接寄给别人了。', 'ok');
+    } else if (ownRefs) {
+      ownRefs.linkInput.focus();
+      ownRefs.linkInput.select();
+      setDegreeStatus('浏览器拦住了自动复制，链接已填入上方只读输入框并选中，请按 Ctrl+C 手动复制。', 'warn');
+    } else {
+      setDegreeStatus(`请手动复制这个链接：${link}`, 'warn');
+    }
+  }
+
+  // ---------- 总调度与事件重读 ----------
+  function refresh(source: 'init' | 'event' | 'self' = 'event'): void {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawDegree = params.get(DEGREE_PARAM);
+      if (rawDegree !== null) {
+        const decoded = decodeDegree(rawDegree);
+        if (decoded.ok) renderShared(decoded.payload, params.get('s') ?? undefined, rawDegree);
+        else renderUnderwater('invalid-degree');
+        return;
+      }
+
+      const quick = readAcademyProgress(meta.totals, meta.runnableSqlSlugs);
+      if (quick.unlocked) {
+        const snap = collectOwnSnapshot();
+        renderOwn(snap, source === 'init' || currentMode !== 'own');
+      } else {
+        renderUnderwater(source === 'self' ? 'not-qualified' : '');
+      }
+    } catch {
+      // 任何意外都不白屏：退回安静水下舞台。
+      renderUnderwater(source === 'self' ? 'not-qualified' : '');
+    }
+  }
+
+  refresh('init');
+
+  window.addEventListener('pageshow', () => {
+    refresh('event');
+  });
+  window.addEventListener('storage', (event) => {
+    if (!event.key || event.key.startsWith('liyenia-')) refresh('event');
+  });
+  window.addEventListener('focus', () => {
+    refresh('event');
+  });
+  window.addEventListener('popstate', () => {
+    refresh('event');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refresh('event');
+  });
+</script>
