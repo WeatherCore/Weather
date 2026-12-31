@@ -1,0 +1,1021 @@
+---
+// src/pages/status/index.astro
+// 湖的体检单：构建期读取数据模块、本地 public 文件与检索索引生成器，
+// 把数据源健康、资产清点与一致性核对摊开。页面本身不发起网络请求、不写文件。
+import '../../styles/status.css';
+import fs from 'node:fs';
+import path from 'node:path';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { notes } from '../../data/notes';
+import { allRepos, githubMeta, githubStats } from '../../data/github';
+import { csdnPosts, csdnSyncedAt } from '../../data/csdn';
+import { radioEpisodes, radioTotalDuration, radioTotalBytes, formatClock } from '../../data/radio';
+import audioManifest from '../../data/audio.json';
+import audioMeta from '../../data/audio-meta.json';
+import { getArticles } from '../../data/articles';
+import { sqlExercises } from '../../data/sql-practice';
+import { readmeCount as readmeCacheCount } from '../../data/readme';
+import { getResolvedCollections } from '../../lib/articles-collections';
+import { GET as searchIndexGET } from '../search-index.json.ts';
+
+type CheckStatus = 'ok' | 'warn' | 'fail';
+
+interface CheckItem {
+  title: string;
+  status: CheckStatus;
+  detail: string;
+  issues?: string[];
+}
+
+interface GithubMetaView {
+  cachedAt?: string | null;
+  lastAttempt?: string | null;
+  pinnedRefreshed?: boolean;
+  reposRefreshed?: boolean;
+  lastErrors?: unknown;
+  readmeCount?: number | null;
+  readmeEligible?: number | null;
+  readmeRefreshed?: boolean;
+  readmeFailed?: unknown;
+}
+
+interface AssetCard {
+  code: string;
+  label: string;
+  value: string;
+  detail: string;
+  href: string;
+  accent: string;
+}
+
+const statusText: Record<CheckStatus, { label: string; icon: string }> = {
+  ok: { label: '通过', icon: '✓' },
+  warn: { label: '告警', icon: '!' },
+  fail: { label: '失败', icon: '×' },
+};
+const overallText: Record<CheckStatus, string> = {
+  ok: '全部通过',
+  warn: '有告警',
+  fail: '有失败',
+};
+
+// —— 时间与数字格式：全部按北京时间（Asia/Shanghai）显示，不用 UTC 日期切片 ——
+const bjFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+function beijingTime(value: string | null | undefined): string {
+  if (!value) return '未知';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '未知';
+  const parts = bjFormatter.formatToParts(date);
+  const at = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return `${at('year')}-${at('month')}-${at('day')} ${at('hour')}:${at('minute')}:${at('second')}`;
+}
+const generatedIso = new Date().toISOString();
+const generatedLabel = beijingTime(generatedIso);
+const nf = new Intl.NumberFormat('en-US');
+
+// —— 把 src 解析到 public 下的真实文件；不是站内路径或越界时返回 null ——
+const publicRoot = path.resolve(process.cwd(), 'public');
+function resolvePublicFile(src: string): string | null {
+  const raw = String(src ?? '').trim();
+  if (!raw.startsWith('/')) return null;
+  const relative = raw.split(/[?#]/)[0].replace(/^\/+/, '');
+  if (!relative) return null;
+  const target = path.resolve(publicRoot, relative);
+  const rootWithSep = publicRoot.endsWith(path.sep) ? publicRoot : publicRoot + path.sep;
+  if (target !== publicRoot && !target.startsWith(rootWithSep)) return null;
+  return target;
+}
+
+// —— GitHub 同步缓存 ——
+const ghMeta = (githubMeta ?? {}) as unknown as GithubMetaView;
+const ghLastErrors = Array.isArray(ghMeta.lastErrors) ? ghMeta.lastErrors.map(String) : [];
+const ghReadmeFailed = Array.isArray(ghMeta.readmeFailed) ? ghMeta.readmeFailed.map(String) : [];
+const ghPinnedRefreshed = ghMeta.pinnedRefreshed === true;
+const ghReposRefreshed = ghMeta.reposRefreshed === true;
+const ghReadmeRefreshed = ghMeta.readmeRefreshed === true;
+const ghReadmeCount = Number(ghMeta.readmeCount ?? readmeCacheCount);
+const ghReadmeEligible = Number(ghMeta.readmeEligible ?? 0);
+const ghCachedAtLabel = beijingTime(ghMeta.cachedAt);
+const ghLastAttemptLabel = beijingTime(ghMeta.lastAttempt);
+const ghCacheUnknown = ghCachedAtLabel === '未知';
+
+const ghPinnedErrors = ghLastErrors.filter((message) => /^pinned\b/i.test(message));
+const ghReposErrors = ghLastErrors.filter((message) => /^repos\b/i.test(message));
+const ghReadmeErrors = ghLastErrors.filter(
+  (message) => !/^(pinned|repos)\b/i.test(message) && /readme/i.test(message),
+);
+const ghOtherErrors = ghLastErrors.filter(
+  (message) => !/^(pinned|repos)\b/i.test(message) && !/readme/i.test(message),
+);
+
+const cacheFallbacks = [
+  { label: '仓库列表', refreshed: ghReposRefreshed },
+  { label: '置顶列表', refreshed: ghPinnedRefreshed },
+  { label: 'README', refreshed: ghReadmeRefreshed },
+].filter((item) => !item.refreshed);
+const cacheFallbackCount = cacheFallbacks.length;
+
+// —— CSDN 镜像 ——
+const csdnTotal = csdnPosts.length;
+const csdnSyncedWithHtml = csdnPosts.filter(
+  (post) => post.contentStatus === 'synced' && post.html.trim().length > 0,
+).length;
+const csdnPending = csdnPosts.filter((post) => post.contentStatus === 'pending').length;
+const csdnMissingBody = csdnPosts.filter((post) => post.html.trim().length === 0).length;
+const csdnSourceMissing = csdnPosts.filter((post) => post.sourceMissing).length;
+const csdnTruncated = csdnPosts.filter((post) => post.truncated).length;
+const csdnSyncedAtLabel = beijingTime(csdnSyncedAt);
+
+const csdnProblems: string[] = [];
+if (csdnTotal === 0) csdnProblems.push('csdnPosts 为空：没有任何镜像文章');
+if (csdnPending > 0) csdnProblems.push(`contentStatus === "pending"：${csdnPending} 篇`);
+if (csdnMissingBody > 0) csdnProblems.push(`html 为空：${csdnMissingBody} 篇`);
+if (csdnSourceMissing > 0) csdnProblems.push(`sourceMissing：${csdnSourceMissing} 篇`);
+if (csdnTruncated > 0) csdnProblems.push(`truncated：${csdnTruncated} 篇`);
+if (csdnSyncedWithHtml !== csdnTotal && csdnPending === 0 && csdnMissingBody === 0) {
+  csdnProblems.push(`仅 ${csdnSyncedWithHtml} / ${csdnTotal} 篇为 contentStatus === "synced"`);
+}
+const csdnStatus: CheckStatus = csdnProblems.length === 0 ? 'ok' : csdnTotal === 0 ? 'fail' : 'warn';
+
+// —— 语音：逐个 stat 音频文件并比对 audio-meta.json 的 bytes ——
+const audioMetaMap = audioMeta as Record<string, { duration?: number; bytes?: number }>;
+const audioManifestMap = audioManifest as Record<string, string>;
+const audioManifestSlugs = Object.keys(audioManifestMap);
+const audioMetaSlugs = Object.keys(audioMetaMap);
+const radioEpisodeSlugs = new Set(radioEpisodes.map((episode) => episode.slug));
+const audioFiles = radioEpisodes.map((episode) => {
+  const expected = Number(audioMetaMap[episode.slug]?.bytes ?? episode.bytes);
+  const target = resolvePublicFile(episode.src);
+  let exists = false;
+  let size: number | null = null;
+  if (target) {
+    try {
+      const stat = fs.statSync(target);
+      if (stat.isFile()) {
+        exists = true;
+        size = stat.size;
+      }
+    } catch {}
+  }
+  return {
+    slug: episode.slug,
+    src: episode.src,
+    exists,
+    size,
+    expected,
+    bytesMatch: exists && size === expected,
+  };
+});
+const audioFileCount = audioFiles.filter((file) => file.exists).length;
+const audioBytesMatchCount = audioFiles.filter((file) => file.bytesMatch).length;
+const audioFailures = audioFiles.filter((file) => !file.exists || !file.bytesMatch);
+const audioFailureMessages = audioFailures.map((file) =>
+  !file.exists
+    ? `${file.slug}：public${file.src} 不存在或不是文件`
+    : `${file.slug}：文件 ${file.size} 字节，audio-meta.json 记录 ${file.expected} 字节`,
+);
+const audioWarnings: string[] = [];
+const audioNotInEpisodes = audioManifestSlugs.filter((slug) => !radioEpisodeSlugs.has(slug));
+if (audioNotInEpisodes.length) {
+  audioWarnings.push(`audio.json 有 ${audioNotInEpisodes.length} 条未进入电台：${audioNotInEpisodes.join('、')}`);
+}
+const audioMissingMeta = radioEpisodes
+  .filter((episode) => !(episode.slug in audioMetaMap))
+  .map((episode) => episode.slug);
+if (audioMissingMeta.length) {
+  audioWarnings.push(`audio-meta.json 缺少：${audioMissingMeta.join('、')}`);
+}
+const audioOrphanMeta = audioMetaSlugs.filter(
+  (slug) => !(slug in audioManifestMap) || !radioEpisodeSlugs.has(slug),
+);
+if (audioOrphanMeta.length) {
+  audioWarnings.push(`audio-meta.json 有 ${audioOrphanMeta.length} 条未被电台使用：${audioOrphanMeta.join('、')}`);
+}
+const audioIssues = [...audioFailureMessages, ...audioWarnings];
+const audioStatus: CheckStatus = audioFailureMessages.length > 0 ? 'fail' : audioWarnings.length > 0 ? 'warn' : 'ok';
+const audioActualBytes = audioFiles.reduce((sum, file) => sum + (file.size ?? 0), 0);
+const audioMetaBytes = radioTotalBytes;
+
+// —— 笔记与在售试读图（只查在售，避免旧下架数据干扰） ——
+const onSaleNotes = notes.filter((note) => note.status === 'on-sale');
+const removedNotes = notes.filter((note) => note.status === 'removed');
+const previewRows = onSaleNotes.flatMap((note) =>
+  note.images.map((image) => ({ noteId: note.id, noteTitle: note.title, src: image.src })),
+);
+const previewChecks = previewRows.map((row) => {
+  const target = resolvePublicFile(row.src);
+  let exists = false;
+  if (target) {
+    try {
+      exists = fs.statSync(target).isFile();
+    } catch {}
+  }
+  return { ...row, exists };
+});
+const missingPreviewImages = previewChecks.filter((row) => !row.exists);
+const onSaleNotesWithoutImages = onSaleNotes.filter((note) => note.images.length === 0);
+const previewStatus: CheckStatus =
+  missingPreviewImages.length > 0 ? 'fail' : onSaleNotesWithoutImages.length > 0 ? 'warn' : 'ok';
+
+// —— 长文、专题、SQL ——
+const articles = getArticles();
+const collections = getResolvedCollections();
+const collectionPositions = collections.reduce((sum, collection) => sum + collection.items.length, 0);
+const collectionArticleCount = new Set(collections.flatMap((collection) => collection.items.map((item) => item.slug))).size;
+const totalArticleMinutes = articles.reduce((sum, article) => sum + article.minutes, 0);
+const sqlRunnable = sqlExercises.filter((exercise) => exercise.mode === 'run').length;
+const sqlReadonly = sqlExercises.filter((exercise) => exercise.mode === 'readonly').length;
+const contentTotal = notes.length + allRepos.length + articles.length + csdnTotal;
+
+// —— 检索索引：构建期直接调用生成器函数，拿它实际返回的内容做核对（不发 HTTP 请求） ——
+interface SearchIndexPayload {
+  notes?: unknown;
+  repos?: unknown;
+  articles?: unknown;
+  csdn?: unknown;
+}
+let searchIndexPayload: SearchIndexPayload | null = null;
+let searchIndexFailure = '';
+try {
+  const response = await (searchIndexGET as unknown as (context: unknown) => Response | Promise<Response>)({});
+  if (!response || typeof response.json !== 'function') throw new Error('生成器没有返回 Response');
+  const data = (await response.json()) as SearchIndexPayload;
+  if (!data || typeof data !== 'object') throw new Error('生成器返回的不是 JSON 对象');
+  searchIndexPayload = data;
+} catch (error) {
+  searchIndexFailure = error instanceof Error ? error.message : String(error);
+}
+const indexLabels: Record<'notes' | 'repos' | 'articles' | 'csdn', string> = {
+  notes: '笔记',
+  repos: '仓库',
+  articles: '长文',
+  csdn: 'CSDN',
+};
+const expectedIndexCounts: Record<'notes' | 'repos' | 'articles' | 'csdn', number> = {
+  notes: notes.length,
+  repos: allRepos.length,
+  articles: articles.length,
+  csdn: csdnTotal,
+};
+const expectedIndexTotal = Object.values(expectedIndexCounts).reduce((sum, value) => sum + value, 0);
+const indexCounts: Record<'notes' | 'repos' | 'articles' | 'csdn', number> | null = searchIndexPayload
+  ? {
+      notes: Array.isArray(searchIndexPayload.notes) ? searchIndexPayload.notes.length : -1,
+      repos: Array.isArray(searchIndexPayload.repos) ? searchIndexPayload.repos.length : -1,
+      articles: Array.isArray(searchIndexPayload.articles) ? searchIndexPayload.articles.length : -1,
+      csdn: Array.isArray(searchIndexPayload.csdn) ? searchIndexPayload.csdn.length : -1,
+    }
+  : null;
+const indexProblems: string[] = [];
+if (!indexCounts) {
+  indexProblems.push(`调用 /search-index.json 生成器失败：${searchIndexFailure || '未知错误'}`);
+} else {
+  (Object.keys(indexLabels) as Array<keyof typeof indexLabels>).forEach((key) => {
+    if (indexCounts[key] !== expectedIndexCounts[key]) {
+      indexProblems.push(
+        `${indexLabels[key]}：生成器返回 ${indexCounts[key] < 0 ? '非数组' : `${indexCounts[key]} 条`}，模块实际 ${expectedIndexCounts[key]} 条`,
+      );
+    }
+  });
+}
+const indexTotal =
+  indexCounts && Object.values(indexCounts).every((value) => value >= 0)
+    ? Object.values(indexCounts).reduce((sum, value) => sum + value, 0)
+    : null;
+const indexStatus: CheckStatus = indexProblems.length === 0 && indexTotal !== null ? 'ok' : 'fail';
+
+// —— SQL 题解映射：articleId 必须命中 csdnPosts、sourceMissing 为 false，标题题号必须与 slug 一致 ——
+const csdnById = new Map(csdnPosts.map((post) => [post.id, post]));
+function questionNoOf(post: { title: string; displayTitle: string }): string | null {
+  // 先看去掉专栏前缀后的 displayTitle，再看原标题里「-题号.」的写法；识别不到返回 null。
+  for (const candidate of [post.displayTitle, post.title]) {
+    const text = String(candidate ?? '').replace(/^\s*[-–—:：|｜]\s*/, '');
+    const match =
+      text.match(/^\s*(\d+)\s*[.、．:：]/) || text.match(/[-—–|｜]\s*(\d+)\s*[.、．]/);
+    if (match) return match[1];
+  }
+  return null;
+}
+interface SqlMapRow {
+  slug: string;
+  articleId: string;
+  found: boolean;
+  sourceMissing: boolean;
+  postTitle: string | null;
+  titleNo: string | null;
+  status: CheckStatus;
+  reason: string;
+}
+const sqlRows: SqlMapRow[] = sqlExercises.map((exercise): SqlMapRow => {
+  const post = csdnById.get(exercise.articleId);
+  if (!post) {
+    return {
+      slug: exercise.slug,
+      articleId: exercise.articleId,
+      found: false,
+      sourceMissing: false,
+      postTitle: null,
+      titleNo: null,
+      status: 'fail',
+      reason: `csdnPosts 中找不到 id ${exercise.articleId}`,
+    };
+  }
+  const titleNo = questionNoOf(post);
+  if (post.sourceMissing) {
+    return {
+      slug: exercise.slug,
+      articleId: exercise.articleId,
+      found: true,
+      sourceMissing: true,
+      postTitle: post.title,
+      titleNo,
+      status: 'fail',
+      reason: '镜像标记 sourceMissing，原文缺失',
+    };
+  }
+  if (titleNo !== exercise.slug) {
+    return {
+      slug: exercise.slug,
+      articleId: exercise.articleId,
+      found: true,
+      sourceMissing: false,
+      postTitle: post.title,
+      titleNo,
+      status: 'warn',
+      reason: `题库题号 ${exercise.slug}，镜像标题里的题号是 ${titleNo ?? '未识别'}，不一致，需复核映射`,
+    };
+  }
+  return {
+    slug: exercise.slug,
+    articleId: exercise.articleId,
+    found: true,
+    sourceMissing: false,
+    postTitle: post.title,
+    titleNo,
+    status: 'ok',
+    reason: '',
+  };
+});
+const sqlCounts = {
+  ok: sqlRows.filter((row) => row.status === 'ok').length,
+  warn: sqlRows.filter((row) => row.status === 'warn').length,
+  fail: sqlRows.filter((row) => row.status === 'fail').length,
+};
+const sqlFoundCount = sqlRows.filter((row) => row.found).length;
+const sqlSourceMissingCount = sqlRows.filter((row) => row.sourceMissing).length;
+const sqlStatus: CheckStatus = sqlCounts.fail > 0 ? 'fail' : sqlCounts.warn > 0 ? 'warn' : 'ok';
+const sqlIssues = sqlRows
+  .filter((row) => row.status !== 'ok')
+  .map((row) => {
+    if (!row.found) {
+      return `${row.slug} → ${row.articleId}：csdnPosts 中找不到对应文章，需修复 articleId。`;
+    }
+    if (row.sourceMissing) {
+      return `${row.slug} → ${row.articleId}：镜像标记 sourceMissing，需重新同步原文（CSDN 标题：${row.postTitle}）。`;
+    }
+    return `${row.slug} → ${row.articleId}：题库题号 ${row.slug}，镜像标题里的题号是 ${row.titleNo ?? '未识别'}，不一致，需复核映射（CSDN 标题：${row.postTitle}）。`;
+  });
+
+// —— GitHub 刷新状态（供面板标签与核对清单共用） ——
+function refreshState(refreshed: boolean, problems: number): { status: CheckStatus; icon: string; label: string } {
+  if (refreshed && problems === 0) return { status: 'ok', icon: '✓', label: '本轮已刷新' };
+  if (!refreshed) return { status: 'warn', icon: '⟳', label: '沿用缓存' };
+  return { status: 'warn', icon: '!', label: '有错误记录' };
+}
+const reposRefreshState = refreshState(ghReposRefreshed, ghReposErrors.length);
+const pinnedRefreshState = refreshState(ghPinnedRefreshed, ghPinnedErrors.length);
+const readmeRefreshState = refreshState(
+  ghReadmeRefreshed,
+  ghReadmeFailed.length + ghReadmeErrors.length + (ghReadmeCount !== readmeCacheCount ? 1 : 0),
+);
+const githubAlertStatus: CheckStatus = ghCacheUnknown
+  ? 'fail'
+  : ghLastErrors.length > 0 || cacheFallbackCount > 0
+    ? 'warn'
+    : 'ok';
+
+// —— 一致性核对清单（也是总体状态的唯一来源） ——
+const checks: CheckItem[] = [];
+
+for (const item of [
+  { title: 'GitHub 仓库列表', flag: 'reposRefreshed', refreshed: ghReposRefreshed, errors: ghReposErrors, subject: '仓库列表' },
+  { title: 'GitHub 置顶列表', flag: 'pinnedRefreshed', refreshed: ghPinnedRefreshed, errors: ghPinnedErrors, subject: '置顶列表' },
+]) {
+  const ok = item.refreshed && item.errors.length === 0 && !ghCacheUnknown;
+  const issues = [...item.errors];
+  if (!item.refreshed && issues.length === 0) issues.push(`${item.flag} 为 false：本轮未刷新`);
+  if (ghCacheUnknown) issues.push('cachedAt 缺失或无法解析，无法确认缓存时间');
+  checks.push({
+    title: item.title,
+    status: ok ? 'ok' : ghCacheUnknown ? 'fail' : 'warn',
+    detail: ok
+      ? `${item.flag} 为 true，本轮刷新成功，lastErrors 中没有${item.subject}相关错误。`
+      : `${item.flag} 为 ${String(item.refreshed)}${item.errors.length ? `，lastErrors 记录「${item.errors.join('；')}」` : ''}${ghCacheUnknown ? '，且 cachedAt 缺失或无法解析' : ''}。${item.subject}继续使用上一次成功读取的缓存：抓取失败不会清空旧数据，但字段不是本轮新数据。`,
+    issues: issues.length ? issues : undefined,
+  });
+}
+
+const readmeProblems: string[] = [];
+if (!ghReadmeRefreshed) readmeProblems.push('readmeRefreshed 为 false：本轮未刷新 README');
+for (const message of ghReadmeErrors) readmeProblems.push(`lastErrors：${message}`);
+for (const name of ghReadmeFailed) readmeProblems.push(`readmeFailed：${name}`);
+if (ghReadmeCount !== readmeCacheCount) {
+  readmeProblems.push(`meta.readmeCount 为 ${ghReadmeCount}，缓存里实际非空的 README 为 ${readmeCacheCount} 篇`);
+}
+checks.push({
+  title: 'GitHub README',
+  status: readmeProblems.length === 0 ? 'ok' : 'warn',
+  detail:
+    readmeProblems.length === 0
+      ? `readmeRefreshed 为 true，readmeFailed 为空（0 条）；readmeCount ${ghReadmeCount} / readmeEligible ${ghReadmeEligible}，缓存里实际可用的非空 README ${readmeCacheCount} 篇，与 meta 一致。`
+      : `README 刷新有 ${readmeProblems.length} 处需要留意：readmeFailed ${ghReadmeFailed.length} 条；readmeCount ${ghReadmeCount} / readmeEligible ${ghReadmeEligible}，缓存里实际非空 README ${readmeCacheCount} 篇。`,
+  issues: readmeProblems.length ? readmeProblems : undefined,
+});
+if (ghOtherErrors.length) {
+  checks.push({
+    title: 'GitHub 其他抓取错误',
+    status: 'warn',
+    detail: `lastErrors 里还有 ${ghOtherErrors.length} 条未归入仓库、置顶或 README 的错误记录；它们同样说明本轮抓取没有全部成功。`,
+    issues: ghOtherErrors,
+  });
+}
+
+checks.push({
+  title: 'CSDN 镜像正文',
+  status: csdnStatus,
+  detail: `共 ${csdnTotal} 篇：contentStatus === "synced" 且 html 非空 ${csdnSyncedWithHtml} 篇，pending ${csdnPending} 篇，缺正文 ${csdnMissingBody} 篇，sourceMissing ${csdnSourceMissing} 篇，truncated ${csdnTruncated} 篇。`,
+  issues: csdnProblems.length ? csdnProblems : undefined,
+});
+
+checks.push({
+  title: '语音音频文件',
+  status: audioStatus,
+  detail: `逐个对 radioEpisodes 的 src 做 fs.statSync：${radioEpisodes.length} 条里 ${audioFileCount} 个文件存在，${audioBytesMatchCount} 个字节数与 audio-meta.json 一致，失败 ${audioFailures.length} 个。audio.json ${audioManifestSlugs.length} 条、audio-meta.json ${audioMetaSlugs.length} 条。`,
+  issues: audioIssues.length ? audioIssues : undefined,
+});
+
+checks.push({
+  title: 'SQL 题解映射',
+  status: sqlStatus,
+  detail: `共 ${sqlExercises.length} 道练习：articleId 命中 csdnPosts ${sqlFoundCount} 道，sourceMissing ${sqlSourceMissingCount} 道；CSDN 标题里的题号与 exercise.slug 一致 ${sqlCounts.ok} 道，不一致 ${sqlCounts.warn} 道，缺失或原文缺失 ${sqlCounts.fail} 道。`,
+  issues: sqlIssues.length ? sqlIssues : undefined,
+});
+
+checks.push({
+  title: '笔记试读图',
+  status: previewStatus,
+  detail: `在售 ${onSaleNotes.length} 篇（${onSaleNotes.length - onSaleNotesWithoutImages.length} 篇有图），共 ${previewRows.length} 张试读图；逐张检查 public + img.src，文件缺失 ${missingPreviewImages.length} 张。已下架 ${removedNotes.length} 篇的旧数据不纳入检查。`,
+  issues:
+    missingPreviewImages.length + onSaleNotesWithoutImages.length > 0
+      ? [
+          ...missingPreviewImages.map((row) => `${row.noteTitle}（${row.noteId}）→ public${row.src} 缺失`),
+          ...onSaleNotesWithoutImages.map((note) => `${note.title}（${note.id}）：在售但没有试读图`),
+        ]
+      : undefined,
+});
+
+checks.push({
+  title: '检索索引',
+  status: indexStatus,
+  detail:
+    indexStatus === 'ok' && indexCounts && indexTotal !== null
+      ? `在构建期直接调用 /search-index.json 的 GET 生成器（不发 HTTP 请求），实际返回 ${indexTotal} 条：笔记 ${indexCounts.notes}、仓库 ${indexCounts.repos}、长文 ${indexCounts.articles}、CSDN ${indexCounts.csdn}；与四类内容模块加总（${expectedIndexTotal} 条）一致。`
+      : `检索索引与四类内容对不上：生成器返回 ${indexTotal ?? '无法解析'} 条，四类内容模块加总 ${expectedIndexTotal} 条。`,
+  issues: indexProblems.length ? indexProblems : undefined,
+});
+
+const okCount = checks.filter((check) => check.status === 'ok').length;
+const warnCount = checks.filter((check) => check.status === 'warn').length;
+const failCount = checks.filter((check) => check.status === 'fail').length;
+const issueCount = warnCount + failCount;
+const overall: CheckStatus = failCount > 0 ? 'fail' : warnCount > 0 ? 'warn' : 'ok';
+const overallSummary =
+  issueCount === 0
+    ? `全部通过：${okCount} 项检查没有告警，也没有失败。`
+    : `有 ${warnCount} 项告警、${failCount} 项失败，${okCount} 项通过${cacheFallbackCount > 0 ? `；GitHub 本轮有 ${cacheFallbackCount} 个数据源沿用缓存` : ''}。`;
+
+// —— 面板上的提示文案，全部按上面算出的真实状态生成 ——
+const githubAlertTitle =
+  githubAlertStatus === 'fail'
+    ? 'GitHub 缓存时间缺失，无法确认数据新鲜度'
+    : githubAlertStatus === 'warn'
+      ? cacheFallbackCount > 0
+        ? `本轮有 ${cacheFallbackCount} 个数据源沿用缓存${ghLastErrors.length > 0 ? `，lastErrors ${ghLastErrors.length} 条` : ''}`
+        : `本轮抓取未全部成功，lastErrors ${ghLastErrors.length} 条`
+      : '本轮 GitHub 刷新成功，lastErrors 为空';
+const githubAlertNote =
+  githubAlertStatus === 'fail'
+    ? 'github.json.meta 里没有可解析的 cachedAt；页面仍展示现有缓存，请先检查抓取脚本。'
+    : githubAlertStatus === 'warn'
+      ? '抓取失败不会清空旧数据：站点继续展示上一次真实读取的缓存，cachedAt 只在某次刷新成功时更新。缓存仍是真实内容，但不是本轮新数据。'
+      : '仓库、置顶与 README 均在本轮刷新；下面的时间来自 meta 中的 cachedAt 与 lastAttempt。';
+const csdnAlertTitle =
+  csdnStatus === 'ok'
+    ? '镜像完整：所有文章都有正文'
+    : csdnStatus === 'fail'
+      ? 'CSDN 镜像为空，无法交付题解正文'
+      : `镜像有 ${csdnProblems.length} 类需要留意的问题`;
+const csdnAlertNote =
+  csdnStatus === 'ok'
+    ? "口径：contentStatus === 'synced' 且 html 非空，同时没有 sourceMissing 或 truncated 标记。"
+    : '问题按篇统计；缺文或截断的文章仍可能出现在列表页，但正文可能不完整。';
+const audioAlertTitle =
+  audioStatus === 'ok'
+    ? '音频文件与元数据一致'
+    : audioStatus === 'fail'
+      ? `有 ${audioFailures.length} 个音频文件未通过检查`
+      : '音频文件通过，但清单或元数据有出入';
+const audioAlertNote =
+  audioStatus === 'ok'
+    ? '对每个 ep.src 在 public 下做 fs.statSync，再与 audio-meta.json 的 bytes 逐条比对；全程只读，不发起网络请求。'
+    : '失败项与清单出入都列在下面；电台播放依赖这些本地文件，请先补齐后再构建。';
+
+// —— 资产清点卡片：数字全部从真实模块派生 ——
+const assetCards: AssetCard[] = [
+  {
+    code: 'N / NOTES',
+    label: '笔记',
+    value: String(notes.length),
+    detail: `在售 ${onSaleNotes.length} · 已下架 ${removedNotes.length}`,
+    href: '/notes/',
+    accent: 'var(--jav)',
+  },
+  {
+    code: 'R / REPOS',
+    label: '合规仓库',
+    value: String(allRepos.length),
+    detail: `原始 ${githubStats.totalRaw} · 置顶 ${githubStats.pinnedCount} · SKILL ${githubStats.skillCount}`,
+    href: '/github/',
+    accent: 'var(--sec)',
+  },
+  {
+    code: 'A / ARTICLES',
+    label: '原创长文',
+    value: String(articles.length),
+    detail: `合计阅读约 ${nf.format(totalArticleMinutes)} 分钟`,
+    href: '/articles/',
+    accent: 'var(--air)',
+  },
+  {
+    code: 'C / CSDN',
+    label: 'CSDN 题解镜像',
+    value: String(csdnTotal),
+    detail: `synced 且有正文 ${csdnSyncedWithHtml} / ${csdnTotal}`,
+    href: '/csdn/',
+    accent: 'var(--ops)',
+  },
+  {
+    code: 'V / RADIO',
+    label: '语音版',
+    value: String(radioEpisodes.length),
+    detail: `总时长 ${formatClock(radioTotalDuration)} · 文件失败 ${audioFailures.length}`,
+    href: '/radio/',
+    accent: 'var(--lng)',
+  },
+  {
+    code: 'Q / SQL',
+    label: 'SQL 题库',
+    value: String(sqlExercises.length),
+    detail: `可运行 ${sqlRunnable} · 只读题解 ${sqlReadonly}`,
+    href: '/sql/',
+    accent: 'var(--ops)',
+  },
+  {
+    code: 'T / ROUTES',
+    label: '阅读专题路线',
+    value: String(collections.length),
+    detail: `${collectionPositions} 个位置 · 覆盖 ${collectionArticleCount} 篇长文`,
+    href: '/articles/collections/',
+    accent: 'var(--air)',
+  },
+  {
+    code: 'S / SEARCH',
+    label: '检索索引',
+    value: indexTotal !== null ? String(indexTotal) : '—',
+    detail:
+      indexCounts && indexTotal !== null
+        ? `笔记 ${indexCounts.notes} · 仓库 ${indexCounts.repos} · 长文 ${indexCounts.articles} · CSDN ${indexCounts.csdn}`
+        : '生成器调用失败 · 详见一致性核对',
+    href: '/search/',
+    accent: 'var(--etc)',
+  },
+];
+---
+
+<BaseLayout
+  title="湖的体检单"
+  description="构建期生成的站点体检单：GitHub 与 CSDN 同步缓存、语音音频字节、笔记试读图、SQL 题解映射与检索索引逐项核对，不发起网络请求。"
+  ogImage="/og/default.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="status-page">
+    <!-- ================= 头部 ================= -->
+    <header class="status-hero">
+      <div class="status-hero-main">
+        <p class="status-eyebrow">
+          <span class="status-eyebrow-code">IDX / STATUS</span>
+          <span class="status-eyebrow-rule" aria-hidden="true"></span>
+          <span>LAKE HEALTH REPORT</span>
+          <span class="status-eyebrow-rule" aria-hidden="true"></span>
+          <span>BUILD-TIME SNAPSHOT</span>
+        </p>
+        <div class="status-title-row">
+          <span class="status-title-mark" aria-hidden="true"></span>
+          <h1>湖的体检单</h1>
+        </div>
+        <p class="status-tagline">先看数据有没有到齐，再看页面成不成立。</p>
+        <p class="status-intro">
+          这张体检单在构建时生成：GitHub 与 CSDN 的同步缓存、语音音频、笔记试读图、SQL 题解映射和检索索引，逐项核对真实模块与本地文件。它不发起任何网络请求，也不替失败的抓取补一个好看的数字。
+        </p>
+
+        <dl class="status-metrics" aria-label="站点体检概览">
+          <div class="status-metric" style="--metric-accent: var(--ops)">
+            <dt>四类内容条目 <small>笔记 {notes.length} · 仓库 {allRepos.length} · 长文 {articles.length} · CSDN {csdnTotal}</small></dt>
+            <dd>{nf.format(contentTotal)}</dd>
+          </div>
+          <div class="status-metric" style="--metric-accent: var(--jav)">
+            <dt>在售试读图（张） <small>只查在售 {onSaleNotes.length} 篇笔记</small></dt>
+            <dd>{nf.format(previewRows.length)}</dd>
+          </div>
+          <div class="status-metric" style="--metric-accent: var(--lng)">
+            <dt>语音总长（分钟） <small>{radioEpisodes.length} 条语音版 · {formatClock(radioTotalDuration)}</small></dt>
+            <dd>{Math.round(radioTotalDuration / 60)}</dd>
+          </div>
+          <div class="status-metric" style="--metric-accent: var(--air)">
+            <dt>体检项（项） <small>告警 {warnCount} · 失败 {failCount} · 通过 {okCount}</small></dt>
+            <dd>{checks.length}</dd>
+          </div>
+        </dl>
+
+        <div class="status-hero-foot">
+          <span class="status-foot-item">
+            <span class="status-foot-label">生成于</span>
+            <time datetime={generatedIso}>{generatedLabel}（北京时间）</time>
+          </span>
+          <span class="status-foot-item">
+            <span class="status-foot-label">口径</span>构建期静态快照 · 抓取失败沿用缓存
+          </span>
+          <a class="status-foot-link" href="/report/">本地阅读报告 <span aria-hidden="true">→</span></a>
+          <a class="status-foot-link" href="/timeline/">时间线 <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+
+      <aside class={`status-hero-side status-hero-side--${overall}`} aria-label="总体状态">
+        <div class="status-side-top">
+          <span class="status-side-code">OVERALL / 总体状态</span>
+          <span class="status-side-state">
+            <span class="status-side-state-icon" aria-hidden="true">{statusText[overall].icon}</span>
+            {overallText[overall]}
+          </span>
+        </div>
+        <div class="status-side-main">
+          <span class="status-side-big">{issueCount}</span>
+          <span class="status-side-big-label">项需要留意</span>
+        </div>
+        <p class="status-side-text">{overallSummary}</p>
+        <dl class="status-side-facts" aria-label="体检项统计">
+          <div><dt>告警</dt><dd>{warnCount}</dd></div>
+          <div><dt>失败</dt><dd>{failCount}</dd></div>
+          <div><dt>通过</dt><dd>{okCount}</dd></div>
+          <div><dt>沿用缓存</dt><dd>{cacheFallbackCount}</dd></div>
+        </dl>
+      </aside>
+    </header>
+
+    <!-- ================= 01 数据源健康 ================= -->
+    <div class="status-section-head">
+      <span class="status-section-no">01</span>
+      <h2>数据源健康</h2>
+      <p class="status-section-desc">三个来源分开看：GitHub 本轮抓取是否成功、缓存有没有被沿用；CSDN 镜像是否有正文；语音逐个核对 public 下的音频文件与字节数。</p>
+    </div>
+
+    <div class="status-sources">
+      <!-- GitHub -->
+      <section class="panel status-source" aria-labelledby="status-github-title">
+        <div class="panel-head">
+          <span class="idx">SRC / 01</span>
+          <span class="title" id="status-github-title">GitHub</span>
+          <span class="spacer"></span>
+          <span class={`status-tag status-tag--${githubAlertStatus}`}>
+            <span class="status-tag-icon" aria-hidden="true">{statusText[githubAlertStatus].icon}</span>{statusText[githubAlertStatus].label}
+          </span>
+        </div>
+        <div class="panel-body">
+          <div class={`status-alert status-alert--${githubAlertStatus}`}>
+            <p class="status-alert-title">
+              <span class="status-alert-icon" aria-hidden="true">{statusText[githubAlertStatus].icon}</span>
+              {githubAlertTitle}
+            </p>
+            {ghLastErrors.length > 0 && (
+              <>
+                <p class="status-alert-text">lastErrors 共 {ghLastErrors.length} 条：</p>
+                <ul class="status-alert-list">
+                  {ghLastErrors.map((message) => <li><code>{message}</code></li>)}
+                </ul>
+              </>
+            )}
+            {ghReadmeFailed.length > 0 && (
+              <>
+                <p class="status-alert-text">readmeFailed 共 {ghReadmeFailed.length} 条：</p>
+                <ul class="status-alert-list">
+                  {ghReadmeFailed.map((name) => <li><code>readmeFailed: {name}</code></li>)}
+                </ul>
+              </>
+            )}
+            <p class="status-alert-note">{githubAlertNote}</p>
+          </div>
+
+          <dl class="status-facts">
+            <div class="status-fact">
+              <dt>缓存时间 <small>cachedAt · 北京时间</small></dt>
+              <dd><span class="status-fact-mono">{ghCachedAtLabel}</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>最近尝试 <small>lastAttempt · 北京时间</small></dt>
+              <dd><span class="status-fact-mono">{ghLastAttemptLabel}</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>仓库列表刷新 <small>reposRefreshed</small></dt>
+              <dd>
+                <span class={`status-tag status-tag--${reposRefreshState.status}`}>
+                  <span class="status-tag-icon" aria-hidden="true">{reposRefreshState.icon}</span>{reposRefreshState.label}
+                </span>
+              </dd>
+            </div>
+            <div class="status-fact">
+              <dt>置顶列表刷新 <small>pinnedRefreshed</small></dt>
+              <dd>
+                <span class={`status-tag status-tag--${pinnedRefreshState.status}`}>
+                  <span class="status-tag-icon" aria-hidden="true">{pinnedRefreshState.icon}</span>{pinnedRefreshState.label}
+                </span>
+              </dd>
+            </div>
+            <div class="status-fact">
+              <dt>README 刷新 <small>readmeRefreshed</small></dt>
+              <dd>
+                <span class={`status-tag status-tag--${readmeRefreshState.status}`}>
+                  <span class="status-tag-icon" aria-hidden="true">{readmeRefreshState.icon}</span>{readmeRefreshState.label}
+                </span>
+              </dd>
+            </div>
+            <div class="status-fact">
+              <dt>仓库规模 <small>合规 / 原始</small></dt>
+              <dd>
+                <span class="status-fact-mono">合规 {allRepos.length} · 原始 {githubStats.totalRaw}</span>
+                <span class="status-fact-sub">置顶 {githubStats.pinnedCount} · SKILL 标签 {githubStats.skillCount}</span>
+              </dd>
+            </div>
+            <div class="status-fact">
+              <dt>README 搬运 <small>readmeCount / readmeEligible</small></dt>
+              <dd>
+                <span class="status-fact-mono">{ghReadmeCount} / {ghReadmeEligible} 篇</span>
+                <span class="status-fact-sub">readmeFailed {ghReadmeFailed.length} 条 · 缓存非空 {readmeCacheCount} 篇</span>
+              </dd>
+            </div>
+          </dl>
+          <a class="status-more" href="/github/">查看合规仓库 <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <!-- CSDN -->
+      <section class="panel status-source" aria-labelledby="status-csdn-title">
+        <div class="panel-head">
+          <span class="idx">SRC / 02</span>
+          <span class="title" id="status-csdn-title">CSDN</span>
+          <span class="spacer"></span>
+          <span class={`status-tag status-tag--${csdnStatus}`}>
+            <span class="status-tag-icon" aria-hidden="true">{statusText[csdnStatus].icon}</span>{statusText[csdnStatus].label}
+          </span>
+        </div>
+        <div class="panel-body">
+          <div class={`status-alert status-alert--${csdnStatus}`}>
+            <p class="status-alert-title">
+              <span class="status-alert-icon" aria-hidden="true">{statusText[csdnStatus].icon}</span>
+              {csdnAlertTitle}
+            </p>
+            {csdnProblems.length > 0 && (
+              <ul class="status-alert-list">
+                {csdnProblems.map((problem) => <li><code>{problem}</code></li>)}
+              </ul>
+            )}
+            <p class="status-alert-note">{csdnAlertNote}</p>
+          </div>
+
+          <dl class="status-facts">
+            <div class="status-fact">
+              <dt>同步时间 <small>csdnSyncedAt · 北京时间</small></dt>
+              <dd><span class="status-fact-mono">{csdnSyncedAtLabel}</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>总篇数</dt>
+              <dd><span class="status-fact-mono">{csdnTotal} 篇</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>synced 且有正文 <small>contentStatus = synced · html 非空</small></dt>
+              <dd><span class="status-fact-mono">{csdnSyncedWithHtml} / {csdnTotal} 篇</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>pending</dt>
+              <dd><span class="status-fact-mono">{csdnPending} 篇</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>缺正文 <small>html 为空</small></dt>
+              <dd><span class="status-fact-mono">{csdnMissingBody} 篇</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>sourceMissing <small>原文缺失标记</small></dt>
+              <dd><span class="status-fact-mono">{csdnSourceMissing} 篇</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>truncated <small>截断标记</small></dt>
+              <dd><span class="status-fact-mono">{csdnTruncated} 篇</span></dd>
+            </div>
+          </dl>
+          <a class="status-more" href="/csdn/">查看 CSDN 题解镜像 <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <!-- 语音 -->
+      <section class="panel status-source" aria-labelledby="status-audio-title">
+        <div class="panel-head">
+          <span class="idx">SRC / 03</span>
+          <span class="title" id="status-audio-title">语音</span>
+          <span class="spacer"></span>
+          <span class={`status-tag status-tag--${audioStatus}`}>
+            <span class="status-tag-icon" aria-hidden="true">{statusText[audioStatus].icon}</span>{statusText[audioStatus].label}
+          </span>
+        </div>
+        <div class="panel-body">
+          <div class={`status-alert status-alert--${audioStatus}`}>
+            <p class="status-alert-title">
+              <span class="status-alert-icon" aria-hidden="true">{statusText[audioStatus].icon}</span>
+              {audioAlertTitle}
+            </p>
+            {audioIssues.length > 0 && (
+              <ul class="status-alert-list">
+                {audioIssues.map((issue) => <li><code>{issue}</code></li>)}
+              </ul>
+            )}
+            <p class="status-alert-note">{audioAlertNote}</p>
+          </div>
+
+          <dl class="status-facts">
+            <div class="status-fact">
+              <dt>语音条目 <small>radioEpisodes</small></dt>
+              <dd><span class="status-fact-mono">{radioEpisodes.length} 条</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>音频文件存在 <small>public + ep.src</small></dt>
+              <dd><span class="status-fact-mono">{audioFileCount} / {radioEpisodes.length}</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>字节数一致 <small>fs.statSync vs audio-meta.json</small></dt>
+              <dd><span class="status-fact-mono">{audioBytesMatchCount} / {radioEpisodes.length}</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>检查失败 <small>缺失或字节不一致</small></dt>
+              <dd>
+                {audioFailures.length === 0 ? (
+                  <span class="status-tag status-tag--ok"><span class="status-tag-icon" aria-hidden="true">✓</span>0 个</span>
+                ) : (
+                  <span class="status-tag status-tag--fail"><span class="status-tag-icon" aria-hidden="true">×</span>{audioFailures.length} 个</span>
+                )}
+              </dd>
+            </div>
+            <div class="status-fact">
+              <dt>清单 / 元数据 <small>audio.json / audio-meta.json</small></dt>
+              <dd><span class="status-fact-mono">{audioManifestSlugs.length} / {audioMetaSlugs.length} 条</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>总时长 <small>{radioEpisodes.length} 条合计</small></dt>
+              <dd><span class="status-fact-mono">{formatClock(radioTotalDuration)}</span></dd>
+            </div>
+            <div class="status-fact">
+              <dt>文件总字节 <small>实际 stat 合计</small></dt>
+              <dd>
+                <span class="status-fact-mono">{nf.format(audioActualBytes)} 字节</span>
+                <span class="status-fact-sub">元数据合计 {nf.format(audioMetaBytes)} 字节</span>
+              </dd>
+            </div>
+          </dl>
+          <a class="status-more" href="/radio/">查看湖上电台 <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= 02 资产清点 ================= -->
+    <div class="status-section-head">
+      <span class="status-section-no">02</span>
+      <h2>资产清点</h2>
+      <p class="status-section-desc">全部从真实模块派生，不是手写清单。点卡片可去对应的列表页；阅读专题同时给出路线条数与阅读位置数。</p>
+    </div>
+
+    <section class="panel status-assets-panel" aria-labelledby="status-assets-title">
+      <div class="panel-head">
+        <span class="idx">ASSETS /</span>
+        <span class="title" id="status-assets-title">站内资产</span>
+        <span class="spacer"></span>
+        <span class="stamp">数字来自真实模块 · 点击卡片去对应列表</span>
+      </div>
+      <div class="panel-body tight">
+        <div class="status-assets">
+          {assetCards.map((card) => (
+            <a class="status-asset" href={card.href} style={`--asset-accent: ${card.accent}`}>
+              <span class="status-asset-head">
+                <span class="status-asset-code">{card.code}</span>
+                <span class="status-asset-go" aria-hidden="true">→</span>
+              </span>
+              <span class="status-asset-body">
+                <span class="status-asset-label">{card.label}</span>
+                <span class="status-asset-value">{card.value}</span>
+              </span>
+              <span class="status-asset-detail">{card.detail}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 03 一致性核对 ================= -->
+    <div class="status-section-head">
+      <span class="status-section-no">03</span>
+      <h2>一致性核对</h2>
+      <p class="status-section-desc">把映射、文件与生成器的实际输出对一遍。每一项都同时给出颜色与「通过 / 告警 / 失败」文字，不只靠颜色判断。</p>
+    </div>
+
+    <section class="panel status-checks-panel" aria-labelledby="status-checks-title">
+      <div class="panel-head">
+        <span class="idx">CHK /</span>
+        <span class="title" id="status-checks-title">核对清单</span>
+        <span class="spacer"></span>
+        <span class="stamp">{checks.length} 项 · 告警 {warnCount} · 失败 {failCount} · 通过 {okCount}</span>
+      </div>
+      <div class="panel-body tight">
+        <ol class="status-checks">
+          {checks.map((check, index) => (
+            <li class={`status-check status-check--${check.status}`}>
+              <div class="status-check-head">
+                <span class="status-check-code">C-{String(index + 1).padStart(2, '0')}</span>
+                <h3 class="status-check-title">{check.title}</h3>
+                <span class={`status-tag status-tag--${check.status}`}>
+                  <span class="status-tag-icon" aria-hidden="true">{statusText[check.status].icon}</span>{statusText[check.status].label}
+                </span>
+              </div>
+              <p class="status-check-detail">{check.detail}</p>
+              {check.issues && check.issues.length > 0 && (
+                <ul class="status-check-issues">
+                  {check.issues.map((issue) => <li>{issue}</li>)}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= 04 口径与说明 ================= -->
+    <div class="status-section-head">
+      <span class="status-section-no">04</span>
+      <h2>口径与说明</h2>
+    </div>
+
+    <section class="panel status-notes-panel" aria-labelledby="status-notes-title">
+      <div class="panel-head">
+        <span class="idx">NOTE /</span>
+        <span class="title" id="status-notes-title">这张单子怎么读</span>
+        <span class="spacer"></span>
+        <span class="stamp">构建期快照 · 无网络请求</span>
+      </div>
+      <div class="panel-body">
+        <div class="status-notes">
+          <p>
+            <strong>这是一张构建期快照。</strong>
+            <code>/status/</code> 在 Astro 构建时读取 <code>src/data/*</code>、<code>public/</code> 与检索索引生成器，生成后不会自动更新；数据变了要重新构建。页面上的时间都按北京时间（Asia/Shanghai）显示，口径看 <code>cachedAt</code> / <code>lastAttempt</code> / <code>csdnSyncedAt</code>。
+          </p>
+          <p>
+            <strong>GitHub 与 CSDN 失败时沿用缓存。</strong>
+            GitHub 的刷新失败会记录在 <code>lastErrors</code>，并把 <code>pinnedRefreshed</code> / <code>reposRefreshed</code> 置为 false；<code>cachedAt</code> 只在成功刷新时更新。旧数据仍是上一次真实读取的内容，但不是本轮新数据，体检单照实把它标成「沿用缓存」或「告警」。CSDN 则看 <code>contentStatus</code>、<code>pending</code>、<code>sourceMissing</code> 与 <code>truncated</code>。
+          </p>
+          <p>
+            <strong>体检单本身不发起网络请求。</strong>
+            语音音频与试读图是在构建期对 <code>public/</code> 下的文件逐个 <code>fs.statSync</code>；检索索引是在构建期直接调用 <code>/search-index.json</code> 的生成器函数，而不是请求线上地址。这个页面不需要客户端脚本。
+          </p>
+          <p>
+            <strong>继续看别的：</strong>
+            <a href="/report/">/report/</a> 是本机阅读报告，<a href="/timeline/">/timeline/</a> 按日期排全站内容，<a href="/map/">/map/</a> 是湖岸总图，<a href="/sql/">/sql/</a> 是 SQL 练习室。这张单子只回答数据是否到齐，不代替那些页面。
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

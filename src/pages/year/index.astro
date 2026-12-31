@@ -1,0 +1,385 @@
+---
+// src/pages/year/index.astro
+// 年度页「湖的 2026」：用站内真实数据（仓库 push / 创建、CSDN 更新、长文、笔记快照）做一页年度回看。
+// 全部在构建期计算；不读取 /report/ 的本地阅读记录。
+// 口径：仓库、CSDN 题解、长文按 2026 年的日期计入；在售笔记、star/fork、SQL 题库是快照值。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { notes } from '../../data/notes';
+import { allRepos, githubMeta } from '../../data/github';
+import { getArticles } from '../../data/articles';
+import { csdnPosts, csdnSyncedAt } from '../../data/csdn';
+import { sections, sectionBySlug } from '../../data/sections';
+import { sqlExercises } from '../../data/sql-practice';
+import { radioEpisodes } from '../../data/radio';
+
+const YEAR = '2026';
+const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+const inYear = (value?: string | null) => Boolean(value && value.startsWith(YEAR));
+
+const formatDate = (value?: string | null): string => {
+  if (!value) return '未知';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '未知';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+};
+const buildDate = formatDate(new Date().toISOString());
+const githubSnapshotDate = formatDate((githubMeta as { cachedAt?: string | null } | undefined)?.cachedAt);
+const csdnSnapshotDate = formatDate(csdnSyncedAt);
+
+const articles = getArticles().filter((a) => inYear(a.date));
+const csdnInYear = csdnPosts.filter((p) => inYear(p.updatedAt));
+const reposCreated = allRepos.filter((r) => inYear(r.created_at));
+const reposPushed = allRepos.filter((r) => inYear(r.pushed_at));
+// 年度页的仓库口径 = 2026 年创建或 2026 年有 push 的合规仓库；不把未来年份的仓库混进 2026。
+const reposInYear = allRepos.filter((r) => inYear(r.created_at) || inYear(r.pushed_at));
+const notesOnSale = notes.filter((n) => n.status !== 'removed');
+
+// 每月活动：仓库创建 / push / CSDN 更新 / 长文
+interface MonthBucket {
+  month: string;
+  repoCreated: number;
+  repoPushed: number;
+  csdn: number;
+  article: number;
+  total: number;
+}
+const monthMap = new Map<string, MonthBucket>(
+  MONTHS.map((m) => [m, { month: m, repoCreated: 0, repoPushed: 0, csdn: 0, article: 0, total: 0 }]),
+);
+for (const r of allRepos) {
+  if (inYear(r.created_at)) {
+    const b = monthMap.get(String(r.created_at).slice(5, 7));
+    if (b) b.repoCreated++;
+  }
+  if (inYear(r.pushed_at)) {
+    const b = monthMap.get(String(r.pushed_at).slice(5, 7));
+    if (b) b.repoPushed++;
+  }
+}
+for (const p of csdnPosts) {
+  if (inYear(p.updatedAt)) {
+    const b = monthMap.get(String(p.updatedAt).slice(5, 7));
+    if (b) b.csdn++;
+  }
+}
+for (const a of articles) {
+  if (a.date) {
+    const b = monthMap.get(a.date.slice(5, 7));
+    if (b) b.article++;
+  }
+}
+const months = [...monthMap.values()].map((b) => ({ ...b, total: b.repoCreated + b.repoPushed + b.csdn + b.article }));
+const peakMonth = [...months].sort((a, b) => b.total - a.total)[0];
+const monthlyLabel = (m: MonthBucket) => `${Number(m.month)} 月：仓库创建 ${m.repoCreated}，仓库 push ${m.repoPushed}，CSDN 更新 ${m.csdn}，长文 ${m.article}，合计 ${m.total}`;
+
+// 题材分布（长文真实标签）
+const tagCounts = new Map<string, number>();
+for (const a of articles) for (const t of a.tags) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+const maxTag = topTags[0]?.[1] ?? 1;
+
+// 方向分布：在售笔记（快照） + 2026 年有活动的仓库
+const directionRows = sections
+  .map((s) => ({
+    ...s,
+    notes: notesOnSale.filter((n) => n.section === s.slug).length,
+    repos: reposInYear.filter((r) => r.section === s.slug).length,
+  }))
+  .sort((a, b) => b.notes + b.repos - (a.notes + a.repos));
+const maxDirection = Math.max(1, ...directionRows.map((d) => d.notes + d.repos));
+
+// CSDN 年度真实数字
+const csdnViews = csdnInYear.reduce((s, p) => s + p.views, 0);
+const csdnLikes = csdnInYear.reduce((s, p) => s + p.likes, 0);
+const csdnFavorites = csdnInYear.reduce((s, p) => s + p.favorites, 0);
+const topCsdn = [...csdnInYear].sort((a, b) => b.views - a.views).slice(0, 5);
+const maxCsdnViews = Math.max(1, topCsdn[0]?.views ?? 1);
+
+// GitHub 年度真实数字（star/fork 为缓存快照值）
+const stars = reposInYear.reduce((s, r) => s + r.stargazers_count, 0);
+const forks = reposInYear.reduce((s, r) => s + r.forks_count, 0);
+const topRepos = [...reposInYear].sort((a, b) => b.stargazers_count - a.stargazers_count || (b.pushed_at ?? '').localeCompare(a.pushed_at ?? '')).slice(0, 6);
+
+// 其他真实资产
+const episodesInYear = radioEpisodes.filter((e) => inYear(e.date));
+const audioCount = episodesInYear.length;
+const audioClock = Math.round(episodesInYear.reduce((sum, e) => sum + e.duration, 0) / 60);
+const onSaleViews = notesOnSale.reduce((s, n) => s + (n.viewCount ?? 0), 0);
+const onSaleWants = notesOnSale.reduce((s, n) => s + (n.wantCount ?? 0), 0);
+const trialImages = notesOnSale.reduce((s, n) => s + n.images.length, 0);
+const runnableSql = sqlExercises.filter((e) => e.mode === 'run').length;
+const repoByMonthPeak = peakMonth ? `${Number(peakMonth.month)} 月` : '—';
+
+const totals = [
+  { label: '合规仓库', value: String(reposInYear.length), unit: '个', note: `${reposCreated.length} 个创建 · ${reposPushed.length} 个有 push（${YEAR}）`, href: '/github/' },
+  { label: 'CSDN 题解', value: String(csdnInYear.length), unit: '篇', note: `共 ${csdnViews} 阅读 · ${csdnLikes} 赞 · ${csdnFavorites} 收藏`, href: '/csdn/' },
+  { label: '原创长文', value: String(articles.length), unit: '篇', note: `${articles.filter((a) => a.track === 'narrative').length} 篇叙事 · ${articles.filter((a) => a.track === 'tech').length} 篇技术`, href: '/articles/' },
+  { label: '在售笔记', value: String(notesOnSale.length), unit: '条', note: `${trialImages} 张试读图 · 快照 ${onSaleViews} 浏览 / ${onSaleWants} 想要`, href: '/notes/' },
+  { label: '预生成语音', value: String(audioCount), unit: '条', note: `共约 ${audioClock} 分钟 · 对应 ${YEAR} 年长文`, href: '/radio/' },
+  { label: '可练 SQL', value: String(runnableSql), unit: '道', note: `当前题库 ${sqlExercises.length} 篇（含只读题解）`, href: '/sql/' },
+];
+
+const timeline = [
+  ...reposCreated.map((r) => ({ date: String(r.created_at).slice(0, 10), kind: '仓库创建', label: r.name, href: `/github/${r.name}/`, section: r.section })),
+  ...articles
+    .filter((a) => a.date)
+    .map((a) => ({ date: a.date!, kind: '长文', label: a.title, href: `/articles/${a.slug}/`, section: 'island-article' })),
+  ...csdnInYear.map((p) => ({ date: p.updatedAt, kind: '刷题', label: p.displayTitle, href: `/csdn/${p.id}/`, section: 'island-csdn' })),
+].sort((a, b) => b.date.localeCompare(a.date));
+const timelineShown = timeline;
+const colorOf = (section: string) => sectionBySlug.get(section)?.color ?? (section === 'island-article' ? '#534ab7' : '#0f6e56');
+const maxMonthTotal = Math.max(1, ...months.map((m) => m.total));
+const coverMax = Math.max(1, ...months.map((m) => m.total));
+const csdnColumns = [...new Set(csdnInYear.flatMap((p) => p.columnTitles))];
+const monthEventTotal = reposCreated.length + reposPushed.length + csdnInYear.length + articles.length;
+---
+<BaseLayout
+  title={`湖的 ${YEAR}`}
+  description={`湖之利耶尼亚的 ${YEAR} 年度回看：仓库、CSDN 题解、原创长文与笔记的真实数字，不评价、不排名。`}
+  ogImage="/og/year.png"
+  current="year"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="year">
+    <header class="year-hero">
+      <div class="year-hero-main">
+        <p class="year-eyebrow">
+          <span class="year-eyebrow-code">IDX / YEAR</span>
+          <span class="year-eyebrow-rule" aria-hidden="true"></span>
+          <span>LIYENIA · {YEAR} IN REVIEW</span>
+        </p>
+        <div class="year-title-row">
+          <span class="year-title-mark" aria-hidden="true"></span>
+          <h1>湖的 {YEAR}</h1>
+        </div>
+        <p class="year-tagline">一年里，湖里多了哪些东西。</p>
+        <p class="year-intro">
+          这不是年度榜单，也不是“年度总结体”：下面的每个数字都直接来自站内真实数据——仓库的创建和 push、CSDN 的更新日期、长文的发布日期、闲鱼快照里的浏览与想要。没有估算，也没有虚构一个“今年学到了什么”。
+        </p>
+        <dl class="year-metrics" aria-label={`${YEAR} 年概览`}>
+          <div class="year-metric"><dt>个 {YEAR} 活跃仓库</dt><dd>{reposInYear.length}</dd></div>
+          <div class="year-metric"><dt>篇 CSDN 题解</dt><dd>{csdnInYear.length}</dd></div>
+          <div class="year-metric"><dt>篇原创长文</dt><dd>{articles.length}</dd></div>
+          <div class="year-metric"><dt>条在售笔记快照</dt><dd>{notesOnSale.length}</dd></div>
+        </dl>
+        <div class="year-hero-foot">
+          <span class="year-foot-item"><span class="year-foot-label">构建日期</span>{buildDate}</span>
+          <span class="year-foot-item"><span class="year-foot-label">数据快照</span>GitHub {githubSnapshotDate} · CSDN {csdnSnapshotDate}</span>
+          <a class="year-foot-link" href="/timeline/">全部时间线 →</a>
+          <a class="year-foot-link" href="/report/">我的本机阅读报告 →</a>
+        </div>
+      </div>
+      <aside class="year-cover" aria-hidden="true">
+        <div class="year-cover-top"><span>LIYENIA · ANNUAL PLATE</span><span>12 MONTHS</span></div>
+        <div class="year-cover-digit">{YEAR}</div>
+        <div class="year-cover-bars">
+          {months.map((m) => (
+            <span
+              class={`year-cover-bar${m.total === 0 ? ' is-zero' : ''}`}
+              style={`height:${m.total === 0 ? 3 : Math.max(8, Math.round((m.total / coverMax) * 100))}%`}
+            ></span>
+          ))}
+        </div>
+        <div class="year-cover-foot"><span>MONTHLY RHYTHM</span><span>{monthEventTotal} EVENTS</span></div>
+      </aside>
+    </header>
+
+    <section class="year-totals" aria-label={`${YEAR} 年真实数字`}>
+      {totals.map((item) => (
+        <a class="year-total" href={item.href}>
+          <div class="year-total-value">{item.value}<span>{item.unit}</span></div>
+          <div class="year-total-label">{item.label}</div>
+          <div class="year-total-note">{item.note}</div>
+          <div class="year-total-go" aria-hidden="true">查看清单 →</div>
+        </a>
+      ))}
+    </section>
+
+    <section class="panel year-panel" aria-labelledby="year-months-title">
+      <div class="panel-head">
+        <span class="idx">RHYTHM /</span><span class="title" id="year-months-title">一年的节奏</span>
+        <span class="kicker">仓库创建 / push + CSDN 更新 + 长文</span>
+        <span class="spacer"></span>
+        <span class="stamp">最忙：{repoByMonthPeak} · {peakMonth?.total ?? 0} 个事件</span>
+      </div>
+      <div class="panel-body">
+        <div class="year-chart">
+          <div class="year-chart-axis" aria-hidden="true">
+            <span>{maxMonthTotal}</span>
+            <span>{Math.ceil(maxMonthTotal / 2)}</span>
+            <span>0</span>
+          </div>
+          <div class="year-months" role="list" aria-label={`${YEAR} 年每月仓库创建、push、CSDN 更新与长文发布数量`}>
+            {months.map((m) => (
+              <div class="year-month" role="listitem" data-month={m.month} aria-label={monthlyLabel(m)} title={monthlyLabel(m)}>
+                <div class="year-month-bars" aria-hidden="true">
+                  {m.repoCreated > 0 && <span class="year-bar year-bar-created" style={`height:${(m.repoCreated / maxMonthTotal) * 100}%`} />}
+                  {m.repoPushed > 0 && <span class="year-bar year-bar-pushed" style={`height:${(m.repoPushed / maxMonthTotal) * 100}%`} />}
+                  {m.csdn > 0 && <span class="year-bar year-bar-csdn" style={`height:${(m.csdn / maxMonthTotal) * 100}%`} />}
+                  {m.article > 0 && <span class="year-bar year-bar-article" style={`height:${(m.article / maxMonthTotal) * 100}%`} />}
+                </div>
+                <div class="year-month-label" aria-hidden="true">{Number(m.month)}<span class="year-month-unit"> 月</span></div>
+                <div class="year-month-total" aria-hidden="true">{m.total}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div class="year-legend">
+          <span><i class="year-key year-key-created" aria-hidden="true"></i>仓库创建</span>
+          <span><i class="year-key year-key-pushed" aria-hidden="true"></i>仓库 push</span>
+          <span><i class="year-key year-key-csdn" aria-hidden="true"></i>CSDN 更新</span>
+          <span><i class="year-key year-key-article" aria-hidden="true"></i>长文</span>
+          <span class="year-legend-note">同月多个事件按各自真实日期计数；没有日期的笔记不计入这里。</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="year-duo">
+      <section class="panel year-panel" aria-labelledby="year-tags-title">
+        <div class="panel-head">
+          <span class="idx">TAGS /</span><span class="title" id="year-tags-title">长文写了什么</span>
+          <span class="spacer"></span>
+          <span class="stamp">真实标签计数 · 前 {topTags.length}</span>
+        </div>
+        <div class="panel-body">
+          <div class="year-tags">
+            {topTags.map(([tag, count]) => (
+              <div class="year-tag-row">
+                <span class="year-tag-name">{tag}</span>
+                <span class="year-tag-track"><span style={`width:${(count / maxTag) * 100}%`} /></span>
+                <span class="year-tag-count">{count}</span>
+              </div>
+            ))}
+          </div>
+          <p class="year-panel-note">标签来自 {articles.length} 篇长文的 frontmatter；一篇带多个标签时分别计数。</p>
+        </div>
+      </section>
+
+      <section class="panel year-panel" aria-labelledby="year-dir-title">
+        <div class="panel-head">
+          <span class="idx">DIR /</span><span class="title" id="year-dir-title">方向分布</span>
+          <span class="spacer"></span>
+          <span class="stamp">在售笔记快照 + {YEAR} 仓库</span>
+        </div>
+        <div class="panel-body">
+          <div class="year-dirs">
+            {directionRows.map((d) => (
+              <div class="year-dir-row">
+                <span class="year-dir-name" style={`color:${d.color}`}>{d.code} · {d.name}</span>
+                <span class="year-dir-track">
+                  <span style={`width:${((d.notes + d.repos) / maxDirection) * 100}%;background:${d.color}`} />
+                </span>
+                <span class="year-dir-count">{d.notes} 记 · {d.repos} 仓</span>
+              </div>
+            ))}
+          </div>
+          <p class="year-panel-note">口径：在售笔记 {notesOnSale.length} 条（快照，无发布日期）+ {YEAR} 年有活动的合规仓库 {reposInYear.length} 个（不含已下架笔记）。</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="year-duo">
+      <section class="panel year-panel" aria-labelledby="year-csdn-title">
+        <div class="panel-head">
+          <span class="idx">CSDN /</span><span class="title" id="year-csdn-title">最常被读到的题解</span>
+          <span class="spacer"></span>
+          <span class="stamp">{csdnViews} 总阅读 · {csdnColumns.length} 个专栏</span>
+        </div>
+        <div class="panel-body">
+          <div class="year-rank">
+            {topCsdn.map((p, i) => (
+              <a class="year-rank-row" href={`/csdn/${p.id}/`}>
+                <span class="year-rank-no">{String(i + 1).padStart(2, '0')}</span>
+                <span class="year-rank-main">
+                  <span class="year-rank-title">{p.displayTitle}</span>
+                  <span class="year-rank-track"><span style={`width:${(p.views / maxCsdnViews) * 100}%`} /></span>
+                </span>
+                <span class="year-rank-count">{p.views}</span>
+              </a>
+            ))}
+          </div>
+          <p class="year-panel-note">按 CSDN 快照（{csdnSnapshotDate}）里的阅读数取前 5；数字是同步时刻的真实值，不是实时数据。</p>
+        </div>
+      </section>
+
+      <section class="panel year-panel" aria-labelledby="year-repo-title">
+        <div class="panel-head">
+          <span class="idx">GITHUB /</span><span class="title" id="year-repo-title">被 star 最多的仓库</span>
+          <span class="spacer"></span>
+          <span class="stamp">{YEAR} 活跃仓库 · ★ {stars} · fork {forks}</span>
+        </div>
+        <div class="panel-body">
+          <div class="year-rank">
+            {topRepos.map((r, i) => {
+              const sec = sectionBySlug.get(r.section);
+              return (
+                <a class="year-rank-row" href={`/github/${r.name}/`}>
+                  <span class="year-rank-no">{String(i + 1).padStart(2, '0')}</span>
+                  <span class="year-rank-main">
+                    <span class="year-rank-title">{r.name}</span>
+                    <span class="year-rank-meta" style={`color:${sec?.color ?? 'var(--ink-3)'}`}>{r.language ?? '未标语言'} · {sec?.name ?? r.section}</span>
+                  </span>
+                  <span class="year-rank-count">★ {r.stargazers_count}</span>
+                </a>
+              );
+            })}
+          </div>
+          <p class="year-panel-note">按 GitHub 缓存（{githubSnapshotDate}）里的 star 数排序；star/fork 是快照值，不是 2026 年内增量。</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel year-panel" aria-labelledby="year-timeline-title">
+      <div class="panel-head">
+        <span class="idx">EVENTS /</span><span class="title" id="year-timeline-title">{YEAR} 年的事件</span>
+        <span class="kicker">仓库创建 + 长文 + CSDN 更新</span>
+        <span class="spacer"></span>
+        <span class="stamp">共 {timeline.length} 条</span>
+      </div>
+      <div class="panel-body tight">
+        <div class="year-events" id="year-events-list">
+          {timelineShown.map((ev) => (
+            <a class="year-event" href={ev.href}>
+              <span class="year-event-date">{ev.date.slice(5)}</span>
+              <span class="year-event-kind" style={`color:${colorOf(ev.section)}`}>{ev.kind}</span>
+              <span class="year-event-label">{ev.label}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+      <div class="lake-list-more">
+        <button class="lake-list-toggle" id="year-events-toggle" type="button" aria-expanded="false" aria-controls="year-events-list">展开全部 {timeline.length} 条 <span aria-hidden="true">▾</span></button>
+        <span class="lake-list-more-note">更早的事件见 <a href="/timeline/">全部时间线</a></span>
+      </div>
+    </section>
+
+    <section class="panel year-panel" aria-labelledby="year-note-title">
+      <div class="panel-head">
+        <span class="idx">NOTE /</span><span class="title" id="year-note-title">口径说明</span>
+        <span class="spacer"></span>
+        <span class="stamp">不评价 · 不排名</span>
+      </div>
+      <div class="panel-body">
+        <div class="guide">
+          <p>这页固定为 {YEAR} 年度回看：仓库、CSDN 题解与长文按 {YEAR} 年的日期计入；在售笔记、star / fork 与 SQL 题库是快照值（GitHub / CSDN 缓存 {githubSnapshotDate} / {csdnSnapshotDate}），不按年份切分。任何数字都可以在对应的列表页或详情页核对。</p>
+          <p>如果某类数据为 0，对应数字会显示 0 而不是占位。年度之后的仓库、长文与题解不会混进 {YEAR} 页，因为这三类都按年份过滤了。</p>
+          <p>想看你自己的阅读足迹，去 <a href="/report/">本地阅读报告</a>；想按时间看全部事件，去 <a href="/timeline/">时间线</a>。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  const eventsToggle = document.getElementById('year-events-toggle') as HTMLButtonElement | null;
+  const eventsPanel = eventsToggle?.closest<HTMLElement>('.year-panel');
+  eventsToggle?.addEventListener('click', () => {
+    if (!eventsPanel || !eventsToggle) return;
+    const expanded = eventsPanel.classList.toggle('is-events-expanded');
+    eventsToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    eventsToggle.innerHTML = expanded
+      ? '收起事件 <span aria-hidden="true">▴</span>'
+      : `展开全部 ${eventsPanel.querySelectorAll('.year-event').length} 条 <span aria-hidden="true">▾</span>`;
+  });
+</script>
