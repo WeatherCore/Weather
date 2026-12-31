@@ -1,0 +1,552 @@
+---
+// src/pages/lost-and-found/index.astro
+// 湖的「死信」失物招领处：404 说「没有这个坐标」，这里替沉下去的东西说一句「它来过」。
+// 数据全部来自真实目录快照与规则：已下架笔记、excludedIds、Q26 过滤仓库、_template.md（及 CSDN 缺源项）。
+// 架构：SSR 直接输出全部归档卡片（<details> 无 JS 可展开、锚点可直达）；
+// 客户端用同一套 findLostRecords 纯函数在 #lf-result 渲染精确认领、相近线索或查无此物回执。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/lost-and-found.css';
+import { notes, excludedIds } from '../../data/notes';
+import { filteredRepos } from '../../data/github';
+import { csdnPosts } from '../../data/csdn';
+import {
+  ARCHIVE_KIND_LABELS,
+  archiveAnchorId,
+  buildArchiveRecords,
+  type ArchiveKind,
+} from '../../lib/lost-found';
+
+const records = buildArchiveRecords({
+  removedNotes: notes.filter((n) => n.status === 'removed'),
+  excludedIds,
+  filteredRepos,
+  csdnPosts,
+  snapshotYear: 2026,
+});
+
+const kindOrder: ArchiveKind[] = [
+  'removed-note',
+  'excluded-product',
+  'sunken-repo',
+  'template',
+  'missing-csdn',
+];
+
+const groupMeta: Record<ArchiveKind, { title: string; note: string }> = {
+  'removed-note': {
+    title: '从目录里撤下的书',
+    note: '曾被闲鱼同步快照标记为已下架；站内仍保留它的历史目录页，没有删库。',
+  },
+  'excluded-product': {
+    title: '从未进站的商品编号',
+    note: '写在 excludedIds 里的两件商品：一件抓取时已售出，一件不是笔记内容。',
+  },
+  'sunken-repo': {
+    title: '被 Q26 规则沉下去的仓库',
+    note: 'fork、已归档或名字命中笔记规则；它们没有站内详情页，只链向 GitHub 原仓库与湖底规则展签。',
+  },
+  template: {
+    title: '从未装订的模板',
+    note: '每次写新文章都会被复制，自己却从不被装订进文章目录。',
+  },
+  'missing-csdn': {
+    title: '原文失效的题解',
+    note: 'CSDN 原题已被删除或移除，站内仍保留上次同步的镜像全文。',
+  },
+};
+
+const groups = kindOrder
+  .map((kind) => ({ kind, meta: groupMeta[kind], items: records.filter((r) => r.kind === kind) }))
+  .filter((g) => g.items.length > 0);
+
+function pathAliases(aliases: string[]): string[] {
+  const out: string[] = [];
+  for (const a of aliases) {
+    if (!a.startsWith('/')) continue;
+    const key = a.replace(/\/+$/, '');
+    if (out.some((p) => p.replace(/\/+$/, '') === key)) continue;
+    out.push(a);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
+const views = records.map((record) => ({
+  record,
+  domId: archiveAnchorId(record),
+  kindLabel: ARCHIVE_KIND_LABELS[record.kind],
+  paths: pathAliases(record.aliases),
+}));
+
+const countOf = (kind: ArchiveKind) => records.filter((r) => r.kind === kind).length;
+const recordsJson = JSON.stringify(records).replace(/</g, '\\u003c');
+const presets = ['1043743079938', '/notes/1109415500043/', '1097301447462', '_template.md', '408'];
+---
+
+<BaseLayout
+  title="失物招领 · 它来过"
+  description="404 说没有这个坐标；这里替沉下去的东西说一句：它来过。"
+  noindex
+  ogImage="/og/default.png"
+  accent="var(--jav)"
+  tint="var(--jav-l)"
+>
+  <div class="lf-page">
+    <section class="lf-hero" aria-labelledby="lf-title">
+      <div class="lf-hero-top">
+        <span class="lf-eyebrow">LOST &amp; FOUND / DEAD LETTERS ARCHIVE</span>
+        <span class="lf-hero-mode">WINDOW 04 · 湖岸失物招领处 · 不进索引</span>
+      </div>
+      <div class="lf-hero-grid">
+        <div class="lf-hero-main">
+          <h1 id="lf-title" class="lf-title">失物招领</h1>
+          <p class="lf-tagline">404 说这里没有坐标；这里替它说一句：它来过。</p>
+          <p class="lf-desc">
+            已下架的笔记、没进站的商品编号、被规则沉下去的仓库和没装订的模板，都收在这本账里。输入一条旧路径或编号试试。
+          </p>
+          <div class="lf-hero-links" aria-label="相关去处">
+            <a href="/sunken/">去湖底陈列室看展签 →</a>
+            <a href="/search/">去检索台查现存目录 →</a>
+          </div>
+        </div>
+        <div class="lf-hero-ledger" aria-label="归档构成读数">
+          <div class="lf-ledger-total">
+            <span class="lf-ledger-total-num">{records.length}</span>
+            <span class="lf-ledger-total-label">件在册死信 · 每件附让它沉下去的规则</span>
+          </div>
+          <ul class="lf-stat-list" role="list">
+            <li><span>已下架笔记</span><strong>{countOf('removed-note')}</strong></li>
+            <li><span>excludedIds 商品</span><strong>{countOf('excluded-product')}</strong></li>
+            <li><span>Q26 沉没仓库</span><strong>{countOf('sunken-repo')}</strong></li>
+            <li><span>未装订模板</span><strong>{countOf('template')}</strong></li>
+            {countOf('missing-csdn') > 0 && <li><span>原文失效题解</span><strong>{countOf('missing-csdn')}</strong></li>}
+          </ul>
+          <p class="lf-stat-foot">口径年份 2026 · 快照与规则均来自站内真实源码</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="lf-counter" aria-labelledby="lf-counter-title">
+      <div class="lf-counter-bar">
+        <span class="lf-counter-code" id="lf-counter-title">WINDOW 04 / 失物查询窗口</span>
+        <span class="lf-counter-meta">请递交旧路径、旧编号或原书名</span>
+      </div>
+      <div class="lf-counter-body">
+        <form id="lf-form" class="lf-form" action="/lost-and-found/" method="get">
+          <label for="lf-input" class="lf-label">旧路径、旧编号或名字（试试 1043743079938）</label>
+          <div class="lf-input-row">
+            <input
+              id="lf-input"
+              name="q"
+              type="search"
+              class="lf-input"
+              placeholder="输入 1043743079938、/notes/1109415500043/ 或仓库名 408"
+              autocomplete="off"
+              maxlength="160"
+              aria-describedby="lf-input-hint"
+            />
+            <button type="submit" id="lf-search-btn" class="lf-btn lf-btn-primary">找找它</button>
+            <button type="button" id="lf-reset-btn" class="lf-btn lf-btn-ghost">翻看全部账簿</button>
+          </div>
+          <p class="lf-hint" id="lf-input-hint">
+            精确命中只认旧编号、原路径与完整原名；名字沾边的线索会单独列在另一栏，不混充死信。
+          </p>
+        </form>
+        <div class="lf-presets" role="group" aria-label="试填几个真实的旧坐标">
+          <span class="lf-presets-label">试填窗口：</span>
+          {presets.map((p) => (
+            <button type="button" class="lf-preset" data-lf-preset={p}>{p}</button>
+          ))}
+        </div>
+        <noscript>
+          <p class="lf-noscript-note">
+            当前浏览器未启用 JavaScript：查询窗口暂不执行筛选，下方「翻看整本死信账簿」可手动展开全部 {records.length} 件档案，每件都有完整规则与链接。
+          </p>
+        </noscript>
+      </div>
+    </section>
+
+    <div id="lf-result" class="lf-result" aria-live="polite"></div>
+
+    <section class="lf-ledger-wrap" aria-label="死信总账">
+      <details class="lf-ledger" id="lf-ledger">
+        <summary class="lf-ledger-summary">
+          <span class="lf-ledger-summary-main">翻看整本死信账簿（共 {records.length} 件）</span>
+          <span class="lf-ledger-summary-sub">DEAD LETTER LEDGER · 无脚本也能展开与跳转</span>
+        </summary>
+        <div class="lf-ledger-body">
+          <nav class="lf-index" aria-label="归档编号速查">
+            <span class="lf-index-label">编号速查：</span>
+            {views.map(({ record, domId }) => (
+              <a href={`#${domId}`}>{record.code}</a>
+            ))}
+          </nav>
+
+          {groups.map((group) => (
+            <section class="lf-group" aria-label={group.meta.title}>
+              <div class="lf-group-head">
+                <div>
+                  <h2 class="lf-group-title">{group.meta.title}</h2>
+                  <p class="lf-group-note">{group.meta.note}</p>
+                </div>
+                <span class="lf-group-count">{group.items.length} 件</span>
+              </div>
+              <div class="lf-group-list">
+                {group.items.map((record) => {
+                  const view = views.find((v) => v.record.key === record.key)!;
+                  return (
+                    <article
+                      id={view.domId}
+                      class="lf-record"
+                      data-lf-key={record.key}
+                      data-lf-kind={record.kind}
+                      tabindex="-1"
+                    >
+                      <div class="lf-record-bar">
+                        <div class="lf-record-bar-left">
+                          <span class="lf-record-code">{record.code}</span>
+                          <span class="lf-kind-badge">{view.kindLabel}</span>
+                        </div>
+                        <span class="lf-record-id">ID / {record.originalId}</span>
+                      </div>
+                      <div class="lf-record-grid">
+                        <div class="lf-record-main">
+                          <h3 class="lf-record-headline">{record.headline}</h3>
+                          <dl class="lf-meta">
+                            <div class="lf-meta-row">
+                              <dt>原名 / 名称</dt>
+                              <dd class="lf-meta-title">{record.title}</dd>
+                            </div>
+                            <div class="lf-meta-row">
+                              <dt>原编号</dt>
+                              <dd class="lf-mono">{record.originalId}</dd>
+                            </div>
+                            {view.paths.length > 0 && (
+                              <div class="lf-meta-row">
+                                <dt>曾经的路径</dt>
+                                <dd class="lf-paths">
+                                  {view.paths.map((p) => <code class="lf-path-chip">{p}</code>)}
+                                </dd>
+                              </div>
+                            )}
+                            <div class="lf-meta-row">
+                              <dt>归档口径</dt>
+                              <dd>{record.dateLabel}</dd>
+                            </div>
+                          </dl>
+                          <div class="lf-rule">
+                            <span class="lf-rule-label">RULE / 让它沉下去的那条记录</span>
+                            <p class="lf-rule-text">{record.rule}</p>
+                          </div>
+                          <div class="lf-links">
+                            {record.links.map((link, i) => (
+                              <a
+                                class={i === 0 && !link.external ? 'lf-link-btn lf-link-btn-primary' : 'lf-link-btn'}
+                                href={link.href}
+                                target={link.external ? '_blank' : undefined}
+                                rel={link.external ? 'noopener' : undefined}
+                              >{link.label}{link.external && !link.label.includes('↗') ? ' ↗' : ''}</a>
+                            ))}
+                          </div>
+                        </div>
+                        <aside class="lf-stamp-col" aria-label="归档印章">
+                          <div class="lf-stamp">
+                            <div class="lf-stamp-inner">
+                              <span class="lf-stamp-text">{record.stampLabel}</span>
+                              <span class="lf-stamp-sub">2026 · 湖之利耶尼亚</span>
+                            </div>
+                          </div>
+                          <p class="lf-stamp-caption">DEAD LETTER VERIFIED<br />它来过 · 有档可查</p>
+                        </aside>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      </details>
+    </section>
+
+    <footer class="lf-colophon">
+      <p>
+        失物招领不改动任何目录规则：下架的仍下架，被排除的仍不进展厅，沉下去的仓库仍只链 GitHub。这里只是把「它来过」的证据留好，交给找过来的人。
+      </p>
+      <p class="lf-colophon-links">
+        <a href="/sunken/">湖底陈列室</a> · <a href="/notes/">全部笔记</a> · <a href="/search/">全站检索</a> · <a href="/">回到首页</a>
+      </p>
+    </footer>
+  </div>
+
+  <script type="application/json" id="lf-records-data" set:html={recordsJson}></script>
+</BaseLayout>
+
+<script>
+  import { findLostRecords, type ArchiveRecord } from '../../lib/lost-found';
+
+  const resultEl = document.getElementById('lf-result');
+  const form = document.getElementById('lf-form') as HTMLFormElement | null;
+  const input = document.getElementById('lf-input') as HTMLInputElement | null;
+  const resetBtn = document.getElementById('lf-reset-btn') as HTMLButtonElement | null;
+  const ledger = document.getElementById('lf-ledger') as HTMLDetailsElement | null;
+
+  let records: ArchiveRecord[] = [];
+  try {
+    const parsed = JSON.parse(document.getElementById('lf-records-data')?.textContent || '[]');
+    if (Array.isArray(parsed)) records = parsed as ArchiveRecord[];
+  } catch {
+    records = [];
+  }
+
+  const ssrCards = new Map<string, HTMLElement>();
+  if (ledger) {
+    ledger.querySelectorAll<HTMLElement>('.lf-record[data-lf-key]').forEach((el) => {
+      const key = el.dataset.lfKey || '';
+      if (key) ssrCards.set(key, el);
+    });
+  }
+
+  function el<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string,
+    text?: string,
+  ): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function syncUrl(q: string | null): void {
+    try {
+      const url = new URL(window.location.href);
+      url.hash = '';
+      if (q && q.trim()) url.searchParams.set('q', q.trim().slice(0, 160));
+      else url.searchParams.delete('q');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+    } catch {
+      // 受限环境 replaceState 失败不影响认领结果显示
+    }
+  }
+
+  const copyTimers = new WeakMap<HTMLButtonElement, number>();
+
+  function attachCopyButton(card: HTMLElement, record: ArchiveRecord): void {
+    const linksRow = card.querySelector('.lf-links');
+    if (!linksRow) return;
+    const wrap = el('div', 'lf-copy-wrap');
+    const btn = el('button', 'lf-link-btn lf-copy-btn', '复制归档签链接');
+    btn.type = 'button';
+    const status = el('span', 'lf-copy-status');
+    status.setAttribute('role', 'status');
+
+    const shareUrl = (): string => {
+      try {
+        const u = new URL(window.location.pathname, window.location.origin);
+        u.hash = '';
+        u.search = '';
+        u.searchParams.set('q', record.originalId);
+        return u.href;
+      } catch {
+        return `${window.location.origin}/lost-and-found/?q=${encodeURIComponent(record.originalId)}`;
+      }
+    };
+
+    btn.addEventListener('click', async () => {
+      const text = shareUrl();
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          ta.remove();
+        } catch {
+          copied = false;
+        }
+      }
+      btn.textContent = copied ? '已复制归档签链接' : '链接已备好（见地址栏）';
+      status.textContent = copied ? '分享链接已复制，别人打开就能直接看到这张归档签。' : '分享链接已写入地址栏，可直接复制地址栏。';
+      const prev = copyTimers.get(btn);
+      if (prev !== undefined) window.clearTimeout(prev);
+      const timer = window.setTimeout(() => {
+        btn.textContent = '复制归档签链接';
+        status.textContent = '';
+      }, 2200);
+      copyTimers.set(btn, timer);
+    });
+
+    wrap.append(btn, status);
+    linksRow.appendChild(wrap);
+  }
+
+  function clearLedgerHighlights(): void {
+    ssrCards.forEach((card) => card.classList.remove('is-match'));
+  }
+
+  function runSearch(rawQuery: string, opts: { updateUrl: boolean; scroll: boolean }): void {
+    if (!resultEl || !input) return;
+    const q = rawQuery.slice(0, 160);
+    const trimmed = q.trim();
+    resultEl.replaceChildren();
+    clearLedgerHighlights();
+
+    if (!trimmed) {
+      if (opts.updateUrl) syncUrl(null);
+      return;
+    }
+
+    if (opts.updateUrl) syncUrl(trimmed);
+    // 查询期间收起下方完整账簿，避免结果区与总账重复出现卡片；「翻看全部账簿」可随时展开
+    if (ledger) ledger.open = false;
+
+    const { exact, related } = findLostRecords(trimmed, records);
+
+    if (exact.length > 0) {
+      const block = el('div', 'lf-result-block');
+      const head = el('div', 'lf-result-head lf-result-head-hit');
+      head.appendChild(el('span', 'lf-result-kicker', 'ARCHIVE FOUND / 死信认领回执 · 精确命中'));
+      head.appendChild(
+        el('h2', 'lf-result-title', exact.length === 1 ? '它来过，账里有它的名字。' : `它来过，账里一共有 ${exact.length} 件同名记录。`),
+      );
+      const queryLine = el('p', 'lf-result-query');
+      queryLine.append('查询词：');
+      queryLine.appendChild(el('code', undefined, trimmed));
+      queryLine.append(' · 按旧编号、原路径或完整原名核对');
+      head.appendChild(queryLine);
+      block.appendChild(head);
+
+      const cardsWrap = el('div', 'lf-result-cards');
+      for (const record of exact) {
+        const source = ssrCards.get(record.key);
+        const clone = source ? (source.cloneNode(true) as HTMLElement) : null;
+        if (clone) {
+          clone.removeAttribute('id');
+          clone.classList.add('lf-hit-card');
+          clone.classList.remove('is-match');
+          attachCopyButton(clone, record);
+          cardsWrap.appendChild(clone);
+        }
+      }
+      block.appendChild(cardsWrap);
+      resultEl.appendChild(block);
+    } else if (related.length > 0) {
+      const block = el('div', 'lf-result-block');
+      const box = el('div', 'lf-related-box');
+      box.appendChild(el('span', 'lf-result-kicker', 'RELATED LEADS / 相近线索 · 非精确编号命中'));
+      box.appendChild(el('h2', 'lf-related-title', '精确编号没找到，但湖底账簿里有几件名字沾边的'));
+      const queryLine = el('p', 'lf-result-query');
+      queryLine.append('查询词：');
+      queryLine.appendChild(el('code', undefined, trimmed));
+      box.appendChild(queryLine);
+
+      const list = el('ul', 'lf-related-list');
+      for (const record of related.slice(0, 4)) {
+        const li = el('li');
+        const a = el('a', 'lf-related-link');
+        a.href = `/lost-and-found/?q=${encodeURIComponent(record.originalId)}`;
+        a.appendChild(el('span', 'lf-related-code', record.code));
+        const body = el('span', 'lf-related-body');
+        body.appendChild(el('strong', 'lf-related-name', record.title));
+        body.appendChild(el('span', 'lf-related-headline', record.headline));
+        a.appendChild(body);
+        a.appendChild(el('span', 'lf-related-arrow', '→'));
+        li.appendChild(a);
+        list.appendChild(li);
+      }
+      box.appendChild(list);
+      box.appendChild(el('p', 'lf-related-note', '以上只是名字沾边的线索，不是这条旧编号的本人。点任一条可查看它的完整归档签。'));
+      block.appendChild(box);
+      resultEl.appendChild(block);
+    } else {
+      const block = el('div', 'lf-result-block');
+      const receipt = el('div', 'lf-receipt');
+      const top = el('div', 'lf-receipt-top');
+      top.appendChild(el('span', 'lf-receipt-kicker', 'RECEIPT / 查无此物回执'));
+      top.appendChild(el('span', 'lf-receipt-kicker', 'NO RECORD FOUND'));
+      receipt.appendChild(top);
+      receipt.appendChild(el('h2', 'lf-receipt-title', '账里没有这一条。'));
+      receipt.appendChild(el('p', 'lf-receipt-desc', '它可能从来没进过这片湖。湖底沉下去的每一件东西，我都核对过了。'));
+      const queryLine = el('p', 'lf-receipt-query');
+      queryLine.append('核对过的查询词：');
+      queryLine.appendChild(el('code', undefined, trimmed));
+      receipt.appendChild(queryLine);
+
+      const links = el('div', 'lf-receipt-links');
+      const searchA = el('a', 'lf-btn lf-btn-primary', '去检索台搜搜看 →');
+      const searchUrl = new URL('/search/', window.location.origin);
+      if (trimmed.length >= 1 && trimmed.length <= 60) searchUrl.searchParams.set('q', trimmed);
+      searchA.href = `${searchUrl.pathname}${searchUrl.search}`;
+      const sunkenA = el('a', 'lf-btn lf-btn-ghost', '去湖底陈列室直接翻 →');
+      sunkenA.href = '/sunken/';
+      links.append(searchA, sunkenA);
+      receipt.appendChild(links);
+
+      block.appendChild(receipt);
+      resultEl.appendChild(block);
+    }
+
+    // 在下方账簿里同步标记精确命中项（用户展开账簿时可直接看到）
+    for (const r of exact) ssrCards.get(r.key)?.classList.add('is-match');
+
+    if (opts.scroll) {
+      try {
+        resultEl.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      } catch {}
+    }
+  }
+
+  if (form && input) {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      runSearch(input.value, { updateUrl: true, scroll: true });
+    });
+    input.addEventListener('search', () => {
+      if (!input.value.trim()) runSearch('', { updateUrl: true, scroll: false });
+    });
+  }
+
+  resetBtn?.addEventListener('click', () => {
+    if (input) input.value = '';
+    runSearch('', { updateUrl: true, scroll: false });
+    if (ledger) {
+      ledger.open = true;
+      try {
+        ledger.scrollIntoView({ block: 'start', behavior: 'auto' });
+      } catch {}
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-lf-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.lfPreset || btn.textContent || '';
+      if (input) input.value = preset;
+      runSearch(preset, { updateUrl: true, scroll: true });
+    });
+  });
+
+  window.addEventListener('popstate', () => {
+    const q = new URLSearchParams(window.location.search).get('q') || '';
+    if (input) input.value = q.slice(0, 160);
+    runSearch(q, { updateUrl: false, scroll: false });
+  });
+
+  // 带 ?q= 打开页面时自动查询（客户端查询结果立即显示，SSR 账簿始终完整可读）
+  try {
+    const initialQ = new URLSearchParams(window.location.search).get('q');
+    if (initialQ !== null && initialQ.trim() !== '') {
+      const clean = initialQ.slice(0, 160);
+      if (input) input.value = clean;
+      runSearch(clean, { updateUrl: false, scroll: false });
+    }
+  } catch {}
+</script>

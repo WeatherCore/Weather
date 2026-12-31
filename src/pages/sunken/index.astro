@@ -1,0 +1,942 @@
+---
+// src/pages/sunken/index.astro
+// 湖底陈列室：已下架笔记、excludedIds 排除商品、被 Q26 过滤的 31 个仓库与 _template.md。
+// 隐藏页：不传 current、noindex、不进顶栏 / 页脚 / sitemap。每件展品附让它沉下去的规则原文。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/sunken.css';
+import { notes, excludedIds } from '../../data/notes';
+import { filteredRepos, NOTE_PATTERNS } from '../../data/github';
+import { sectionBySlug } from '../../data/sections';
+import templateRaw from '../../articles/_template.md?raw';
+
+// ---------- 01 已下架笔记（status === 'removed'） ----------
+const removedNotes = notes.filter((n) => n.status === 'removed');
+const removedCards = removedNotes.map((note, index) => {
+  const code = `SUNK-NT-${String(index + 1).padStart(2, '0')}`;
+  const sectionName = sectionBySlug.get(note.section)?.name ?? note.section;
+  const priceText = `历史标价 ¥${note.price.toFixed(2)}（非当前在售价）`;
+  const rulePre = [
+    `n.status === 'removed'   // 本页陈列口径：notes.filter(n => n.status === 'removed')`,
+    `// src/data/notes.ts:121`,
+    `status: extraById[n.id]?.status ?? 'on-sale'`,
+    `// src/data/xianyu.json 中商品 ${note.id} 的同步字段：status: "removed"`,
+  ].join('\n');
+  const syncMissingText = '商品说明与试读图未能同步';
+  const haystack = [
+    code,
+    '已下架',
+    '已下架 · 历史目录保留',
+    note.id,
+    note.title,
+    sectionName,
+    note.section,
+    ...note.tags,
+    note.outline.join(' '),
+    priceText,
+    syncMissingText,
+    rulePre,
+  ].join('\n');
+  return { note, code, sectionName, priceText, rulePre, syncMissingText, haystack: haystack.toLowerCase() };
+});
+
+// ---------- 02 excludedIds 显式排除商品（不在 notes 与 xianyu.json 快照里） ----------
+const excludedFacts: Record<
+  string,
+  { title: string; titleKind: string; reason: string; priceText: string; mediaText: string }
+> = {
+  '1097301447462': {
+    title: '如闪电般归来~复活啦',
+    titleKind: '商品标题（不是笔记内容）',
+    reason: '共识 Q10 · 非笔记内容不进站',
+    priceText: '未入库 / 快照未收录',
+    mediaText: '未入库 / 快照未收录',
+  },
+  '1043743079938': {
+    title: '《Python程序设计》',
+    titleKind: '商品标题（抓取时已售出）',
+    reason: '共识 Q10 · 抓取时已售出',
+    priceText: '未入库（已售出商品，无快照）',
+    mediaText: '未入库（已售出商品，无快照）',
+  },
+};
+
+const excludedLiteral = `['${excludedIds.join("', '")}']`;
+const excludedRulePre = [
+  `excludedIds.includes(n.id)`,
+  `// src/data/notes.ts:108 过滤表达式：.filter((n) => !excludedIds.includes(n.id))`,
+  `// src/data/notes.ts:96 名单定义：export const excludedIds = ${excludedLiteral}`,
+  ``,
+  `// 代码注释原文（src/data/notes.ts:94-95）：`,
+  `// 不进站的两条（共识 Q10）：非笔记内容「如闪电般归来~复活啦」(1097301447462)`,
+  `// 与已售出《Python程序设计》(1043743079938)。此处显式排除，避免后续同步时混入。`,
+].join('\n');
+
+const excludedCards = excludedIds.map((id, index) => {
+  const fallback = {
+    title: `未入库商品（ID ${id}）`,
+    titleKind: 'excludedIds 名单条目',
+    reason: '共识 Q10 · excludedIds 显式排除',
+    priceText: '未入库 / 快照未收录',
+    mediaText: '未入库 / 快照未收录',
+  };
+  const meta = excludedFacts[id] ?? fallback;
+  const code = `SUNK-EX-${String(index + 1).padStart(2, '0')}`;
+  const url = `https://www.goofish.com/item?id=${id}`;
+  const linkNote = '外链状态以闲鱼实时页面为准（站内无快照）';
+  const haystack = [
+    code,
+    'excludedIds',
+    id,
+    meta.title,
+    meta.titleKind,
+    meta.reason,
+    meta.priceText,
+    meta.mediaText,
+    '未入库',
+    linkNote,
+    excludedRulePre,
+  ].join('\n');
+  return { id, code, url, linkNote, rulePre: excludedRulePre, haystack: haystack.toLowerCase(), ...meta };
+});
+
+// ---------- 03 被 Q26 过滤的仓库（直接用 filteredRepos，计数全部由数据派生） ----------
+const forkRepos = filteredRepos.filter((r) => r.filter.code === 'fork');
+const nameRepos = filteredRepos.filter((r) => r.filter.code === 'note-name');
+const archivedRepos = filteredRepos.filter((r) => r.filter.code === 'archived');
+
+const rawRepoBuckets = [
+  { key: 'fork', title: 'fork 镜像', codeLabel: 'filter.code = "fork"', badge: 'fork', items: forkRepos },
+  { key: 'name', title: '名字像笔记 / 教程', codeLabel: 'filter.code = "note-name"', badge: '名字规则', items: nameRepos },
+  { key: 'archived', title: '已归档', codeLabel: 'filter.code = "archived"', badge: '已归档', items: archivedRepos },
+].filter((b) => b.items.length > 0);
+
+let ghSeq = 0;
+const repoBuckets = rawRepoBuckets.map((bucket) => ({
+  ...bucket,
+  count: bucket.items.length,
+  entries: bucket.items.map((repo) => {
+    ghSeq += 1;
+    const code = `SUNK-GH-${String(ghSeq).padStart(2, '0')}`;
+    const descText = repo.description && repo.description.trim() ? repo.description : 'GitHub 未填写简介';
+    const hasDesc = Boolean(repo.description && repo.description.trim());
+    const langText = repo.language && repo.language.trim() ? repo.language : '未标注';
+    const pushedDate = repo.pushed_at ? repo.pushed_at.slice(0, 10) : '无记录';
+    const fieldLine = `字段实测：fork: ${repo.fork} · archived: ${repo.archived}`;
+    const haystack = [
+      code,
+      bucket.badge,
+      repo.filter.label,
+      repo.name,
+      descText,
+      langText,
+      String(repo.stargazers_count),
+      pushedDate,
+      repo.filter.rule,
+      fieldLine,
+    ].join('\n');
+    return {
+      repo,
+      code,
+      badge: bucket.badge,
+      catKey: bucket.key,
+      descText,
+      hasDesc,
+      langText,
+      pushedDate,
+      fieldLine,
+      haystack: haystack.toLowerCase(),
+    };
+  }),
+}));
+
+// ---------- 04 岸边的模板 _template.md ----------
+const fmMatch = /^---\r?\n[\s\S]*?\r?\n---/.exec(templateRaw);
+const templateFrontmatter = fmMatch ? fmMatch[0] : templateRaw.slice(0, 240);
+const templateLimit = 900;
+const templateExcerpt = templateRaw.slice(0, templateLimit);
+const templateExcerptLabel =
+  templateRaw.length > templateLimit
+    ? `真实源文节选（前 ${templateLimit} 字符 / 共 ${templateRaw.length} 字符）`
+    : `真实源文全文（共 ${templateRaw.length} 字符，未删改）`;
+const templateRuleProse =
+  'articles.ts 的 getArticles() 过滤文件名以 _ 开头的文件：它是模板，不是文章，所以不出现在 /articles/、首页、检索与 RSS。';
+const templateRuleCode = [
+  `// src/data/articles.ts:4 注释：下划线开头的文件视为模板，不展示。`,
+  `// src/data/articles.ts:60 源码：`,
+  `.filter(([path]) => !path.split('/').pop()?.startsWith('_'))`,
+].join('\n');
+const templateCode = 'SUNK-TPL-01';
+const templateHaystack = [
+  templateCode,
+  '模板',
+  '_template.md',
+  'src/articles/_template.md',
+  templateFrontmatter,
+  templateExcerpt,
+  templateRuleProse,
+  templateRuleCode,
+]
+  .join('\n')
+  .toLowerCase();
+
+// ---------- 汇总读数与规则簿（全部派生） ----------
+const templateCount = 1;
+const totalCount = removedCards.length + excludedCards.length + filteredRepos.length + templateCount;
+
+const ruleBook = [
+  {
+    id: 'RULE-01',
+    name: '闲鱼下架状态',
+    expr: `status === 'removed'`,
+    count: removedCards.length,
+    meta: '闲鱼详情同步缓存把商品标为下架，站内保留历史目录页。',
+    source: 'src/data/notes.ts:121 · xianyu.json',
+  },
+  {
+    id: 'RULE-02',
+    name: 'excludedIds 名单（共识 Q10）',
+    expr: '!excludedIds.includes(n.id)',
+    count: excludedCards.length,
+    meta: '非笔记内容与抓取时已售出商品，同步进 notes 前显式剔除。',
+    source: 'src/data/notes.ts:94-96, 108',
+  },
+  {
+    id: 'RULE-03',
+    name: 'Q26 · fork 条件',
+    expr: 'r.fork === true',
+    count: forkRepos.length,
+    meta: 'fork 镜像不作为原创仓库展出，repoFilterRule 判为 fork。',
+    source: 'src/data/github.ts:103-105, 122',
+  },
+  {
+    id: 'RULE-04',
+    name: 'Q26 · 名字规则',
+    expr: 'NOTE_PATTERNS.some((p) => p.test(r.name))',
+    count: nameRepos.length,
+    meta: `名字命中 ${NOTE_PATTERNS.length} 个正则之一即排除（非 fork、非 archived 时判定）。`,
+    source: 'src/data/github.ts:39-56, 109-111',
+  },
+  {
+    id: 'RULE-05',
+    name: 'Q26 · archived 条件',
+    expr: 'r.archived === true',
+    count: archivedRepos.length,
+    meta: `非 fork 且 archived 为 true 即排除；本次快照命中 ${archivedRepos.length} 件。`,
+    source: 'src/data/github.ts:106-108, 122',
+  },
+  {
+    id: 'RULE-06',
+    name: '长文模板规则',
+    expr: `!fileName.startsWith('_')`,
+    count: templateCount,
+    meta: 'getArticles() 跳过文件名以 _ 开头的 Markdown 文件。',
+    source: 'src/data/articles.ts:4, 60',
+  },
+];
+const activeRuleCount = ruleBook.filter((r) => r.count > 0).length;
+
+const catDefs = [
+  { key: 'all', label: '全部', count: totalCount },
+  { key: 'removed', label: '已下架', count: removedCards.length },
+  { key: 'excluded', label: 'excludedIds', count: excludedCards.length },
+  { key: 'fork', label: 'fork 镜像', count: forkRepos.length },
+  { key: 'name', label: '名字像笔记', count: nameRepos.length },
+  ...(archivedRepos.length > 0 ? [{ key: 'archived', label: '已归档', count: archivedRepos.length }] : []),
+  { key: 'template', label: '模板', count: templateCount },
+].filter((c) => c.key === 'all' || c.count > 0);
+---
+
+<BaseLayout
+  title="湖底陈列室"
+  description="被规则收起来的笔记、仓库与模板。"
+  noindex
+  ogImage="/og/default.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="sunken-page" data-total={totalCount}>
+    <section class="sunken-hero" aria-labelledby="sunken-hero-title">
+      <div class="sunken-hero-top">
+        <span class="sunken-hero-kicker">LAKE LAYER · BOTTOM ARCHIVE · NOINDEX</span>
+        <span class="sunken-hero-mode">隐藏陈列室 · 命令行输入 dive 抵达</span>
+      </div>
+
+      <div class="sunken-hero-grid">
+        <div class="sunken-hero-main">
+          <h1 class="sunken-title" id="sunken-hero-title">湖底陈列室</h1>
+          <p class="sunken-subtitle">浮在水面上的是目录，沉在湖底的是取舍。</p>
+          <p class="sunken-hero-desc">
+            这里没有一件是为了展示而摆出来的：每一件旁边都写着让它沉下去的那条规则。
+          </p>
+          <p class="sunken-hero-note">
+            一个站总在展示它有什么，很少展示它留下、不要、下架了什么。本页不进顶栏、页脚与 sitemap，也不被搜索引擎索引；在命令行输入 <code>dive</code> 可再次潜入。
+          </p>
+          <div class="sunken-surface-links" aria-label="返回水面正常目录">
+            <a class="sunken-surface-link" href="/notes/">← 回到笔记目录 /notes/</a>
+            <a class="sunken-surface-link" href="/github/">← 回到仓库目录 /github/</a>
+            <a class="sunken-surface-link" href="/articles/">← 回到长文目录 /articles/</a>
+          </div>
+
+          <div class="sunken-legend">
+            <span class="sunken-legend-title">LABEL GUIDE / 展签读法</span>
+            <ul>
+              <li><code>SUNK-NT / EX / GH / TPL</code>编号前缀对应下架笔记、excludedIds 商品、仓库、模板四层馆藏。</li>
+              <li><code>已沉</code>描边小章表示「未在当前目录展出」，不表示源文件或快照已被删除。</li>
+              <li><code>RULE /</code>蓝线引用块里是让它沉下去的那条规则原文与代码出处。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="sunken-depth">
+          <p class="sunken-depth-head">
+            <span>DEPTH PROFILE / 深度标尺</span>
+            <span>0 → IV</span>
+          </p>
+          <ol class="sunken-depth-scale">
+            <li class="sunken-depth-row">
+              <span class="sunken-depth-tick">0</span>
+              <span class="sunken-depth-track" aria-hidden="true"></span>
+              <div class="sunken-depth-body">
+                <span class="sunken-depth-label">水面 · 正常公开目录</span>
+                <span class="sunken-depth-links">
+                  <a class="sunken-depth-link" href="/notes/">/notes/</a>
+                  <a class="sunken-depth-link" href="/github/">/github/</a>
+                  <a class="sunken-depth-link" href="/articles/">/articles/</a>
+                </span>
+              </div>
+            </li>
+            <li class="sunken-depth-row">
+              <span class="sunken-depth-tick">I</span>
+              <span class="sunken-depth-track" aria-hidden="true"></span>
+              <div class="sunken-depth-body">
+                <span class="sunken-depth-label">已下架层 · {removedCards.length} 件</span>
+                <span class="sunken-depth-links">
+                  <a class="sunken-depth-link" href="#sunken-g-removed">潜入 01 层 ↓</a>
+                </span>
+              </div>
+            </li>
+            <li class="sunken-depth-row">
+              <span class="sunken-depth-tick">II</span>
+              <span class="sunken-depth-track" aria-hidden="true"></span>
+              <div class="sunken-depth-body">
+                <span class="sunken-depth-label">从未进站层 · excludedIds {excludedCards.length} 件</span>
+                <span class="sunken-depth-links">
+                  <a class="sunken-depth-link" href="#sunken-g-excluded">潜入 02 层 ↓</a>
+                </span>
+              </div>
+            </li>
+            <li class="sunken-depth-row">
+              <span class="sunken-depth-tick">III</span>
+              <span class="sunken-depth-track" aria-hidden="true"></span>
+              <div class="sunken-depth-body">
+                <span class="sunken-depth-label">Q26 规则层 · 仓库 {filteredRepos.length} 件</span>
+                <span class="sunken-depth-links">
+                  <a class="sunken-depth-link" href="#sunken-g-repos">潜入 03 层 ↓</a>
+                </span>
+              </div>
+            </li>
+            <li class="sunken-depth-row">
+              <span class="sunken-depth-tick">IV</span>
+              <span class="sunken-depth-track" aria-hidden="true"></span>
+              <div class="sunken-depth-body">
+                <span class="sunken-depth-label">湖床 · 岸边的模板 {templateCount} 件</span>
+                <span class="sunken-depth-links">
+                  <a class="sunken-depth-link" href="#sunken-g-template">潜入 04 层 ↓</a>
+                </span>
+              </div>
+            </li>
+          </ol>
+          <p class="sunken-depth-note">刻度为目录层级示意，非物理水深测量；各层均配等价锚点链接。</p>
+        </div>
+      </div>
+
+      <div class="sunken-stats" aria-label="湖底展品概览读数">
+        <div class="sunken-stat">
+          <span class="sunken-stat-val">{totalCount}</span>
+          <span class="sunken-stat-label">沉入展品总数（件）</span>
+          <span class="sunken-stat-sub">含 1 份模板 · {removedCards.length} + {excludedCards.length} + {filteredRepos.length} + 1</span>
+        </div>
+        <div class="sunken-stat">
+          <span class="sunken-stat-val">{excludedCards.length}</span>
+          <span class="sunken-stat-label">来自 excludedIds（件）</span>
+          <span class="sunken-stat-sub">共识 Q10 · notes.ts:96 显式排除</span>
+        </div>
+        <div class="sunken-stat">
+          <span class="sunken-stat-val">{filteredRepos.length}</span>
+          <span class="sunken-stat-label">被 Q26 过滤的仓库（件）</span>
+          <span class="sunken-stat-sub">fork {forkRepos.length} · 名字规则 {nameRepos.length} · archived {archivedRepos.length}</span>
+        </div>
+        <div class="sunken-stat">
+          <span class="sunken-stat-val">{ruleBook.length}</span>
+          <span class="sunken-stat-label">规则条数（条）</span>
+          <span class="sunken-stat-sub">规则簿收录 6 条 · {activeRuleCount} 条本次有命中</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="sunken-rulebook" aria-labelledby="sunken-rulebook-title">
+      <div class="sunken-rulebook-head">
+        <span class="sunken-rulebook-title" id="sunken-rulebook-title">RULE INDEX / 让它沉下去的规则原文索引</span>
+        <span>共 {ruleBook.length} 条规则 · {activeRuleCount} 条本次有沉入记录</span>
+      </div>
+      <div class="sunken-rulebook-grid">
+        {ruleBook.map((rule) => (
+          <div class="sunken-rule-cell">
+            <div class="sunken-rule-cell-top">
+              <span>{rule.id} · {rule.name}</span>
+              <span class="sunken-rule-cell-count">命中 {rule.count} 件</span>
+            </div>
+            <code class="sunken-rule-cell-code">{rule.expr}</code>
+            <p class="sunken-rule-cell-meta">{rule.meta}</p>
+            <p class="sunken-rule-cell-source">{rule.source}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="sunken-toolbar" aria-label="湖底筛选与检索工具条">
+      <span class="sunken-cats-label" id="sunken-cats-label">FILTER / 按沉没原因筛选（无脚本时全部展品默认展开）</span>
+      <div class="sunken-cats" role="group" aria-labelledby="sunken-cats-label">
+        {catDefs.map((cat) => (
+          <button
+            type="button"
+            class="sunken-cat"
+            data-cat-btn={cat.key}
+            aria-pressed={cat.key === 'all' ? 'true' : 'false'}
+          >
+            <span>{cat.label}</span>
+            <span class="sunken-cat-count">({cat.count})</span>
+          </button>
+        ))}
+      </div>
+
+      <div class="sunken-search-row">
+        <div class="sunken-search-field">
+          <label for="sunken-q" class="sunken-label">在湖底找名字或规则</label>
+          <input
+            id="sunken-q"
+            type="search"
+            class="sunken-input"
+            placeholder="输入名称、规则原文、描述片段或馆藏编号"
+            autocomplete="off"
+            maxlength="120"
+            aria-describedby="sunken-q-hint"
+          />
+          <p class="sunken-input-hint" id="sunken-q-hint">纯前端匹配展品名称、规则、描述与编号，不区分大小写；可用 ?cat=fork 或 ?q=关键词 直达。</p>
+        </div>
+        <button type="button" class="sunken-reset sunken-toolbar-reset" data-sunken-reset>重置筛选</button>
+      </div>
+
+      <div class="sunken-status-row">
+        <p class="sunken-status" id="sunken-status" role="status" aria-live="polite">当前显示 {totalCount} / 共 {totalCount} 件</p>
+        <span class="sunken-status-tip">支持 URL 参数 ?cat=name&amp;q=408 · 分类与检索同步到地址栏</span>
+      </div>
+
+      <noscript>
+        <p class="sunken-noscript">当前浏览器未启用 JavaScript：全部 {totalCount} 件展品已完整展开，筛选与检索按钮需要脚本增强。</p>
+      </noscript>
+    </section>
+
+    <!-- 01 从目录里撤下的 -->
+    {removedCards.length > 0 && (
+      <section class="sunken-group" id="sunken-g-removed" data-group="removed" aria-label="01 从目录里撤下的">
+        <div class="sunken-group-head">
+          <h2 class="sunken-group-title"><span class="sunken-group-idx">{'01 / '}</span>从目录里撤下的</h2>
+          <span class="sunken-group-sub">曾经上架、后来被闲鱼快照标记为已下架的笔记，历史目录仍在站内保留。</span>
+          <span class="sunken-group-count" data-group-count>{removedCards.length} 件</span>
+        </div>
+
+        {removedCards.map(({ note, code, sectionName, priceText, rulePre, syncMissingText, haystack }) => (
+          <article
+            class="sunken-specimen sunken-exhibit"
+            data-cat="removed"
+            data-code={code}
+            data-name={note.title}
+            data-search={haystack}
+          >
+            <div class="sunken-specimen-bar">
+              <span class="sunken-code">{code}</span>
+              <span class="sunken-badge sunken-badge-removed">已下架</span>
+              <span class="sunken-stamp" aria-label="状态印章：已沉">已沉</span>
+              <span class="sunken-basis">沉没时间依据 · 闲鱼同步状态 status = removed</span>
+            </div>
+            <div class="sunken-specimen-body">
+              <h3 class="sunken-card-title">{note.title}</h3>
+              <p class="sunken-card-sub">已下架 · 历史目录保留（status: removed，notes 历史数组仍保留此条目）</p>
+
+              <dl class="sunken-meta-grid">
+                <div class="sunken-meta-item">
+                  <dt>商品 ID</dt>
+                  <dd class="sunken-meta-mono">{note.id}</dd>
+                </div>
+                <div class="sunken-meta-item">
+                  <dt>所属方向</dt>
+                  <dd>{sectionName}（{note.section}）</dd>
+                </div>
+                <div class="sunken-meta-item">
+                  <dt>标签 tags</dt>
+                  <dd>
+                    <span class="sunken-tags">
+                      {note.tags.map((tag) => <span class="sunken-tag">{tag}</span>)}
+                    </span>
+                  </dd>
+                </div>
+                <div class="sunken-meta-item">
+                  <dt>目录大纲 outline</dt>
+                  <dd>共 {note.outline.length} 条（真实 outline 数组，由 notes.ts 标签派生）</dd>
+                </div>
+              </dl>
+
+              <p class="sunken-price-line">{priceText}</p>
+
+              <div class="sunken-outline-wrap">
+                <p class="sunken-outline-head">OUTLINE / 历史目录大纲条目（{note.outline.length} 条）</p>
+                <ol class="sunken-outline">
+                  {note.outline.map((line, i) => (
+                    <li><span class="sunken-ol-idx">{String(i + 1).padStart(2, '0')}</span><span>{line}</span></li>
+                  ))}
+                </ol>
+              </div>
+
+              <p class="sunken-honest-box">
+                <strong>{syncMissingText}</strong>：闲鱼详情快照（xianyu.json）中该商品 description 为空、images 为 {note.images.length} 张，所以本卡不展示商品说明、也不放置占位破图。
+              </p>
+
+              <div class="sunken-rule">
+                <span class="sunken-rule-label">RULE / 让它沉下去的规则</span>
+                <pre class="sunken-rule-pre">{rulePre}</pre>
+              </div>
+
+              <div class="sunken-links">
+                <a class="sunken-link sunken-link-primary" href={`/notes/${note.id}/`}>站内历史详情页 /notes/{note.id}/</a>
+                <a class="sunken-link" href={note.xianyuUrl} target="_blank" rel="noopener">闲鱼商品外链 ↗</a>
+                <a class="sunken-link" href={`/lost-and-found/?q=${encodeURIComponent(note.id)}`}>查归档签 →</a>
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
+    )}
+
+    <!-- 02 从未进站的 -->
+    {excludedCards.length > 0 && (
+      <section class="sunken-group" id="sunken-g-excluded" data-group="excluded" aria-label="02 从未进站的">
+        <div class="sunken-group-head">
+          <h2 class="sunken-group-title"><span class="sunken-group-idx">{'02 / '}</span>从未进站的</h2>
+          <span class="sunken-group-sub">写在 excludedIds 里的两个闲鱼商品：不在 xianyu.json 快照中，也没有站内详情页。</span>
+          <span class="sunken-group-count" data-group-count>{excludedCards.length} 件</span>
+        </div>
+
+        <div class="sunken-cards-pair">
+          {excludedCards.map((item) => (
+            <article
+              class="sunken-specimen sunken-exhibit"
+              data-cat="excluded"
+              data-code={item.code}
+              data-name={item.title}
+              data-search={item.haystack}
+            >
+              <div class="sunken-specimen-bar">
+                <span class="sunken-code">{item.code}</span>
+                <span class="sunken-badge sunken-badge-neutral">excludedIds</span>
+                <span class="sunken-stamp" aria-label="状态印章：已沉">已沉</span>
+                <span class="sunken-basis">沉没时间依据 · 共识 Q10 显式排除</span>
+              </div>
+              <div class="sunken-specimen-body">
+                <h3 class="sunken-card-title">{item.title}</h3>
+                <p class="sunken-card-sub">{item.titleKind} · {item.reason}</p>
+
+                <dl class="sunken-meta-grid">
+                  <div class="sunken-meta-item">
+                    <dt>商品 ID</dt>
+                    <dd class="sunken-meta-mono">{item.id}</dd>
+                  </div>
+                  <div class="sunken-meta-item">
+                    <dt>排除名单字段</dt>
+                    <dd class="sunken-meta-mono">excludedIds（共识 Q10）</dd>
+                  </div>
+                  <div class="sunken-meta-item">
+                    <dt>价格</dt>
+                    <dd>{item.priceText}</dd>
+                  </div>
+                  <div class="sunken-meta-item">
+                    <dt>图片</dt>
+                    <dd>{item.mediaText}</dd>
+                  </div>
+                  <div class="sunken-meta-item">
+                    <dt>商品说明</dt>
+                    <dd>{item.mediaText}</dd>
+                  </div>
+                  <div class="sunken-meta-item">
+                    <dt>站内状态</dt>
+                    <dd>未入库 · 无详情页与快照</dd>
+                  </div>
+                </dl>
+                <p class="sunken-honest-box">
+                  这两个商品不在 xianyu.json 快照中，站内无试读图与价格记录，因此本卡不补写价格、不展示图片。{item.linkNote}。
+                </p>
+
+                <div class="sunken-rule">
+                  <span class="sunken-rule-label">RULE / 让它沉下去的规则</span>
+                  <pre class="sunken-rule-pre">{item.rulePre}</pre>
+                </div>
+
+                <div class="sunken-links">
+                  <a class="sunken-link" href={`/lost-and-found/?q=${encodeURIComponent(item.id)}`}>查归档签 →</a>
+                  <a class="sunken-link" href={item.url} target="_blank" rel="noopener">闲鱼实时页面查看 ↗</a>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <!-- 03 被 Q26 过滤的仓库 -->
+    {filteredRepos.length > 0 && (
+      <section class="sunken-group" id="sunken-g-repos" data-group="repos" aria-label="03 被 Q26 过滤的仓库">
+        <div class="sunken-group-head">
+          <h2 class="sunken-group-title"><span class="sunken-group-idx">{'03 / '}</span>被 Q26 过滤的 {filteredRepos.length} 个仓库</h2>
+          <span class="sunken-group-sub">
+            来自 filteredRepos：fork {forkRepos.length} 件、名字规则 {nameRepos.length} 件、archived {archivedRepos.length} 件。它们没有站内 /github/&lt;name&gt;/ 详情页，只链接到 GitHub 原仓库。
+          </span>
+          <span class="sunken-group-count" data-group-count>{filteredRepos.length} 件</span>
+        </div>
+
+        {repoBuckets.map((bucket) => (
+          <div class="sunken-subgroup" data-subgroup={bucket.key}>
+            <div class="sunken-subgroup-head">
+              <h3 class="sunken-subgroup-title">{bucket.title} · <code>{bucket.codeLabel}</code></h3>
+              <span class="sunken-sub-count" data-sub-count>{bucket.count} 件</span>
+            </div>
+
+            <div class="sunken-ledger">
+              {bucket.entries.map(({ repo, code, badge, catKey, descText, hasDesc, langText, pushedDate, fieldLine, haystack }) => (
+                <article
+                  class="sunken-repo sunken-exhibit"
+                  data-cat={catKey}
+                  data-code={code}
+                  data-name={repo.name}
+                  data-search={haystack}
+                >
+                  <div class="sunken-repo-rail">
+                    <div class="sunken-repo-rail-top">
+                      <span class="sunken-code">{code}</span>
+                      <span class="sunken-badge">{badge}</span>
+                    </div>
+                    <span class="sunken-filter-label">filter.label · {repo.filter.label}</span>
+                    <span class="sunken-repo-sunk">状态 · 已沉</span>
+                  </div>
+
+                  <div class="sunken-repo-main">
+                    <h4 class="sunken-repo-title">
+                      <a class="sunken-repo-name" href={repo.html_url} target="_blank" rel="noopener">{repo.name}</a>
+                    </h4>
+                    <p class={`sunken-repo-desc${hasDesc ? '' : ' sunken-repo-desc-na'}`}>{descText}</p>
+                    <div class="sunken-repo-meta">
+                      <span class="sunken-repo-meta-item"><span class="sunken-repo-meta-k">语言 </span>{langText}</span>
+                      <span class="sunken-repo-meta-item"><span class="sunken-repo-meta-k">Star </span>{repo.stargazers_count}</span>
+                      <span class="sunken-repo-meta-item"><span class="sunken-repo-meta-k">最近推送 </span>{pushedDate}</span>
+                    </div>
+                  </div>
+
+                  <div class="sunken-repo-rule">
+                    <div class="sunken-mini-rule">
+                      <span class="sunken-mini-rule-label">RULE / 让它沉下去的规则</span>
+                      <p class="sunken-mini-rule-text">{repo.filter.rule}</p>
+                      <p class="sunken-mini-rule-cond">{fieldLine}</p>
+                    </div>
+                    <a class="sunken-repo-ext" href={repo.html_url} target="_blank" rel="noopener">在 GitHub 查看 ↗</a>
+                    <a class="sunken-repo-ext" href={`/lost-and-found/?q=${encodeURIComponent(repo.name)}`}>查归档签 →</a>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+    )}
+
+    <!-- 04 岸边的模板 -->
+    <section class="sunken-group" id="sunken-g-template" data-group="template" aria-label="04 岸边的模板">
+      <div class="sunken-group-head">
+        <h2 class="sunken-group-title"><span class="sunken-group-idx">{'04 / '}</span>岸边的模板</h2>
+        <span class="sunken-group-sub">src/articles/_template.md：每次写新长文都会复制它，但它自己永远不进文章目录。</span>
+        <span class="sunken-group-count" data-group-count>{templateCount} 件</span>
+      </div>
+
+      <article
+        class="sunken-specimen sunken-exhibit"
+        data-cat="template"
+        data-code={templateCode}
+        data-name="_template.md"
+        data-search={templateHaystack}
+      >
+        <div class="sunken-specimen-bar">
+          <span class="sunken-code">{templateCode}</span>
+          <span class="sunken-badge">模板</span>
+          <span class="sunken-stamp" aria-label="状态印章：已沉">已沉</span>
+          <span class="sunken-basis">沉没时间依据 · getArticles() 下划线文件名过滤</span>
+        </div>
+        <div class="sunken-specimen-body">
+          <h3 class="sunken-card-title">_template.md（长文 Markdown 模板）</h3>
+          <p class="sunken-card-sub">文件位置 src/articles/_template.md · 通过 ?raw 原样读入真实源文，不经过虚构改写。</p>
+
+          <div class="sunken-template-grid">
+            <div class="sunken-template-col">
+              <div class="sunken-pre-block">
+                <span class="sunken-pre-label">FRONTMATTER / 真实 frontmatter 原文</span>
+                <pre class="sunken-pre sunken-frontmatter">{templateFrontmatter}</pre>
+              </div>
+
+              <div class="sunken-rule">
+                <span class="sunken-rule-label">RULE / 让它沉下去的规则</span>
+                <p class="sunken-rule-prose">{templateRuleProse}</p>
+                <pre class="sunken-rule-pre">{templateRuleCode}</pre>
+              </div>
+
+              <dl class="sunken-meta-grid">
+                <div class="sunken-meta-item">
+                  <dt>源文件路径</dt>
+                  <dd class="sunken-meta-mono">src/articles/_template.md</dd>
+                </div>
+                <div class="sunken-meta-item">
+                  <dt>源文字符数</dt>
+                  <dd class="sunken-meta-mono">{templateRaw.length} 字符</dd>
+                </div>
+                <div class="sunken-meta-item">
+                  <dt>过滤代码位置</dt>
+                  <dd class="sunken-meta-mono">src/data/articles.ts:60</dd>
+                </div>
+                <div class="sunken-meta-item">
+                  <dt>下划线判定</dt>
+                  <dd class="sunken-meta-mono">fileName.startsWith('_')</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="sunken-template-col">
+              <div class="sunken-pre-block">
+                <span class="sunken-pre-label">RAW SOURCE / {templateExcerptLabel}</span>
+                <pre class="sunken-pre">{templateExcerpt}{templateRaw.length > templateLimit ? '\n…' : ''}</pre>
+              </div>
+              <p class="sunken-honest-box">
+                这份文件里的 frontmatter（如 title、type、track、tags、date、relatedProduct）是复制新文章时的填写样例，不是一篇真实发布的长文，所以长文列表与 RSS 里看不到它。
+              </p>
+            </div>
+          </div>
+
+          <div class="sunken-links">
+            <a class="sunken-link sunken-link-primary" href="/articles/">去看真实长文目录 /articles/</a>
+            <a class="sunken-link" href={`/lost-and-found/?q=${encodeURIComponent('_template.md')}`}>查归档签 →</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 空态：仅在脚本过滤后 0 件时显示；无 JS 时保持 hidden -->
+    <div class="sunken-empty" id="sunken-empty" role="region" aria-label="空结果提示" hidden>
+      <div class="sunken-empty-kicker">EMPTY DRAWER / 空标本抽屉</div>
+      <h2 class="sunken-empty-title">这层水深里没有匹配的东西</h2>
+      <p class="sunken-empty-desc" id="sunken-empty-desc">当前筛选条件下没有展品留在视野里。水下的东西不多，换一层水深或换个词再找找。</p>
+      <button type="button" class="sunken-reset sunken-empty-btn" id="sunken-empty-reset" data-sunken-reset>清空筛选</button>
+    </div>
+
+    <footer class="sunken-colophon">
+      <p>
+        数据来源：src/data/notes.ts 与 src/data/xianyu.json（闲鱼详情同步缓存）、src/data/github.ts 的 filteredRepos（github.json 缓存经 Q26 规则过滤）、src/articles/_template.md 与 src/data/articles.ts。
+      </p>
+      <p>
+        陈列原则：没有快照的不补价格与图，没有简介的照实写「GitHub 未填写简介」，被过滤的 31 个仓库只链 GitHub 原地址。本页为 noindex 隐藏页，不进入顶栏、页脚与 sitemap。
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    const root = document.querySelector<HTMLElement>('.sunken-page');
+    if (root) {
+      const total = Number(root.dataset.total ?? '0');
+      const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-cat-btn]'));
+      const validCats = new Set(
+        buttons.map((b) => b.dataset.catBtn ?? '').filter((k) => k.length > 0),
+      );
+      const exhibits = Array.from(root.querySelectorAll<HTMLElement>('.sunken-exhibit'));
+      const groups = Array.from(root.querySelectorAll<HTMLElement>('[data-group]'));
+      const subgroups = Array.from(root.querySelectorAll<HTMLElement>('[data-subgroup]'));
+      const input = root.querySelector<HTMLInputElement>('#sunken-q');
+      const statusEl = root.querySelector<HTMLElement>('#sunken-status');
+      const emptyEl = root.querySelector<HTMLElement>('#sunken-empty');
+      const emptyDescEl = root.querySelector<HTMLElement>('#sunken-empty-desc');
+      const resetButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sunken-reset]'));
+
+      // URL cat 参数别名归一：合法分类集合严格取自实际渲染的按钮（0 件分类不在其中即视为非法忽略）
+      const aliases: Record<string, string> = {
+        all: 'all',
+        removed: 'removed',
+        excluded: 'excluded',
+        excludedids: 'excluded',
+        fork: 'fork',
+        name: 'name',
+        'note-name': 'name',
+        archived: 'archived',
+        template: 'template',
+      };
+
+      const normalizeCat = (raw: string | null): string => {
+        if (!raw) return 'all';
+        const cleaned = raw.trim().slice(0, 32);
+        if (!cleaned) return 'all';
+        const mapped = aliases[cleaned] ?? aliases[cleaned.toLowerCase()] ?? cleaned;
+        return validCats.has(mapped) ? mapped : 'all';
+      };
+
+      let currentCat = 'all';
+      let urlTimer: number | undefined;
+
+      const setHidden = (el: HTMLElement, hide: boolean) => {
+        el.hidden = hide;
+        el.classList.toggle('hidden', hide);
+      };
+
+      const applyFilter = () => {
+        const rawQ = (input?.value ?? '').slice(0, 120);
+        const q = rawQ.trim().toLowerCase();
+        let visible = 0;
+
+        for (const el of exhibits) {
+          const matchCat = currentCat === 'all' || (el.dataset.cat ?? '') === currentCat;
+          const matchQ = q === '' || (el.dataset.search ?? '').includes(q);
+          const show = matchCat && matchQ;
+          setHidden(el, !show);
+          if (show) visible += 1;
+        }
+
+        for (const group of groups) {
+          const items = Array.from(group.querySelectorAll<HTMLElement>('.sunken-exhibit'));
+          const visCount = items.filter((el) => !el.hidden).length;
+          setHidden(group, visCount === 0);
+          const counter = group.querySelector<HTMLElement>('[data-group-count]');
+          if (counter) {
+            counter.textContent =
+              visCount === items.length ? `${items.length} 件` : `显示 ${visCount} / 共 ${items.length} 件`;
+          }
+        }
+
+        for (const sg of subgroups) {
+          const items = Array.from(sg.querySelectorAll<HTMLElement>('.sunken-exhibit'));
+          const visCount = items.filter((el) => !el.hidden).length;
+          setHidden(sg, visCount === 0);
+          const counter = sg.querySelector<HTMLElement>('[data-sub-count]');
+          if (counter) {
+            counter.textContent =
+              visCount === items.length ? `${items.length} 件` : `${visCount} / ${items.length} 件`;
+          }
+        }
+
+        for (const btn of buttons) {
+          btn.setAttribute('aria-pressed', String((btn.dataset.catBtn ?? 'all') === currentCat));
+        }
+
+        if (statusEl) statusEl.textContent = `当前显示 ${visible} / 共 ${total} 件`;
+        if (emptyEl) setHidden(emptyEl, visible !== 0);
+        if (emptyDescEl) {
+          emptyDescEl.textContent = rawQ.trim()
+            ? `当前检索词「${rawQ.trim()}」在当前分类下没有命中展品。可以清空筛选回到全部 ${total} 件。`
+            : `当前分类下没有可展出的条目。可以清空筛选回到全部 ${total} 件。`;
+        }
+      };
+
+      const syncUrl = () => {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('cat');
+          url.searchParams.delete('q');
+          if (currentCat !== 'all') url.searchParams.set('cat', currentCat);
+          const qVal = (input?.value ?? '').trim().slice(0, 120);
+          if (qVal) url.searchParams.set('q', qVal);
+          window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        } catch {
+          // 受限环境下 replaceState 不可用时静默降级，筛选本身不受影响
+        }
+      };
+
+      const scheduleUrlSync = () => {
+        if (urlTimer !== undefined) window.clearTimeout(urlTimer);
+        urlTimer = window.setTimeout(() => {
+          urlTimer = undefined;
+          syncUrl();
+        }, 150);
+      };
+
+      const readUrlIntoState = () => {
+        let catParam: string | null = null;
+        let qParam = '';
+        try {
+          const params = new URLSearchParams(window.location.search);
+          catParam = params.get('cat');
+          qParam = (params.get('q') ?? '').slice(0, 120);
+        } catch {
+          catParam = null;
+          qParam = '';
+        }
+        currentCat = normalizeCat(catParam);
+        if (input) input.value = qParam;
+        applyFilter();
+      };
+
+      for (const btn of buttons) {
+        btn.addEventListener('click', () => {
+          currentCat = btn.dataset.catBtn ?? 'all';
+          if (urlTimer !== undefined) {
+            window.clearTimeout(urlTimer);
+            urlTimer = undefined;
+          }
+          applyFilter();
+          syncUrl();
+        });
+      }
+
+      if (input) {
+        input.addEventListener('input', () => {
+          applyFilter();
+          scheduleUrlSync();
+        });
+        input.addEventListener('search', () => {
+          applyFilter();
+          scheduleUrlSync();
+        });
+      }
+
+      for (const btn of resetButtons) {
+        btn.addEventListener('click', () => {
+          currentCat = 'all';
+          if (input) input.value = '';
+          if (urlTimer !== undefined) {
+            window.clearTimeout(urlTimer);
+            urlTimer = undefined;
+          }
+          applyFilter();
+          syncUrl();
+          input?.focus();
+        });
+      }
+
+      window.addEventListener('popstate', () => {
+        readUrlIntoState();
+      });
+
+      // 页面加载时读取 ?cat 与 ?q 预填
+      readUrlIntoState();
+
+      // 彩蛋记录双保险：等 BaseLayout 的 lake:request-egg 桥接监听注册后再派发
+      const notifyEgg = () => {
+        document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'sunken' } }));
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', notifyEgg, { once: true });
+      } else {
+        notifyEgg();
+      }
+    }
+  </script>
+</BaseLayout>
