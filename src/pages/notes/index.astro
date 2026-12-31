@@ -4,8 +4,9 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import NoteTable from '../../components/NoteTable.astro';
 import Badges from '../../components/Badges.astro';
-import { notes } from '../../data/notes';
+import { notes, noteById } from '../../data/notes';
 import { sections } from '../../data/sections';
+import { readingGuide } from '../../data/reading-guide';
 
 const hot = notes.filter((n) => n.badges.some((b) => b.includes('热销')));
 const prices = notes.map((n) => n.price);
@@ -67,4 +68,60 @@ const onSaleCount = notes.filter((n) => n.status !== 'removed').length;
       ))}
     </div>
   </section>
+
+  {readingGuide.length > 0 && (
+    <section class="panel guide-panel" aria-labelledby="guide-title">
+      <div class="panel-head">
+        <span class="idx">GUIDE /</span><span class="title" id="guide-title">先别买 · 同主题怎么选</span>
+        <span class="kicker">不催下单 · 只讲覆盖差异</span>
+        <span class="spacer"></span>
+        <span class="stamp">{readingGuide.length} 组重叠笔记</span>
+      </div>
+      <div class="panel-body">
+        <p class="guide-lead">
+          店里有些笔记主题相近。这里按内容说明差异、给一个「先买哪份、哪份可以等」的建议，方便按手头项目取舍——不是折扣榜，也不替你做决定。
+        </p>
+        <div class="guide-list">
+          {readingGuide.map((item) => {
+            const picked = noteById.get(item.pick);
+            const labelOf = (n: { detailTitle?: string; title: string }) => (n.detailTitle ?? n.title).replace(/^《|》$/g, '');
+            return (
+              <article class="guide-item">
+                <header class="guide-item-head">
+                  <span class="guide-topic">{item.topic}</span>
+                  <span class="guide-count">{item.ids.length} 份笔记</span>
+                </header>
+                <div class="guide-names">
+                  {item.ids.map((id) => {
+                    const n = noteById.get(id);
+                    if (!n) return null;
+                    const role = id === item.pick ? '先看' : id === item.wait ? '可等' : '补充';
+                    return (
+                      <a class={`guide-name guide-name-${id === item.pick ? 'pick' : id === item.wait ? 'wait' : 'more'}`} href={`/notes/${id}/`}>
+                        <span class="guide-role">{role}</span>
+                        <span class="guide-name-text">{labelOf(n)}</span>
+                        <span class="guide-price">¥{n.price.toFixed(2)}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+                <div class="guide-decision">
+                  <span class="guide-decision-label">怎么选</span>
+                  <p class="guide-verdict">{item.verdict}</p>
+                  <p class="guide-reason">{item.reason}</p>
+                </div>
+                {picked && (
+                  <div class="guide-actions">
+                    <a class="btn guide-pick-cta" href={`/notes/${item.pick}/`}>先看这份：{labelOf(picked)} <span aria-hidden="true">→</span></a>
+                    <span class="guide-actions-note">其余按手头项目需要再补；上方每份都可以直接点开试读。</span>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+        <p class="guide-foot">以上比较只基于站内目录、商品说明与标签，不替代你自己的需求判断；完整版仍在闲鱼详情页。</p>
+      </div>
+    </section>
+  )}
 </BaseLayout>
