@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "node scripts/fetch-github.mjs && node scripts/fetch-csdn.mjs",
+    "prebuild": "node scripts/fetch-github.mjs && node scripts/fetch-csdn.mjs && node scripts/normalize-xianyu.mjs",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
     "audio": "python scripts/gen-article-audio.py",
-    "csdn": "node scripts/fetch-csdn.mjs --force"
+    "csdn": "node scripts/fetch-csdn.mjs --force",
+    "xianyu:normalize": "node scripts/normalize-xianyu.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

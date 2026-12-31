@@ -8,6 +8,7 @@
 // 用法：
 //   node scripts/fetch-csdn.mjs            # 增量：列表刷新；正文只抓新增或 updateTime 变化的
 //   node scripts/fetch-csdn.mjs --force    # 强制重抓全部正文与图片
+//   node scripts/fetch-csdn.mjs --normalize-only  # 不联网：按 sql-practice 题号口径对账已有缓存标题
 // 缓存：src/data/csdn.json；图片：public/csdn/<文章id>/
 
 import fs from 'node:fs';
@@ -22,9 +23,59 @@ const USER = '2401_87001231';
 const PROFILE_URL = `https://blog.csdn.net/${USER}?type=blog`;
 const PROFILE_BASE = `https://blog.csdn.net/${USER}`;
 const WORKER_BASE = (process.env.CSDN_WORKER_BASE || 'https://csdn-to-pdf.cc.cd').replace(/\/$/, '');
+const SQL_PRACTICE_PATH = path.join(ROOT, 'src', 'data', 'sql-practice.ts');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const FORCE = process.argv.includes('--force');
+const NORMALIZE_ONLY = process.argv.includes('--normalize-only');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 标题对账口径：sql-practice.ts 是站内题号与题名的唯一真源。
+// 个别 CSDN 文章标题与正文/站内练习映射不一致（例如 162880222 标题写 1661、正文和练习都是 176），
+// 抓取/缓存加载后以 sql-practice 的 {slug, title} 校正“系列前缀-题号. 题名”里的题号与题名；
+// 只改题号不一致的条目，其他标题原样保留；联网失败沿用旧缓存时也能在本地修复。
+function loadSqlTitleIndex() {
+  const byArticle = new Map();
+  try {
+    const src = fs.readFileSync(SQL_PRACTICE_PATH, 'utf8');
+    const blocks = src.split(/\{\s*\n\s*slug:/).slice(1);
+    for (const block of blocks) {
+      const head = block.slice(0, 900);
+      const slug = head.match(/^\s*'([^']+)'/)?.[1];
+      const articleId = head.match(/articleId:\s*'([^']+)'/)?.[1];
+      const title = head.match(/title:\s*'([^']*)'/)?.[1];
+      if (slug && articleId && title) byArticle.set(articleId, { slug, title });
+    }
+  } catch (e) {
+    console.warn('[csdn] 读取 sql-practice 题号口径失败，标题不做对账：', e.message);
+  }
+  return byArticle;
+}
+const sqlTitleIndex = loadSqlTitleIndex();
+
+function reconcileSqlTitle(articleId, title) {
+  const ex = sqlTitleIndex.get(String(articleId || ''));
+  if (!ex) return title;
+  const raw = String(title || '');
+  const m = raw.match(/^(.*?)(\d+)\.\s*(.+)$/);
+  if (!m) return raw;
+  if (m[2] === String(ex.slug)) return raw;
+  const next = `${m[1]}${ex.title}`;
+  console.log(`[csdn] 标题对账 ${articleId}「${raw}」→「${next}」（以 sql-practice 的 ${ex.slug} 为准）`);
+  return next;
+}
+
+function reconcilePostTitles(posts) {
+  let changed = 0;
+  for (const [id, post] of Object.entries(posts || {})) {
+    if (!post || typeof post.title !== 'string') continue;
+    const next = reconcileSqlTitle(id, post.title);
+    if (next !== post.title) {
+      post.title = next;
+      changed++;
+    }
+  }
+  return changed;
+}
 
 // prebuild 里 GitHub 刷新可能耗时数分钟；CSDN 失败只记录日志，不能卡住构建。
 process.on('uncaughtException', (e) => { console.error('[csdn] 未捕获异常：', e?.message || e); });
@@ -234,6 +285,13 @@ async function main() {
       if (parsed && typeof parsed === 'object') cache = { ...cache, ...parsed, posts: parsed.posts || {} };
     } catch (e) { console.warn('[csdn] 旧缓存解析失败，重新同步：', e.message); }
   }
+  // 先对已有缓存做一次本地标题对账并落盘；即使随后网络失败，标题口径也不会继续错着。
+  const initialTitleFixes = reconcilePostTitles(cache.posts);
+  if (initialTitleFixes) fs.writeFileSync(CACHE_PATH, JSON.stringify(cache, null, 2) + '\n', 'utf8');
+  if (NORMALIZE_ONLY) {
+    console.log(`[csdn] 仅对账模式：校正 ${initialTitleFixes} 篇标题${initialTitleFixes ? '，已写回缓存' : '（缓存无需写入）'}；未联网、未改动 syncedAt。`);
+    return;
+  }
 
   // 1) 主页 HTML + __INITIAL_STATE__
   let profileHtml;
@@ -312,7 +370,7 @@ async function main() {
     posts[id] = {
       ...prev,
       id,
-      title: String(a.title || prev.title || ''),
+      title: reconcileSqlTitle(id, String(a.title || prev.title || '')),
       summary: String(a.description || ''),
       url: String(a.url || prev.url || ''),
       postTime: numeric(a.postTime, 0),
@@ -354,7 +412,7 @@ async function main() {
     try {
       const body = await fetchArticle(p);
       const { html, localImages } = await localizeImages(id, body.html, prev.localImages || []);
-      p.title = body.title || p.title;
+      p.title = reconcileSqlTitle(id, body.title || p.title);
       p.html = html;
       p.localImages = localImages;
       p.truncated = !!body.truncated;
