@@ -9,6 +9,7 @@ import { sectionBySlug } from '../data/sections';
 import { getArticles, trackLabel } from '../data/articles';
 import { markdownToPlain } from '../data/text';
 import { csdnPosts } from '../data/csdn';
+import { collectionsForArticle } from '../lib/articles-collections';
 
 const readmes = (cache.readmes ?? {}) as Record<string, string | null>;
 
@@ -65,7 +66,7 @@ export const GET: APIRoute = () => {
       summary: a.summary ?? '',
       url: `/articles/${a.slug}/`,
       plain: a.plain,
-      text: [a.title, a.type, trackLabel[a.track], ...a.tags, a.summary ?? '', a.plain].join(' '),
+      text: [a.title, a.type, trackLabel[a.track], ...a.tags, a.summary ?? '', a.plain, ...collectionsForArticle(a.slug).map((c) => `${c.title} ${c.subtitle}`)].join(' '),
     })),
     csdn: csdnPosts.map((p) => ({
       kind: 'csdn' as const,

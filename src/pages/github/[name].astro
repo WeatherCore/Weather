@@ -11,6 +11,7 @@ import { projectCases } from '../../data/projects';
 import ShelfActions from '../../components/ShelfActions.astro';
 import { relatedForRepo } from '../../data/related';
 import RelatedBoard from '../../components/RelatedBoard.astro';
+import ExcerptTool from '../../components/ExcerptTool.astro';
 
 export function getStaticPaths() {
   return allRepos.map((repo) => ({ params: { name: repo.name }, props: { repo } }));
@@ -132,4 +133,11 @@ const relatedItems = relatedForRepo(repo);
   </section>
 
   <RelatedBoard items={relatedItems} accent={section.color} tint={section.light} />
+  <ExcerptTool
+    kind="repo"
+    sourceId={repo.name}
+    sourceTitle={repo.name}
+    sourceUrl={`/github/${repo.name}/`}
+    selector=".readme-body"
+  />
 </BaseLayout>

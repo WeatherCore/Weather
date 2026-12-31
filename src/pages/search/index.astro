@@ -2,7 +2,9 @@
 // src/pages/search/index.astro
 // 全站检索台：懒加载构建时生成的 /search-index.json，纯前端过滤与高亮。
 // 覆盖笔记、仓库、原创长文与 CSDN 刷题；只按类型筛选。
+// 并列第二种模式「翻湖」：不输入关键词，纯随机洗牌逐批抽出一句真实摘要，留下进摘句册，滑走即丢弃。
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/flip-lake.css';
 import { githubStats } from '../../data/github';
 import { notes } from '../../data/notes';
 import { readmeCount } from '../../data/readme';
@@ -32,48 +34,119 @@ const articles = getArticles();
       <span class="spacer"></span><span class="stamp">README 全文 · {readmeCount} 份</span>
     </div>
     <div class="panel-body">
-      <div class="search-bar">
-        <span class="search-prompt">$</span>
-        <input id="search-input" class="search-input" type="text" placeholder="例如：Milvus、Lua 脚本、ThreadLocal、艾尔登法环…" autocomplete="off" spellcheck="false" aria-label="搜索全站内容" />
-        <span id="search-status" class="search-status" aria-live="polite">索引按需加载</span>
+      <div class="flip-mode-bar">
+        <div class="flip-mode-switch" role="group" aria-label="检索方式">
+          <button type="button" class="flip-mode-btn is-on" id="search-mode-classic" data-mode="classic" aria-pressed="true">检索</button>
+          <button type="button" class="flip-mode-btn" id="search-mode-flip" data-mode="flip" aria-pressed="false">翻湖</button>
+        </div>
+        <p class="flip-mode-note">翻湖不用输入：纯随机洗牌，不猜你喜欢，喜欢就留下，不喜欢就滑走。</p>
       </div>
-      <div class="search-hint">支持标题、标签、目录、仓库描述、README 全文、原创长文与 CSDN 刷题全文。首次输入时加载索引，之后即时过滤。</div>
+      <p id="search-mode-live" class="flip-sr-only" role="status" aria-live="polite">当前为检索模式</p>
 
-      <div class="search-filters" id="search-filters" role="group" aria-label="筛选检索结果">
-        <span class="kicker">类型</span>
-        <button class="matrix-btn on" data-kind="all" type="button" aria-pressed="true">全部</button>
-        <button class="matrix-btn" data-kind="note" type="button" aria-pressed="false">笔记</button>
-        <button class="matrix-btn" data-kind="repo" type="button" aria-pressed="false">仓库</button>
-        <button class="matrix-btn" data-kind="article" type="button" aria-pressed="false">长文</button>
-        <button class="matrix-btn" data-kind="csdn" type="button" aria-pressed="false">刷题</button>
-      </div>
+      <div id="search-classic-mode">
+        <div class="search-bar">
+          <span class="search-prompt">$</span>
+          <input id="search-input" class="search-input" type="text" placeholder="例如：Milvus、Lua 脚本、ThreadLocal、艾尔登法环…" autocomplete="off" spellcheck="false" aria-label="搜索全站内容" />
+          <span id="search-status" class="search-status" aria-live="polite">索引按需加载</span>
+        </div>
+        <div class="search-hint">支持标题、标签、目录、仓库描述、README 全文、原创长文与 CSDN 刷题全文。首次输入时加载索引，之后即时过滤。</div>
 
-      <div id="search-results" class="search-results">
-        <div class="empty">
-          <div class="empty-mark">/</div>
-          <div>
-            <h3>等待关键词</h3>
-            <p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p>
-            <div class="search-examples">
-              <span class="kicker">试试：</span>
-              <button class="search-example" type="button" data-example="Milvus">Milvus</button>
-              <button class="search-example" type="button" data-example="Lua 脚本">Lua 脚本</button>
-              <button class="search-example" type="button" data-example="ThreadLocal">ThreadLocal</button>
-              <button class="search-example" type="button" data-example="艾尔登法环">艾尔登法环</button>
+        <div class="search-filters" id="search-filters" role="group" aria-label="筛选检索结果">
+          <span class="kicker">类型</span>
+          <button class="matrix-btn on" data-kind="all" type="button" aria-pressed="true">全部</button>
+          <button class="matrix-btn" data-kind="note" type="button" aria-pressed="false">笔记</button>
+          <button class="matrix-btn" data-kind="repo" type="button" aria-pressed="false">仓库</button>
+          <button class="matrix-btn" data-kind="article" type="button" aria-pressed="false">长文</button>
+          <button class="matrix-btn" data-kind="csdn" type="button" aria-pressed="false">刷题</button>
+        </div>
+
+        <div id="search-results" class="search-results">
+          <div class="empty">
+            <div class="empty-mark">/</div>
+            <div>
+              <h3>等待关键词</h3>
+              <p>输入后按来源分组显示命中结果，仓库与长文里命中的段落会给出上下文片段。</p>
+              <div class="search-examples">
+                <span class="kicker">试试：</span>
+                <button class="search-example" type="button" data-example="Milvus">Milvus</button>
+                <button class="search-example" type="button" data-example="Lua 脚本">Lua 脚本</button>
+                <button class="search-example" type="button" data-example="ThreadLocal">ThreadLocal</button>
+                <button class="search-example" type="button" data-example="艾尔登法环">艾尔登法环</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      <section id="search-flip-mode" class="flip flip-lake" hidden aria-labelledby="flip-lake-title">
+        <div class="flip-lake-inner">
+          <div class="flip-lake-head">
+            <div class="flip-lake-heading">
+              <div class="flip-lake-kicker">FLIP LAKE / 湖边翻石头</div>
+              <h2 class="flip-lake-title" id="flip-lake-title" tabindex="-1">翻湖</h2>
+              <p class="flip-lake-desc">不输入，也不按热门排序。把站内能读出一句原文的内容打乱，一次抽出一块。往下滑，像在石滩上低头翻石头：喜欢的句子留下来，收进本机摘句册；不合眼缘的就滑走，不写进任何记录。</p>
+            </div>
+            <div class="flip-lake-pool-box">
+              <div class="flip-lake-pool-num" id="flip-pool-count">·</div>
+              <div class="flip-lake-pool-label">池子里可翻的内容</div>
+            </div>
+          </div>
+
+          <div class="flip-lake-meta">
+            <div class="flip-lake-meta-left">
+              <span id="flip-pool-summary">进入翻湖后加载索引</span><span id="flip-skip-note" class="flip-skip-note"></span>
+            </div>
+            <span class="flip-lake-meta-count" id="flip-progress-text">在屏 0 块</span>
+          </div>
+
+          <div id="flip-skeleton" class="flip-skeleton" hidden aria-hidden="true">
+            <div class="flip-skeleton-card">
+              <div class="flip-skeleton-bar flip-skeleton-bar-a"></div>
+              <div class="flip-skeleton-bar flip-skeleton-bar-b"></div>
+              <div class="flip-skeleton-bar flip-skeleton-bar-c"></div>
+            </div>
+            <div class="flip-skeleton-card">
+              <div class="flip-skeleton-bar flip-skeleton-bar-a"></div>
+              <div class="flip-skeleton-bar flip-skeleton-bar-b"></div>
+              <div class="flip-skeleton-bar flip-skeleton-bar-c"></div>
+            </div>
+            <div class="flip-skeleton-card">
+              <div class="flip-skeleton-bar flip-skeleton-bar-a"></div>
+              <div class="flip-skeleton-bar flip-skeleton-bar-b"></div>
+              <div class="flip-skeleton-bar flip-skeleton-bar-c"></div>
+            </div>
+          </div>
+
+          <div id="flip-error" class="flip-error" hidden role="alert">
+            <p class="flip-error-text" id="flip-error-text">索引没拉上来，翻湖暂时打不开。检查一下网络，再试一次。</p>
+            <button type="button" class="flip-btn flip-btn-skip" id="flip-retry-btn">重试</button>
+          </div>
+
+          <div id="flip-stream" class="flip-stream"></div>
+
+          <div id="flip-end" class="flip-end" hidden>
+            <p class="flip-end-line" id="flip-end-line"></p>
+            <p class="flip-end-sub" id="flip-end-sub"></p>
+            <button type="button" class="flip-btn flip-btn-skip" id="flip-reshuffle-btn">重新洗一遍再翻</button>
+          </div>
+
+          <div id="flip-sentinel" class="flip-sentinel" aria-hidden="true"></div>
+        </div>
+      </section>
     </div>
   </section>
 </BaseLayout>
 
 <script>
+  import { addExcerpt, type ExcerptKind } from '../../lib/excerpts';
+
+  // ---------- 经典检索（原有逻辑保留，索引缓存与翻湖共享同一份内存数据 / Promise） ----------
   const input = document.getElementById('search-input') as HTMLInputElement;
   const status = document.getElementById('search-status') as HTMLElement;
   const results = document.getElementById('search-results') as HTMLElement;
   const filters = document.getElementById('search-filters') as HTMLElement;
   let index: any = null;
+  let indexReady = false;
   let kind = 'all';
   let loading: Promise<any> | null = null;
   const KINDS = ['all', 'note', 'repo', 'article', 'csdn'];
@@ -117,29 +190,53 @@ const articles = getArticles();
     return (start > 0 ? '…' : '') + text.slice(start, end).replace(/\s+/g, ' ') + (end < text.length ? '…' : '');
   }
 
-  async function load() {
-    if (index) return index;
-    if (loading) return loading;
-    status.textContent = '索引加载中…';
-    loading = fetch('/search-index.json')
+  // 两个模式共用一次 /search-index.json 下载：index 只缓存成功响应，loading 缓存进行中的 Promise。
+  function fetchIndexData(forceNoStore = false): Promise<any> {
+    if (!forceNoStore) {
+      if (indexReady && index) return Promise.resolve(index);
+      if (loading) return loading;
+    }
+    const req = fetch('/search-index.json', forceNoStore ? { cache: 'no-store' } : undefined)
       .then((res) => {
         if (!res.ok) throw new Error('bad status');
         return res.json();
       })
       .then((data) => {
+        if (!data || typeof data !== 'object') throw new Error('bad payload');
         index = data;
-        const csdnCount = data.csdn?.length ?? 0;
-        const total = data.notes.length + data.repos.length + (data.articles?.length ?? 0) + csdnCount;
-        status.textContent = `索引就绪 · ${data.notes.length} 笔记 / ${data.repos.length} 仓库 / ${data.articles?.length ?? 0} 长文${csdnCount ? ` / ${csdnCount} 刷题` : ''} · 共 ${total} 条`;
-        return index;
-      })
-      .catch(() => {
-        status.textContent = '索引加载失败';
-        index = { notes: [], repos: [], articles: [], csdn: [] };
-        return index;
-      })
-      .finally(() => { loading = null; });
-    return loading;
+        indexReady = true;
+        return data;
+      });
+    const tracked = req.finally(() => {
+      if (loading === tracked) loading = null;
+    });
+    loading = tracked;
+    return tracked;
+  }
+
+  function setReadyStatus(data: any): void {
+    const notesLen = data.notes?.length ?? 0;
+    const reposLen = data.repos?.length ?? 0;
+    const articlesLen = data.articles?.length ?? 0;
+    const csdnCount = data.csdn?.length ?? 0;
+    const total = notesLen + reposLen + articlesLen + csdnCount;
+    status.textContent = `索引就绪 · ${notesLen} 笔记 / ${reposLen} 仓库 / ${articlesLen} 长文${csdnCount ? ` / ${csdnCount} 刷题` : ''} · 共 ${total} 条`;
+  }
+
+  async function load() {
+    if (indexReady && index) {
+      setReadyStatus(index);
+      return index;
+    }
+    status.textContent = '索引加载中…';
+    try {
+      const data = await fetchIndexData(false);
+      setReadyStatus(data);
+      return data;
+    } catch {
+      status.textContent = '索引加载失败';
+      return { notes: [], repos: [], articles: [], csdn: [] };
+    }
   }
 
   function metaOf(item: any): string {
@@ -214,6 +311,7 @@ const articles = getArticles();
     const q = input.value.trim();
     if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
     if (kind !== 'all') url.searchParams.set('kind', kind); else url.searchParams.delete('kind');
+    if (currentMode === 'classic') url.searchParams.delete('mode');
     history.replaceState(null, '', url.toString());
   }
 
@@ -241,10 +339,653 @@ const articles = getArticles();
     load().then(() => render());
   });
 
-  // 支持 /search/?q=...&kind=... 分享链接
+  // ---------- 翻湖：纯随机洗牌 + IntersectionObserver 分段翻石 ----------
+  const FLIP_ORDER_KEY = 'liyenia-flip-order-v1';
+  const FLIP_BATCH = 5;
+  const FLIP_KINDS = new Set(['note', 'repo', 'article', 'csdn']);
+  const FLIP_KIND_LABEL: Record<ExcerptKind, string> = {
+    note: '笔记试读',
+    repo: '仓库',
+    article: '长文',
+    csdn: '题解',
+  };
+
+  interface FlipItem {
+    kind: ExcerptKind;
+    sourceId: string;
+    sourceTitle: string;
+    sourceUrl: string;
+    sectionName: string;
+    quote: string;
+  }
+
+  const classicModeEl = document.getElementById('search-classic-mode') as HTMLElement;
+  const flipModeEl = document.getElementById('search-flip-mode') as HTMLElement;
+  const modeClassicBtn = document.getElementById('search-mode-classic') as HTMLButtonElement;
+  const modeFlipBtn = document.getElementById('search-mode-flip') as HTMLButtonElement;
+  const modeLiveEl = document.getElementById('search-mode-live') as HTMLElement;
+  const flipTitleEl = document.getElementById('flip-lake-title') as HTMLElement;
+  const poolCountEl = document.getElementById('flip-pool-count') as HTMLElement;
+  const poolSummaryEl = document.getElementById('flip-pool-summary') as HTMLElement;
+  const skipNoteEl = document.getElementById('flip-skip-note') as HTMLElement;
+  const progressTextEl = document.getElementById('flip-progress-text') as HTMLElement;
+  const skeletonEl = document.getElementById('flip-skeleton') as HTMLElement;
+  const errorBoxEl = document.getElementById('flip-error') as HTMLElement;
+  const errorTextEl = document.getElementById('flip-error-text') as HTMLElement;
+  const retryBtn = document.getElementById('flip-retry-btn') as HTMLButtonElement;
+  const streamEl = document.getElementById('flip-stream') as HTMLElement;
+  const endBoxEl = document.getElementById('flip-end') as HTMLElement;
+  const endLineEl = document.getElementById('flip-end-line') as HTMLElement;
+  const endSubEl = document.getElementById('flip-end-sub') as HTMLElement;
+  const reshuffleBtn = document.getElementById('flip-reshuffle-btn') as HTMLButtonElement;
+  const sentinelEl = document.getElementById('flip-sentinel') as HTMLElement;
+
+  let currentMode: 'classic' | 'flip' = 'classic';
+  let flipPool: FlipItem[] = [];
+  let flipReady = false;
+  let flipBooted = false;
+  let flipLoadingPromise: Promise<void> | null = null;
+  let cursor = 0; // 已从洗牌池放进 DOM 的数量（同步递增，天然防重复）
+  let slidCount = 0;
+  let keptCount = 0;
+  let flipObserver: IntersectionObserver | null = null;
+
+  // 纯文本清理：只剥离 Markdown 语法符号与话题标签噪声，不改写原文措辞。
+  function cleanInlineText(raw: unknown): string {
+    return String(raw ?? '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/(\*\*|__)(.*?)\1/g, '$2')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+      .replace(/[ \t\u00a0\u3000]+/g, ' ')
+      .replace(/[ \t]*\n[ \t]*/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  function splitClauses(text: string): string[] {
+    const out: string[] = [];
+    const re = /[^。！？\n]+[。！？]?/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const base = m[0]
+        .trim()
+        .replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '')
+        .replace(/^["'“”‘’\s]+/, '')
+        .replace(/^[-*+>·•\s]+/, '')
+        .replace(/^\d{1,2}[.、]\s*/, '')
+        .replace(/^｜+/, '')
+        .trim();
+      if (!base) continue;
+      const parts = base.length > 120 ? (base.match(/[^，；,;]+[，；,;]?/g) || [base]) : [base];
+      for (const part of parts) {
+        const t = part.replace(/[，,；;、\s]+$/, '').trim();
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }
+
+  function isQuoteNoise(s: string): boolean {
+    if (/^(关键词|标签|tags?)[:：]?$/i.test(s)) return true;
+    const tags = s.match(/#[^\s#]+/g) || [];
+    if (tags.length >= 2 || (/^#\S+/.test(s) && tags.length >= 1 && s.replace(/#[^\s#]+/g, '').trim().length < 8)) return true;
+    if ((s.match(/｜/g) || []).length >= 1 && !s.endsWith('。') && !/[，。]/.test(s)) return true;
+    if (/^【[^】]*】$/.test(s) || /^\d{1,2}[.、]【/.test(s)) return true;
+    if (/[:：]$/.test(s) && s.length <= 28) return true;
+    if (/^(拍下|交付形式|详情|发文件|宝子)/.test(s)) return true;
+    if (/^(本笔记仅用于|所有操作仅在|严禁)/.test(s)) return true;
+    if ((s.match(/ · /g) || []).length >= 2) return true; // 纯目录导航词串（如「快速开始 · 架构总览 · …」）
+    return false;
+  }
+
+  function truncateQuote(s: string): string {
+    if (s.length <= 110) return s;
+    const maxCut = 105;
+    const win = s.slice(0, maxCut + 1);
+    let cut = -1;
+    for (const ch of ['。', '！', '？', '；', '，', ',', '、', ' ']) {
+      const idx = win.lastIndexOf(ch);
+      if (idx >= 24) { cut = idx + 1; break; }
+    }
+    if (cut < 0) cut = maxCut;
+    return s.slice(0, cut).replace(/[，,、；;：:\s]+$/, '') + '…';
+  }
+
+  function pickQuoteFromText(text: string): string {
+    const usable = splitClauses(text).filter((s) => s.length >= 4 && !isQuoteNoise(s));
+    for (const [min, max] of [[20, 100], [12, 110], [12, Infinity], [4, Infinity]]) {
+      const hit = usable.find((s) => s.length >= min && s.length <= max);
+      if (hit) return truncateQuote(hit);
+    }
+    return '';
+  }
+
+  function extractItemQuote(item: any): string {
+    const primary = cleanInlineText(item.kind === 'article' || item.kind === 'csdn' ? item.summary : item.description);
+    if (primary) {
+      const q = pickQuoteFromText(primary);
+      if (q) return q;
+    }
+    const plain = cleanInlineText(item.plain);
+    if (plain) {
+      const q = pickQuoteFromText(plain);
+      if (q) return q;
+      const flat = plain.replace(/\n+/g, ' ').trim();
+      if (flat.length >= 4) return truncateQuote(flat);
+    }
+    return '';
+  }
+
+  function safeSourceIdFromUrl(url: string): string {
+    const segs = url.split('/').filter(Boolean);
+    return segs.length ? segs[segs.length - 1] : '';
+  }
+
+  function buildFlipPool(data: any): { items: FlipItem[]; removedSkipped: number; emptySkipped: number } {
+    const raw = [
+      ...(Array.isArray(data?.notes) ? data.notes : []),
+      ...(Array.isArray(data?.repos) ? data.repos : []),
+      ...(Array.isArray(data?.articles) ? data.articles : []),
+      ...(Array.isArray(data?.csdn) ? data.csdn : []),
+    ];
+    const items: FlipItem[] = [];
+    const seenUrls = new Set<string>();
+    let removedSkipped = 0;
+    let emptySkipped = 0;
+
+    for (const rawItem of raw) {
+      if (!rawItem || typeof rawItem !== 'object') { emptySkipped++; continue; }
+      if (rawItem.status === 'removed') { removedSkipped++; continue; }
+      const k = rawItem.kind;
+      const url = typeof rawItem.url === 'string' ? rawItem.url : '';
+      const title = typeof rawItem.title === 'string' ? rawItem.title.trim() : '';
+      const sourceId = safeSourceIdFromUrl(url);
+      if (!FLIP_KINDS.has(k) || !url.startsWith('/') || url.startsWith('//') || url.includes('\\') || /\s/.test(url) || !title || !sourceId) {
+        emptySkipped++;
+        continue;
+      }
+      if (seenUrls.has(url)) continue;
+      const quote = extractItemQuote(rawItem);
+      if (!quote || quote.length > 110) { emptySkipped++; continue; }
+      seenUrls.add(url);
+      items.push({
+        kind: k as ExcerptKind,
+        sourceId,
+        sourceTitle: title,
+        sourceUrl: url,
+        sectionName: String(rawItem.sectionName ?? '').trim() || '站内内容',
+        quote,
+      });
+    }
+    return { items, removedSkipped, emptySkipped };
+  }
+
+  // 标准 Fisher–Yates 洗牌：不参考标签、历史、热门度，纯随机。
+  function fisherYates<T>(list: T[]): T[] {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function writeStoredOrder(urls: string[]): void {
+    try {
+      sessionStorage.setItem(FLIP_ORDER_KEY, JSON.stringify(urls));
+    } catch {
+      // sessionStorage 不可用时翻湖仍正常翻，只是刷新后不沿用顺序。
+    }
+  }
+
+  function orderPoolForSession(pool: FlipItem[]): FlipItem[] {
+    const byUrl = new Map(pool.map((p) => [p.sourceUrl, p]));
+    try {
+      const raw = sessionStorage.getItem(FLIP_ORDER_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.every((u) => typeof u === 'string')) {
+          const seen = new Set<string>();
+          const restored: FlipItem[] = [];
+          for (const u of parsed) {
+            if (seen.has(u)) continue;
+            const item = byUrl.get(u);
+            if (!item) continue;
+            seen.add(u);
+            restored.push(item);
+          }
+          // 会话内同一份洗牌顺序：只有完整覆盖当前池子才复用，避免池子变化后漏牌。
+          if (restored.length === pool.length) return restored;
+        }
+      }
+    } catch {
+      // 忽略损坏的 sessionStorage 内容，走重新洗牌。
+    }
+    const fresh = fisherYates(pool);
+    writeStoredOrder(fresh.map((p) => p.sourceUrl));
+    return fresh;
+  }
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function countVisibleCards(): number {
+    return streamEl.querySelectorAll('.flip-card:not(.is-sliding-away)').length;
+  }
+
+  function updateProgressText(): void {
+    const visible = countVisibleCards();
+    progressTextEl.textContent = `在屏 ${visible} 块 · 滑走 ${slidCount} 块 · 留下 ${keptCount} 块`;
+  }
+
+  function updateEndBlock(): void {
+    const visible = countVisibleCards();
+    endLineEl.textContent = `这湖的石头翻完了。一共翻过 ${flipPool.length} 块`;
+    if (visible === 0) {
+      endSubEl.textContent = '眼前的石头都滑走了，留在湖里的只有风。想换个顺序就再洗一遍。';
+    } else {
+      endSubEl.textContent = `池子里 ${flipPool.length} 块都翻过了：留下的已收进摘句册，滑走的没有留下任何记录。`;
+    }
+    endBoxEl.hidden = false;
+  }
+
+  function finishPool(): void {
+    if (flipObserver) flipObserver.unobserve(sentinelEl);
+    sentinelEl.hidden = true;
+    updateEndBlock();
+    updateProgressText();
+  }
+
+  function prefersReducedMotion(): boolean {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch {
+      return false;
+    }
+  }
+
+  function afterCardRemoved(): void {
+    slidCount++;
+    updateProgressText();
+    const visible = countVisibleCards();
+    if (visible < 3 && cursor < flipPool.length && !flipModeEl.hidden) {
+      revealMore();
+    } else if (cursor >= flipPool.length) {
+      updateEndBlock();
+      updateProgressText();
+    }
+  }
+
+  function skipCard(card: HTMLElement, keepBtn: HTMLButtonElement, skipBtn: HTMLButtonElement): void {
+    if (card.classList.contains('is-sliding-away') || card.classList.contains('is-kept')) return;
+
+    // 键盘焦点若在被滑走的卡上，温和移交到下一张或上一张，不丢焦点也不滚屏。
+    if (card.contains(document.activeElement)) {
+      const prev = card.previousElementSibling as HTMLElement | null;
+      const next = card.nextElementSibling as HTMLElement | null;
+      const candidates = [next, prev].filter(Boolean) as HTMLElement[];
+      for (const sib of candidates) {
+        if (!sib.classList.contains('flip-card') || sib.classList.contains('is-sliding-away')) continue;
+        const targetBtn = sib.querySelector<HTMLButtonElement>('.flip-btn-keep:not(:disabled)')
+          || sib.querySelector<HTMLButtonElement>('.flip-btn-skip:not(:disabled)');
+        if (targetBtn) {
+          targetBtn.focus({ preventScroll: true });
+          break;
+        }
+      }
+    }
+
+    card.classList.add('is-sliding-away');
+    card.setAttribute('aria-hidden', 'true');
+    keepBtn.disabled = true;
+    skipBtn.disabled = true;
+
+    if (prefersReducedMotion()) {
+      card.remove();
+      afterCardRemoved();
+      return;
+    }
+
+    let removed = false;
+    let timer = 0;
+    const finishRemove = () => {
+      if (removed) return;
+      removed = true;
+      card.removeEventListener('transitionend', onTransitionEnd);
+      if (timer) window.clearTimeout(timer);
+      card.remove();
+      afterCardRemoved();
+    };
+    const onTransitionEnd = (ev: TransitionEvent) => {
+      if (ev.target === card && (ev.propertyName === 'opacity' || ev.propertyName === 'transform')) finishRemove();
+    };
+    card.addEventListener('transitionend', onTransitionEnd);
+    // transitionend 兜底：万一动画被后台标签页节流或未触发，也保证卡片一定移除。
+    timer = window.setTimeout(finishRemove, 260);
+  }
+
+  function keepCard(card: HTMLElement, item: FlipItem, keepBtn: HTMLButtonElement, skipBtn: HTMLButtonElement, statusEl: HTMLElement, keptTag: HTMLElement, quoteEl: HTMLElement): void {
+    if (card.classList.contains('is-kept')) return;
+    keepBtn.disabled = true;
+    statusEl.classList.remove('is-error');
+
+    let res: ReturnType<typeof addExcerpt>;
+    try {
+      res = addExcerpt({
+        kind: item.kind,
+        sourceId: item.sourceId,
+        sourceTitle: item.sourceTitle,
+        sourceUrl: item.sourceUrl,
+        quote: quoteEl.textContent ?? item.quote,
+      });
+    } catch {
+      keepBtn.disabled = false;
+      statusEl.classList.add('is-error');
+      statusEl.textContent = '写入时出错，这条没有保存，再试一次。';
+      statusEl.hidden = false;
+      return;
+    }
+
+    if (res.ok) {
+      card.classList.add('is-kept');
+      card.dataset.kept = '1';
+      keepBtn.textContent = '已留下';
+      skipBtn.hidden = true;
+      keptTag.hidden = false;
+      statusEl.replaceChildren();
+      statusEl.appendChild(el('span', 'flip-kept-seal', '留'));
+      statusEl.appendChild(el('span', undefined, '已收进摘句册'));
+      statusEl.appendChild(document.createTextNode(' '));
+      const link = el('a', 'flip-excerpts-link', '去摘句册看看 →');
+      link.href = '/excerpts/';
+      statusEl.appendChild(link);
+      statusEl.hidden = false;
+      keptCount++;
+      updateProgressText();
+    } else {
+      keepBtn.disabled = false;
+      statusEl.classList.add('is-error');
+      statusEl.textContent = res.message || '这条没留下，请再试一次。';
+      statusEl.hidden = false;
+    }
+  }
+
+  function createCard(item: FlipItem, stoneNo: number): HTMLElement {
+    const card = el('article', 'flip-card');
+    card.dataset.kind = item.kind;
+    card.dataset.url = item.sourceUrl;
+    card.dataset.quote = item.quote;
+    card.dataset.stone = String(stoneNo);
+
+    const top = el('div', 'flip-card-top');
+    const noSpan = el('span', 'flip-card-no', `石片 ${String(stoneNo).padStart(3, '0')}`);
+    noSpan.appendChild(el('span', 'flip-card-total', ` / ${flipPool.length}`));
+    const kindBadge = el('span', 'flip-card-kind', FLIP_KIND_LABEL[item.kind]);
+    const sectionSpan = el('span', 'flip-card-section', item.sectionName);
+    const spacer = el('span', 'flip-card-spacer');
+    spacer.setAttribute('aria-hidden', 'true');
+    const keptTag = el('span', 'flip-kept-tag', '已留下');
+    keptTag.hidden = true;
+    top.append(noSpan, kindBadge, sectionSpan, spacer, keptTag);
+
+    const quoteEl = el('p', 'flip-card-quote', item.quote);
+
+    const foot = el('div', 'flip-card-foot');
+    const sourceBox = el('div', 'flip-card-source');
+    const link = el('a', 'flip-card-link');
+    link.href = item.sourceUrl;
+    const displayTitle = item.kind === 'repo'
+      ? item.sourceTitle
+      : (item.sourceTitle.includes('《') ? item.sourceTitle : `《${item.sourceTitle}》`);
+    link.appendChild(el('span', 'flip-card-source-title', displayTitle));
+    link.appendChild(el('span', 'flip-card-source-cta', '去读这段出处 →'));
+    sourceBox.appendChild(link);
+
+    const actions = el('div', 'flip-card-actions');
+    const keepBtn = el('button', 'flip-btn flip-btn-keep', '留下');
+    keepBtn.type = 'button';
+    keepBtn.dataset.action = 'keep';
+    keepBtn.setAttribute('aria-label', `留下这句话到摘句册：${item.quote.slice(0, 30)}`);
+    const skipBtn = el('button', 'flip-btn flip-btn-skip', '滑走');
+    skipBtn.type = 'button';
+    skipBtn.dataset.action = 'skip';
+    skipBtn.setAttribute('aria-label', '滑走这张卡片，不保存');
+    actions.append(keepBtn, skipBtn);
+
+    foot.append(sourceBox, actions);
+    const statusEl = el('div', 'flip-card-status');
+    statusEl.setAttribute('role', 'status');
+    statusEl.hidden = true;
+
+    keepBtn.addEventListener('click', () => keepCard(card, item, keepBtn, skipBtn, statusEl, keptTag, quoteEl));
+    skipBtn.addEventListener('click', () => skipCard(card, keepBtn, skipBtn));
+
+    card.append(top, quoteEl, foot, statusEl);
+    return card;
+  }
+
+  // 同步递增游标 + 一次性同步 DOM 追加：IO 连续回调也不会 push 同一批两次。
+  function revealMore(): void {
+    if (!flipReady || flipModeEl.hidden) return;
+    if (cursor >= flipPool.length) {
+      finishPool();
+      return;
+    }
+    const start = cursor;
+    const end = Math.min(flipPool.length, start + FLIP_BATCH);
+    cursor = end;
+
+    const frag = document.createDocumentFragment();
+    for (let i = start; i < end; i++) {
+      frag.appendChild(createCard(flipPool[i], i + 1));
+    }
+    streamEl.appendChild(frag);
+
+    if (cursor >= flipPool.length) finishPool();
+    else {
+      endBoxEl.hidden = true;
+      sentinelEl.hidden = false;
+    }
+    updateProgressText();
+  }
+
+  function ensureFlipObserver(): void {
+    if (flipObserver || typeof IntersectionObserver === 'undefined') return;
+    flipObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        if (flipModeEl.hidden || !flipReady || cursor >= flipPool.length) continue;
+        revealMore();
+      }
+    }, { root: null, rootMargin: '200px 0px', threshold: 0 });
+  }
+
+  function observeSentinelFresh(): void {
+    if (!flipObserver || !flipReady) return;
+    if (cursor >= flipPool.length) {
+      flipObserver.unobserve(sentinelEl);
+      sentinelEl.hidden = true;
+      return;
+    }
+    sentinelEl.hidden = false;
+    flipObserver.unobserve(sentinelEl);
+    flipObserver.observe(sentinelEl);
+  }
+
+  async function startFlipLoad(forceNoStore = false): Promise<void> {
+    if (flipLoadingPromise) return flipLoadingPromise;
+    skeletonEl.hidden = false;
+    errorBoxEl.hidden = true;
+    endBoxEl.hidden = true;
+    if (!flipReady) {
+      poolCountEl.textContent = '·';
+      poolSummaryEl.textContent = '正在数池子里的石头…';
+      skipNoteEl.textContent = '';
+    }
+
+    const job = (async () => {
+      try {
+        const data = await fetchIndexData(forceNoStore);
+        const built = buildFlipPool(data);
+        if (!built.items.length) throw new Error('empty pool');
+
+        flipPool = orderPoolForSession(built.items);
+        cursor = 0;
+        slidCount = 0;
+        keptCount = 0;
+        flipReady = true;
+        flipBooted = true;
+
+        streamEl.replaceChildren();
+        poolCountEl.textContent = String(flipPool.length);
+        poolSummaryEl.textContent = `池子里有 ${flipPool.length} 条可翻的内容`;
+        const skippedParts: string[] = [];
+        if (built.removedSkipped > 0) skippedParts.push(`${built.removedSkipped} 条已下架`);
+        if (built.emptySkipped > 0) skippedParts.push(`${built.emptySkipped} 条无可用摘要`);
+        skipNoteEl.textContent = skippedParts.length ? `（未收入：${skippedParts.join('、')}）` : '';
+
+        skeletonEl.hidden = true;
+        errorBoxEl.hidden = true;
+        revealMore();
+        observeSentinelFresh();
+      } catch {
+        skeletonEl.hidden = true;
+        flipReady = false;
+        errorTextEl.textContent = forceNoStore
+          ? '重试还是没拉到索引。可以稍后再点「重试」，或切回「检索」手动搜。'
+          : '索引没拉上来，翻湖暂时打不开。检查一下网络，再点「重试」。';
+        errorBoxEl.hidden = false;
+        poolSummaryEl.textContent = '索引加载失败';
+      }
+    })();
+
+    flipLoadingPromise = job;
+    try {
+      await job;
+    } finally {
+      if (flipLoadingPromise === job) flipLoadingPromise = null;
+    }
+  }
+
+  function reshuffleFlip(): void {
+    if (!flipPool.length) {
+      startFlipLoad(true);
+      return;
+    }
+    // 「重新洗一遍」：重新 Fisher–Yates 并写入 sessionStorage，从头开始分段翻。
+    const reshuffled = fisherYates(flipPool);
+    flipPool = reshuffled;
+    writeStoredOrder(reshuffled.map((p) => p.sourceUrl));
+    cursor = 0;
+    slidCount = 0;
+    keptCount = 0;
+    flipReady = true;
+    streamEl.replaceChildren();
+    endBoxEl.hidden = true;
+    skeletonEl.hidden = true;
+    errorBoxEl.hidden = true;
+    ensureFlipObserver();
+
+    // 先瞬时滚回翻湖顶部（覆盖全局 html scroll-behavior: smooth），再铺首批 5 张并观察 sentinel，
+    // 避免长列表缩短与平滑滚动途中穿过 sentinel 触发额外批次。
+    if (!flipModeEl.hidden) {
+      const top = Math.max(0, flipModeEl.getBoundingClientRect().top + window.scrollY - 10);
+      const root = document.documentElement;
+      const prevBehavior = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      window.scrollTo(0, top);
+      root.style.scrollBehavior = prevBehavior;
+    }
+
+    revealMore();
+    observeSentinelFresh();
+  }
+
+  retryBtn.addEventListener('click', () => {
+    startFlipLoad(true);
+  });
+  reshuffleBtn.addEventListener('click', () => {
+    reshuffleFlip();
+  });
+
+  function applyMode(next: 'classic' | 'flip', opts: { updateUrl?: boolean; focus?: boolean } = {}): void {
+    const { updateUrl = true, focus = true } = opts;
+    currentMode = next;
+    const isFlip = next === 'flip';
+
+    classicModeEl.hidden = isFlip;
+    flipModeEl.hidden = !isFlip;
+
+    modeClassicBtn.setAttribute('aria-pressed', String(!isFlip));
+    modeClassicBtn.classList.toggle('is-on', !isFlip);
+    modeFlipBtn.setAttribute('aria-pressed', String(isFlip));
+    modeFlipBtn.classList.toggle('is-on', isFlip);
+
+    modeLiveEl.textContent = isFlip
+      ? '当前为翻湖模式：不用输入，往下翻就能随机看站内一句话。'
+      : '当前为检索模式：输入关键词筛选全站内容。';
+
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (isFlip) url.searchParams.set('mode', 'flip'); else url.searchParams.delete('mode');
+      history.replaceState(null, '', url.toString());
+    }
+
+    if (isFlip) {
+      ensureFlipObserver();
+      if (!flipBooted || !flipReady) {
+        startFlipLoad(false);
+      } else {
+        observeSentinelFresh();
+        if (countVisibleCards() < 3 && cursor < flipPool.length) revealMore();
+      }
+      if (focus) flipTitleEl.focus({ preventScroll: true });
+    } else if (focus) {
+      input.focus({ preventScroll: true });
+    }
+  }
+
+  modeClassicBtn.addEventListener('click', () => {
+    if (currentMode !== 'classic') applyMode('classic');
+  });
+  modeFlipBtn.addEventListener('click', () => {
+    if (currentMode !== 'flip') applyMode('flip');
+    else flipTitleEl.focus({ preventScroll: true });
+  });
+
+  window.addEventListener('popstate', () => {
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get('q');
+    input.value = qParam !== null ? qParam.slice(0, 300) : '';
+    kind = normalizeKind(params.get('kind'));
+    syncPressed();
+    if (params.get('mode') === 'flip') {
+      applyMode('flip', { updateUrl: false });
+    } else {
+      applyMode('classic', { updateUrl: false });
+      if (input.value.trim()) load().then(() => render());
+      else render();
+    }
+  });
+
+  // 支持 /search/?q=...&kind=... 分享链接；?mode=flip 直接进入翻湖。
   const initial = new URLSearchParams(window.location.search);
-  if (initial.get('q')) input.value = initial.get('q')!;
+  if (initial.get('q')) input.value = initial.get('q')!.slice(0, 300);
   if (initial.get('kind')) kind = normalizeKind(initial.get('kind'));
   syncPressed();
-  if (input.value.trim()) load().then(() => render());
+  if (initial.get('mode') === 'flip') {
+    applyMode('flip', { updateUrl: false });
+  } else {
+    applyMode('classic', { updateUrl: false, focus: false });
+    if (input.value.trim()) load().then(() => render());
+  }
 </script>
