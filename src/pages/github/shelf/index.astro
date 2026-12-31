@@ -1,0 +1,1081 @@
+---
+// src/pages/github/shelf/index.astro
+// 仓库陈列架 · 旧机器开机（静态路由 /github/shelf/，与动态 [name].astro 并存且静态优先）。
+// 42 台机器按语言分三排；点开一台，从它的 README 原文里取出真实命令逐字敲出来。
+// 不连接任何真实进程，README 没写输出就明确说明，绝不替它编一句运行结果。
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { allRepos } from '../../../data/github';
+import { getReadme } from '../../../data/readme';
+import {
+  SHELF_ROW_DEFS,
+  bucketForRepo,
+  extractReadmeBlocks,
+  summarizeMachineShelf,
+  summarizeRowLanguages,
+} from '../../../lib/machine-shelf';
+import '../../../styles/machine-shelf.css';
+
+const FEATURED_CODE_NAMES = new Set(['Cloud-1998', 'Code-Probe', 'GalleryMind', 'PeakPoint']);
+
+const machines = allRepos.map((repo) => {
+  const readme = getReadme(repo.name);
+  const hasReadme = Boolean(readme && readme.trim());
+  const blocks = hasReadme ? extractReadmeBlocks(readme) : [];
+  return {
+    repo,
+    readme,
+    hasReadme,
+    blocks,
+    bucket: bucketForRepo(repo.language),
+    descriptionDisplay: (repo.description ?? repo.shortDescription ?? '').replace(/—+/g, '·'),
+    excerpt: hasReadme ? (readme as string).slice(0, 600).replace(/—+/g, '·') : '',
+  };
+});
+
+// 排内按 star 数与名称陈列（真实 GitHub 元数据），全 42 台按三排顺序编统一流水号 M-01..M-42。
+let serialCounter = 0;
+const serialByName = new Map<string, number>();
+const rowsView = SHELF_ROW_DEFS.map((def) => {
+  const items = machines
+    .filter((m) => m.bucket === def.key)
+    .sort((a, b) => b.repo.stargazers_count - a.repo.stargazers_count || a.repo.name.localeCompare(b.repo.name));
+  for (const item of items) {
+    serialCounter += 1;
+    serialByName.set(item.repo.name, serialCounter);
+  }
+  const breakdown = summarizeRowLanguages(
+    items.map((m) => m.repo.language),
+    def.key === 'web' ? ['TypeScript', 'JavaScript', 'HTML', 'CSS', 'Astro'] : undefined,
+  );
+  return { def, items, breakdown };
+});
+
+const serialOf = (name: string) => `M-${String(serialByName.get(name) ?? 0).padStart(2, '0')}`;
+
+const summary = summarizeMachineShelf(
+  machines.map((m) => ({ readme: m.readme, blocks: m.blocks })),
+);
+
+// 客户端 JSON 数据岛：命令与输出全部来自构建期 extractReadmeBlocks 的真实结果。
+const clientMachines = machines.map((m) => ({
+  name: m.repo.name,
+  serial: serialOf(m.repo.name),
+  language: m.repo.language ?? '未标语言',
+  stars: m.repo.stargazers_count,
+  description: m.descriptionDisplay || '这个仓库还没有填写 description。',
+  hasReadme: m.hasReadme,
+  url: `/github/${m.repo.name}/`,
+  excerpt: m.excerpt,
+  blocks: m.blocks.map((b) => ({
+    id: b.id,
+    lang: b.lang,
+    contextTitle: b.contextTitle,
+    commands: b.commands,
+    output: b.output,
+    sourceKind: b.sourceKind,
+    entries: b.entries,
+    outputOrigin: b.outputOrigin,
+    ...(b.leadIn ? { leadIn: b.leadIn } : {}),
+  })),
+}));
+const clientDataJson = JSON.stringify({ machines: clientMachines, summary }).replace(/</g, '\\u003c');
+
+// 发条盘几何：阿基米德螺旋发条 + 12 齿外圈 + 刻度线，全部内联 SVG 纯几何。
+const spiralPath = (() => {
+  const cx = 54;
+  const cy = 54;
+  const turns = 3.25;
+  const steps = 180;
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2 - Math.PI / 2;
+    const r = 6 + t * 23;
+    const x = (cx + Math.cos(angle) * r).toFixed(2);
+    const y = (cy + Math.sin(angle) * r).toFixed(2);
+    pts.push(`${i === 0 ? 'M' : 'L'}${x} ${y}`);
+  }
+  return pts.join(' ');
+})();
+const gearTeeth = Array.from({ length: 12 }, (_, i) => i * 30);
+const dialTicks = Array.from({ length: 12 }, (_, i) => i * 30);
+---
+
+<BaseLayout
+  title="仓库陈列架 · 旧机器开机"
+  description="42 个仓库摆成三排旧机器，从 README 里取出真实命令，用发条终端逐字打给你看。"
+  current="github"
+  ogImage="/og/default.png"
+  accent="var(--jav)"
+  tint="var(--jav-l)"
+>
+  <div class="mshelf-page" id="mshelf-page">
+    <section class="mshelf-hero" aria-labelledby="mshelf-page-title">
+      <div class="mshelf-hero-grid">
+        <div>
+          <p class="mshelf-eyebrow">MACHINE SHELF / FORTY-TWO SECOND-HAND MACHINES</p>
+          <h1 class="mshelf-title" id="mshelf-page-title">旧机器陈列架</h1>
+          <p class="mshelf-title-sub">仓库陈列架 · 旧机器开机 · 按语言分三排上架</p>
+          <p class="mshelf-tagline">不真的开机。只把 README 里写过的命令，摇着发条打给你看。</p>
+          <p class="mshelf-intro">
+            这里把 {summary.totalRepos} 台机器按语言摆上三排旧货架，补上旗舰案例之外的完整仓库阵容。
+            点开任意一张机器铭牌，上紧发条后，终端会从它的 README 里取出真实命令逐字敲出来；
+            README 附了输出就照原文贴出，没附输出就直说没有，绝不替它编一句「运行成功」。
+          </p>
+          <div class="mshelf-hero-links">
+            <a href="#mshelf-row-py">去第一排 Python 机排 ↓</a>
+            <a href="/projects/">返回工具与旗舰案例 →</a>
+            <a href="/github/">按 6 方向看仓库表格 →</a>
+          </div>
+        </div>
+        <div class="mshelf-hero-art">
+          <svg viewBox="0 0 180 150" aria-hidden="true" focusable="false">
+            <rect x="14" y="22" width="152" height="104" fill="#ffffff" stroke="#42536a" stroke-width="2" />
+            <rect x="26" y="34" width="96" height="58" fill="#0d1e18" stroke="#1a2634" stroke-width="2" />
+            <path d="M36 50 H74 M36 62 H88 M36 74 H64" stroke="#bfe3cf" stroke-width="2" />
+            <circle cx="138" cy="62" r="16" fill="#faf0dc" stroke="#854f0b" stroke-width="2" />
+            <path d="M138 48 V76 M124 62 H152" stroke="#854f0b" stroke-width="1.5" />
+            <rect x="26" y="102" width="44" height="10" fill="#faf0dc" stroke="#854f0b" stroke-width="1.5" />
+            <rect x="78" y="102" width="30" height="10" fill="#f4f7fb" stroke="#42536a" stroke-width="1.5" />
+            <path d="M8 134 H172 M14 134 V144 M166 134 V144" stroke="#42536a" stroke-width="2" />
+          </svg>
+          <p class="mshelf-hero-art-caption">图样 / 铭牌机壳 + 发条盘 + 回放屏</p>
+        </div>
+      </div>
+
+      <div class="mshelf-metrics" aria-label="货架真实读数">
+        <div class="mshelf-metric">
+          <span class="mshelf-metric-num">{summary.totalRepos}</span>
+          <span class="mshelf-metric-label">机器总数（台）</span>
+        </div>
+        <div class="mshelf-metric">
+          <span class="mshelf-metric-num">{summary.withReadme}</span>
+          <span class="mshelf-metric-label">有 README 的台数</span>
+        </div>
+        <div class="mshelf-metric">
+          <span class="mshelf-metric-num">{summary.runnableMachines}</span>
+          <span class="mshelf-metric-label">可取出命令的台数</span>
+        </div>
+        <div class="mshelf-metric">
+          <span class="mshelf-metric-num">{summary.totalCommandBlocks}</span>
+          <span class="mshelf-metric-label">可演示命令段总数</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="mshelf-toolbar" aria-label="货架检索与快速跳排">
+      <div class="mshelf-toolbar-inner">
+        <div>
+          <label class="mshelf-search-label" for="mshelf-search">按名字或描述找机器</label>
+          <input
+            class="mshelf-search-input"
+            id="mshelf-search"
+            type="search"
+            placeholder="输入仓库名或描述关键词，例如 Code-Probe、Python…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p class="mshelf-filter-status" id="mshelf-filter-status" role="status" aria-live="polite">
+            显示全部 {summary.totalRepos} / {summary.totalRepos} 台机器
+          </p>
+        </div>
+        <div>
+          <span class="mshelf-row-jumps-label">三排快速跳转</span>
+          <nav class="mshelf-row-jumps" aria-label="三排机架锚点">
+            {rowsView.map(({ def, items }) => (
+              <a class="mshelf-jump" href={`#${def.anchorId}`}>
+                <span class="mshelf-jump-code">{def.code}</span>
+                <span class="mshelf-jump-title">{def.title}</span>
+                <span class="mshelf-jump-count">{items.length} 台</span>
+              </a>
+            ))}
+          </nav>
+        </div>
+      </div>
+    </section>
+
+    <div id="mshelf-rows">
+      {rowsView.map(({ def, items, breakdown }) => (
+        <section class="mshelf-row" id={def.anchorId} aria-labelledby={`${def.anchorId}-title`} data-row-key={def.key}>
+          <header class="mshelf-row-head">
+            <span class="mshelf-row-code">{def.code}</span>
+            <div class="mshelf-row-heading">
+              <h2 class="mshelf-row-title" id={`${def.anchorId}-title`}>{def.title}</h2>
+              <p class="mshelf-row-breakdown">{breakdown} · 排内按 star 数与名称陈列</p>
+            </div>
+            <span class="mshelf-row-count">本排 {items.length} 台</span>
+          </header>
+          <div class="mshelf-rack">
+            <div class="mshelf-grid">
+              {items.map((m) => {
+                const r = m.repo;
+                const serial = serialOf(r.name);
+                const langLabel = r.language ?? '未标语言';
+                const statusText = m.blocks.length > 0
+                  ? `可演示 ${m.blocks.length} 段命令`
+                  : m.hasReadme
+                    ? 'README 无命令块'
+                    : 'README 未收录';
+                const showCodeTag = FEATURED_CODE_NAMES.has(r.name) && m.blocks.length > 0;
+                return (
+                  <article
+                    class="mshelf-slot"
+                    id={`mshelf-slot-${r.name}`}
+                    data-machine={r.name}
+                    data-search={`${r.name} ${r.description ?? ''}`.toLowerCase()}
+                  >
+                    <button
+                      type="button"
+                      class="mshelf-card"
+                      data-machine-name={r.name}
+                      data-serial={serial}
+                      data-segments={m.blocks.length}
+                      aria-haspopup="dialog"
+                      title={`${r.name}：点开摇发条演示 README 命令`}
+                    >
+                      <span class="mshelf-card-rivetbar" aria-hidden="true">
+                        <span class="mshelf-rivet-left">
+                          <span class="mshelf-screw"></span>
+                          <span class="mshelf-serial">{serial}</span>
+                        </span>
+                        <span class="mshelf-rivet-right">
+                          <span>STANDBY</span>
+                          <span class="mshelf-screw"></span>
+                        </span>
+                      </span>
+                      <span class="mshelf-card-body">
+                        <span class="mshelf-card-name" title={r.name}>{r.name}</span>
+                        <span class="mshelf-card-tags">
+                          <span class="mshelf-chip">{langLabel}</span>
+                          {showCodeTag && <span class="mshelf-chip mshelf-chip-code">有 README 代码</span>}
+                        </span>
+                        <span class="mshelf-card-statusline">
+                          <span class="mshelf-led" aria-hidden="true"></span>
+                          <span class={`mshelf-card-status${m.blocks.length > 0 ? '' : ' is-muted'}`}>{statusText}</span>
+                        </span>
+                        <span class="mshelf-card-go">点开摇发条 →</span>
+                      </span>
+                    </button>
+                    <div class="mshelf-card-foot">
+                      <a class="mshelf-detail-link" href={`/github/${r.name}/`}>仓库页 ↗</a>
+                      <span class="mshelf-card-star" title="GitHub star 数">★ {r.stargazers_count}</span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <div class="mshelf-shelf-beam" aria-hidden="true"></div>
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <div class="mshelf-empty" id="mshelf-empty" hidden>
+      <div class="mshelf-empty-mark" aria-hidden="true">[ 0 ]</div>
+      <h2 class="mshelf-empty-title">这一层货架暂时是空的</h2>
+      <p class="mshelf-empty-text" id="mshelf-empty-text">没有找到匹配这个名字或描述关键词的机器。换个关键词，或清空搜索看全部机器。</p>
+      <button type="button" class="mshelf-btn-plain" id="mshelf-clear-search">清空搜索</button>
+    </div>
+
+    <p class="mshelf-footnote">
+      说明：陈列架只做 README 回放，不克隆、不安装、不执行任何代码。命令的「$」提示符由屏幕补上；多行「\」续接命令在屏幕上连成一行显示，字词保持 README 原文。下方「仓库页」链接可阅读每台机器的完整 README。
+    </p>
+  </div>
+
+  <!-- 发条终端模态 -->
+  <div class="mshelf-modal" id="mshelf-modal" role="dialog" aria-modal="true" aria-labelledby="mshelf-modal-title" hidden>
+    <div class="mshelf-backdrop" id="mshelf-backdrop" data-mshelf-close aria-hidden="true"></div>
+    <div class="mshelf-dialog">
+      <div class="mshelf-modal-bar">
+        <span class="mshelf-modal-bar-tag" id="mshelf-modal-serial">M-01</span>
+        <h2 class="mshelf-modal-title" id="mshelf-modal-title">机器</h2>
+        <span class="mshelf-modal-sub">WIND-UP TERMINAL · 发条回放</span>
+        <button type="button" class="mshelf-close" id="mshelf-close" aria-label="关闭发条终端">
+          关闭<kbd aria-hidden="true">ESC</kbd>
+        </button>
+        <p class="mshelf-sr-only" id="mshelf-live-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="mshelf-modal-body" id="mshelf-modal-body">
+        <aside class="mshelf-left" aria-label="机器铭牌与发条控制">
+          <div class="mshelf-nameplate">
+            <div class="mshelf-np-no" id="mshelf-np-no">NAMEPLATE / M-01</div>
+            <div class="mshelf-np-name" id="mshelf-np-name"></div>
+            <div class="mshelf-np-meta" id="mshelf-np-meta"></div>
+            <p class="mshelf-np-desc" id="mshelf-np-desc"></p>
+          </div>
+
+          <div class="mshelf-seg-group" id="mshelf-seg-group" hidden>
+            <span class="mshelf-group-label" id="mshelf-seg-label">README 命令段</span>
+            <div class="mshelf-seg-list" id="mshelf-seg-list" role="group" aria-labelledby="mshelf-seg-label"></div>
+          </div>
+
+          <div class="mshelf-spring-box" id="mshelf-spring-box" hidden>
+            <div class="mshelf-spring-top">
+              <svg class="mshelf-spring-svg" viewBox="0 0 108 108" aria-hidden="true" focusable="false">
+                <rect x="2" y="2" width="104" height="104" fill="#f4f7fb" stroke="#b9c7d9" />
+                <circle cx="54" cy="54" r="47" fill="#ffffff" stroke="#42536a" stroke-width="1.5" />
+                {dialTicks.map((deg) => (
+                  <line x1="54" y1="9" x2="54" y2="13" stroke="#42536a" stroke-width="1.2" transform={`rotate(${deg} 54 54)`} />
+                ))}
+                <g id="mshelf-gear-rotor" transform="rotate(0 54 54)">
+                  {gearTeeth.map((deg) => (
+                    <rect x="51.5" y="13" width="5" height="8" fill="#d6dfeb" stroke="#42536a" stroke-width="1" transform={`rotate(${deg} 54 54)`} />
+                  ))}
+                  <circle cx="54" cy="54" r="33" fill="#fbfdff" stroke="#42536a" stroke-width="1.2" />
+                  <path d={spiralPath} fill="none" stroke="#854f0b" stroke-width="2" />
+                </g>
+                <g id="mshelf-key-rotor" transform="rotate(0 54 54)">
+                  <rect x="39" y="46" width="30" height="16" fill="#faf0dc" stroke="#854f0b" stroke-width="2" />
+                  <rect x="48" y="50" width="12" height="8" fill="#ffffff" stroke="#854f0b" stroke-width="1.2" />
+                  <rect x="52" y="40" width="4" height="28" fill="#854f0b" />
+                </g>
+                <circle cx="54" cy="54" r="3.5" fill="#854f0b" />
+              </svg>
+              <div class="mshelf-spring-info">
+                <div class="mshelf-spring-kicker">SPRING / 发条上紧度</div>
+                <div
+                  class="mshelf-charge-cells"
+                  id="mshelf-charge-cells"
+                  role="progressbar"
+                  aria-label="发条上紧进度"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                >
+                  {Array.from({ length: 8 }, () => <span class="mshelf-charge-cell"></span>)}
+                </div>
+                <span class="mshelf-charge-text" id="mshelf-charge-text">发条 0%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mshelf-controls" id="mshelf-controls" hidden>
+            <button type="button" class="mshelf-run-btn" id="mshelf-run">执行</button>
+            <div class="mshelf-sub-controls" id="mshelf-sub-controls">
+              <button type="button" class="mshelf-sub-btn" id="mshelf-finish">立刻打完</button>
+              <button type="button" class="mshelf-sub-btn" id="mshelf-replay">重打一遍</button>
+            </div>
+            <p class="mshelf-controls-note">发条节拍：约 22ms / 字符 · 命令之间停顿 220ms · 只回放不运行</p>
+          </div>
+
+          <div class="mshelf-no-cmd" id="mshelf-no-cmd" hidden>
+            <h3 class="mshelf-no-cmd-title">这台机器摇不出命令</h3>
+            <p class="mshelf-no-cmd-text" id="mshelf-no-cmd-text"></p>
+            <pre class="mshelf-raw-excerpt" id="mshelf-raw-excerpt"></pre>
+            <a class="mshelf-readme-link" id="mshelf-no-cmd-link" href="/github/">去读它的 README →</a>
+          </div>
+        </aside>
+
+        <div class="mshelf-right">
+          <div class="mshelf-terminal-shell">
+            <div class="mshelf-term-bar">
+              <div class="mshelf-term-bar-left">
+                <span class="mshelf-term-bar-title">TTY-01 · README PLAYBACK</span>
+                <span class="mshelf-term-bar-sub">命令与输出均摘自 README · 非真实运行</span>
+              </div>
+              <div class="mshelf-term-status-wrap" id="mshelf-term-status-wrap">
+                <span class="mshelf-term-led" aria-hidden="true"></span>
+                <span class="mshelf-term-status" id="mshelf-term-status">待机</span>
+              </div>
+            </div>
+            <div class="mshelf-terminal-out" id="mshelf-terminal-out" aria-live="off"></div>
+          </div>
+          <p class="mshelf-term-caption" id="mshelf-term-caption"></p>
+          <p class="mshelf-term-explain" id="mshelf-term-explain"></p>
+        </div>
+      </div>
+
+      <div class="mshelf-source-bar">
+        <span class="mshelf-source-text" id="mshelf-source-text"></span>
+        <a class="mshelf-source-link" id="mshelf-source-link" href="/github/">查看完整 README →</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" id="mshelf-data" is:inline set:html={clientDataJson}></script>
+
+  <script>
+    interface ClientEntry {
+      kind: 'command' | 'comment';
+      text: string;
+      commandIndex?: number;
+    }
+    interface ClientBlock {
+      id: string;
+      lang: string;
+      contextTitle: string;
+      commands: string[];
+      comments?: string[];
+      output: string[];
+      sourceKind: 'bash' | 'console' | 'text-output';
+      entries: ClientEntry[];
+      outputOrigin: 'inline-console' | 'next-block' | null;
+      leadIn?: string;
+    }
+    interface ClientMachine {
+      name: string;
+      serial: string;
+      language: string;
+      stars: number;
+      description: string;
+      hasReadme: boolean;
+      url: string;
+      excerpt: string;
+      blocks: ClientBlock[];
+    }
+    interface ShelfClientPayload {
+      machines: ClientMachine[];
+      summary: { totalRepos: number; withReadme: number; runnableMachines: number; totalCommandBlocks: number };
+    }
+
+    const CHAR_MS = 22;
+    const CMD_PAUSE_MS = 220;
+    const COMMENT_PAUSE_MS = 45;
+
+    function initMachineShelf(): void {
+      const globalScope = window as unknown as { __mshelfInit?: boolean };
+      if (globalScope.__mshelfInit) return;
+      globalScope.__mshelfInit = true;
+
+      const dataEl = document.getElementById('mshelf-data');
+      if (!dataEl || !dataEl.textContent) return;
+      let payload: ShelfClientPayload;
+      try {
+        payload = JSON.parse(dataEl.textContent) as ShelfClientPayload;
+      } catch {
+        return;
+      }
+
+      const machineMap = new Map<string, ClientMachine>(payload.machines.map((m) => [m.name, m]));
+
+      const searchInput = document.getElementById('mshelf-search') as HTMLInputElement | null;
+      const filterStatus = document.getElementById('mshelf-filter-status');
+      const emptyEl = document.getElementById('mshelf-empty');
+      const emptyTextEl = document.getElementById('mshelf-empty-text');
+      const clearSearchBtn = document.getElementById('mshelf-clear-search');
+      const slotEls = Array.from(document.querySelectorAll<HTMLElement>('.mshelf-slot[data-machine]'));
+      const rowEls = Array.from(document.querySelectorAll<HTMLElement>('.mshelf-row[data-row-key]'));
+      const cardBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.mshelf-card[data-machine-name]'));
+      const totalMachines = payload.summary.totalRepos;
+
+      // ===== 搜索过滤 =====
+      function applyFilter(): void {
+        if (!searchInput || !filterStatus || !emptyEl) return;
+        const rawQuery = searchInput.value.trim();
+        const q = rawQuery.toLowerCase();
+        let visible = 0;
+        for (const slot of slotEls) {
+          const hay = slot.dataset.search || '';
+          const match = !q || hay.includes(q);
+          slot.hidden = !match;
+          if (match) visible++;
+        }
+        for (const row of rowEls) {
+          const anyVisible = Array.from(row.querySelectorAll<HTMLElement>('.mshelf-slot')).some((s) => !s.hidden);
+          row.hidden = Boolean(q) && !anyVisible;
+        }
+        emptyEl.hidden = visible !== 0;
+        if (q) {
+          filterStatus.textContent = `搜索「${rawQuery}」：匹配 ${visible} / ${totalMachines} 台机器`;
+          if (emptyTextEl) {
+            emptyTextEl.textContent = `没有找到名字或描述包含「${rawQuery}」的机器。换个关键词，或者清空搜索看全部 ${totalMachines} 台。`;
+          }
+        } else {
+          filterStatus.textContent = `显示全部 ${totalMachines} / ${totalMachines} 台机器`;
+        }
+      }
+
+      searchInput?.addEventListener('input', applyFilter);
+      searchInput?.addEventListener('search', applyFilter);
+      clearSearchBtn?.addEventListener('click', () => {
+        if (searchInput) {
+          searchInput.value = '';
+          applyFilter();
+          searchInput.focus();
+        }
+      });
+
+      // ===== 模态 DOM 引用 =====
+      const modal = document.getElementById('mshelf-modal');
+      const backdrop = document.getElementById('mshelf-backdrop');
+      const closeBtn = document.getElementById('mshelf-close');
+      const modalSerial = document.getElementById('mshelf-modal-serial');
+      const modalTitle = document.getElementById('mshelf-modal-title');
+      const liveStatus = document.getElementById('mshelf-live-status');
+
+      const npNo = document.getElementById('mshelf-np-no');
+      const npName = document.getElementById('mshelf-np-name');
+      const npMeta = document.getElementById('mshelf-np-meta');
+      const npDesc = document.getElementById('mshelf-np-desc');
+
+      const segGroup = document.getElementById('mshelf-seg-group');
+      const segList = document.getElementById('mshelf-seg-list');
+      const springBox = document.getElementById('mshelf-spring-box');
+      const gearRotor = document.getElementById('mshelf-gear-rotor');
+      const keyRotor = document.getElementById('mshelf-key-rotor');
+      const chargeCellsWrap = document.getElementById('mshelf-charge-cells');
+      const chargeCells = Array.from(document.querySelectorAll<HTMLElement>('.mshelf-charge-cell'));
+      const chargeText = document.getElementById('mshelf-charge-text');
+
+      const controls = document.getElementById('mshelf-controls');
+      const runBtn = document.getElementById('mshelf-run') as HTMLButtonElement | null;
+      const finishBtn = document.getElementById('mshelf-finish') as HTMLButtonElement | null;
+      const replayBtn = document.getElementById('mshelf-replay') as HTMLButtonElement | null;
+
+      const noCmdEl = document.getElementById('mshelf-no-cmd');
+      const noCmdText = document.getElementById('mshelf-no-cmd-text');
+      const rawExcerpt = document.getElementById('mshelf-raw-excerpt');
+      const noCmdLink = document.getElementById('mshelf-no-cmd-link') as HTMLAnchorElement | null;
+
+      const termStatusWrap = document.getElementById('mshelf-term-status-wrap');
+      const termStatus = document.getElementById('mshelf-term-status');
+      const termOut = document.getElementById('mshelf-terminal-out');
+      const termCaption = document.getElementById('mshelf-term-caption');
+      const termExplain = document.getElementById('mshelf-term-explain');
+      const sourceText = document.getElementById('mshelf-source-text');
+      const sourceLink = document.getElementById('mshelf-source-link') as HTMLAnchorElement | null;
+
+      if (!modal || !termOut || !runBtn) return;
+
+      const reduceMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      // ===== 打字状态机（单 timer + 递增 sessionId 守卫） =====
+      type PlayState = 'idle' | 'typing' | 'paused' | 'done';
+      let timerId: number | null = null;
+      let typeSessionId = 0;
+      let currentMachine: ClientMachine | null = null;
+      let currentBlockIdx = 0;
+      let playState: PlayState = 'idle';
+      let entryIdx = 0;
+      let charIdx = 0;
+      let currentCmdSpan: HTMLElement | null = null;
+      let lastFocusEl: HTMLElement | null = null;
+      let activeSlotEl: HTMLElement | null = null;
+
+      function stopTimerAndInvalidate(): void {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        typeSessionId += 1;
+      }
+
+      function clearTerminal(): void {
+        while (termOut.firstChild) termOut.removeChild(termOut.firstChild);
+      }
+
+      function scrollTerminalBottom(): void {
+        termOut.scrollTop = termOut.scrollHeight;
+      }
+
+      function setTermStatus(mode: 'idle' | 'typing' | 'done', text: string): void {
+        if (termStatus) termStatus.textContent = text;
+        if (termStatusWrap) {
+          termStatusWrap.classList.toggle('is-typing', mode === 'typing');
+          termStatusWrap.classList.toggle('is-done', mode === 'done');
+        }
+      }
+
+      function updateSpring(progress: number): void {
+        const p = Math.max(0, Math.min(1, progress));
+        const pct = Math.round(p * 100);
+        if (!reduceMotionMq.matches) {
+          const deg = Math.round(p * 360);
+          gearRotor?.setAttribute('transform', `rotate(${deg} 54 54)`);
+          keyRotor?.setAttribute('transform', `rotate(${-deg} 54 54)`);
+        } else {
+          gearRotor?.setAttribute('transform', 'rotate(0 54 54)');
+          keyRotor?.setAttribute('transform', 'rotate(0 54 54)');
+        }
+        chargeCells.forEach((cell, idx) => {
+          cell.classList.toggle('is-on', p > 0 && p * 8 >= idx + 1 - 1e-6);
+        });
+        if (chargeText) chargeText.textContent = `发条 ${pct}%`;
+        chargeCellsWrap?.setAttribute('aria-valuenow', String(pct));
+      }
+
+      function commandCharsBefore(block: ClientBlock, targetEntryIdx: number): number {
+        let sum = 0;
+        for (let i = 0; i < targetEntryIdx && i < block.entries.length; i++) {
+          const e = block.entries[i];
+          if (e.kind === 'command') sum += e.text.length;
+        }
+        return sum;
+      }
+
+      function totalBlockChars(block: ClientBlock): number {
+        return block.commands.reduce((acc, c) => acc + c.length, 0);
+      }
+
+      function appendCommentRow(text: string): void {
+        const div = document.createElement('div');
+        div.className = 'mshelf-term-comment';
+        div.textContent = text.replace(/—+/g, '·');
+        termOut.appendChild(div);
+      }
+
+      function appendCommandRow(): HTMLElement {
+        const row = document.createElement('div');
+        row.className = 'mshelf-term-cmd';
+        const prompt = document.createElement('span');
+        prompt.className = 'mshelf-prompt';
+        prompt.textContent = '$ ';
+        const cmdText = document.createElement('span');
+        cmdText.className = 'mshelf-cmd-text';
+        row.appendChild(prompt);
+        row.appendChild(cmdText);
+        termOut.appendChild(row);
+        return cmdText;
+      }
+
+      function appendOutputSection(block: ClientBlock): void {
+        const note = document.createElement('div');
+        note.className = 'mshelf-term-note';
+        if (block.output.length > 0) {
+          note.textContent = block.outputOrigin === 'next-block'
+            ? '[以下为紧随命令块的 README 原文文本块]'
+            : '[以下为 README 原文中的输出]';
+          termOut.appendChild(note);
+          for (const line of block.output) {
+            const out = document.createElement('span');
+            out.className = 'mshelf-term-output';
+            out.textContent = line + '\n';
+            termOut.appendChild(out);
+          }
+          if (termCaption) {
+            termCaption.textContent = '↑ 屏幕末段为 README 附带的输出原文，不是本次真实运行产生的结果';
+          }
+        } else {
+          note.textContent = '[README 未附这段命令的输出，只演示命令本身]';
+          termOut.appendChild(note);
+          if (termCaption) {
+            termCaption.textContent = '↑ README 未附这段命令的输出，所以屏幕只回放命令，不补写运行结果';
+          }
+        }
+      }
+
+      function renderStandby(block: ClientBlock): void {
+        clearTerminal();
+        currentCmdSpan = null;
+        const standby = document.createElement('div');
+        standby.className = 'mshelf-term-standby';
+        standby.textContent = `[已装入段 ${currentBlockIdx + 1} · 共 ${block.commands.length} 条命令 · 点左侧「执行」摇发条逐字敲入]`;
+        termOut.appendChild(standby);
+        if (termCaption) termCaption.textContent = '待机中：终端尚未敲入字符，不会执行任何真实进程。';
+        termOut.scrollTop = 0;
+      }
+
+      function updateSourceBar(machine: ClientMachine, block: ClientBlock | null): void {
+        if (sourceText) {
+          sourceText.textContent = block
+            ? `这段命令摘自 ${machine.name} README${block.contextTitle ? ` · ${block.contextTitle}` : ''}`
+            : `${machine.name} · ${machine.hasReadme ? 'README 原文摘录' : 'README 未收录'}`;
+        }
+        if (sourceLink) {
+          sourceLink.href = machine.url;
+          sourceLink.textContent = machine.hasReadme ? '查看完整 README →' : '打开仓库档案 →';
+        }
+      }
+
+      function finishRun(): void {
+        if (!currentMachine) return;
+        const block = currentMachine.blocks[currentBlockIdx];
+        if (!block) return;
+        stopTimerAndInvalidate();
+        playState = 'done';
+
+        // 终态统一按 block 数据一次性精确渲染，确保命令与 commands 逐字相等
+        clearTerminal();
+        currentCmdSpan = null;
+        for (const entry of block.entries) {
+          if (entry.kind === 'comment') {
+            appendCommentRow(entry.text);
+          } else {
+            const span = appendCommandRow();
+            span.textContent = entry.text;
+          }
+        }
+        appendOutputSection(block);
+        scrollTerminalBottom();
+
+        setTermStatus('done', '演示完毕');
+        if (runBtn) {
+          runBtn.textContent = '执行';
+          runBtn.setAttribute('title', '再次执行这段命令');
+        }
+        updateSpring(1);
+        activeSlotEl?.classList.remove('is-demoing');
+        activeSlotEl?.classList.add('is-demo-done');
+        if (liveStatus) {
+          liveStatus.textContent = `${currentMachine.name} 第 ${currentBlockIdx + 1} 段演示完毕，共 ${block.commands.length} 条命令`;
+        }
+      }
+
+      function scheduleNext(delayMs: number, mySession: number): void {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        timerId = window.setTimeout(() => {
+          timerId = null;
+          if (mySession !== typeSessionId || playState !== 'typing' || modal.hidden) return;
+          tick(mySession);
+        }, delayMs);
+      }
+
+      function tick(mySession: number): void {
+        if (mySession !== typeSessionId || playState !== 'typing' || modal.hidden || !currentMachine) return;
+        const block = currentMachine.blocks[currentBlockIdx];
+        if (!block || entryIdx >= block.entries.length) {
+          finishRun();
+          return;
+        }
+
+        const entry = block.entries[entryIdx];
+        if (entry.kind === 'comment') {
+          if (currentCmdSpan) currentCmdSpan.classList.remove('is-typing');
+          appendCommentRow(entry.text);
+          entryIdx += 1;
+          charIdx = 0;
+          scrollTerminalBottom();
+          const totalChars = Math.max(1, totalBlockChars(block));
+          updateSpring(commandCharsBefore(block, entryIdx) / totalChars);
+          scheduleNext(COMMENT_PAUSE_MS, mySession);
+          return;
+        }
+
+        if (!currentCmdSpan) {
+          currentCmdSpan = appendCommandRow();
+          currentCmdSpan.classList.add('is-typing');
+          charIdx = 0;
+        }
+        charIdx += 1;
+        currentCmdSpan.textContent = entry.text.slice(0, charIdx);
+        scrollTerminalBottom();
+
+        const totalChars = Math.max(1, totalBlockChars(block));
+        const doneChars = commandCharsBefore(block, entryIdx) + charIdx;
+        updateSpring(doneChars / totalChars);
+
+        if (charIdx >= entry.text.length) {
+          currentCmdSpan.classList.remove('is-typing');
+          currentCmdSpan = null;
+          entryIdx += 1;
+          charIdx = 0;
+          if (entryIdx >= block.entries.length) {
+            finishRun();
+            return;
+          }
+          scheduleNext(CMD_PAUSE_MS, mySession);
+        } else {
+          scheduleNext(CHAR_MS, mySession);
+        }
+      }
+
+      function startRun(): void {
+        if (!currentMachine) return;
+        const block = currentMachine.blocks[currentBlockIdx];
+        if (!block || block.commands.length === 0) return;
+        stopTimerAndInvalidate();
+        clearTerminal();
+        playState = 'typing';
+        entryIdx = 0;
+        charIdx = 0;
+        currentCmdSpan = null;
+        updateSpring(0);
+        setTermStatus('typing', '正在逐字敲入…');
+        runBtn.textContent = '暂停打字';
+        runBtn.setAttribute('title', '暂停逐字打字');
+        activeSlotEl?.classList.remove('is-demo-done');
+        activeSlotEl?.classList.add('is-demoing');
+        if (termCaption) termCaption.textContent = '正在从 README 逐字敲入命令原文；点「暂停打字」可停下发条，点「立刻打完」直接放完。';
+        if (liveStatus) {
+          liveStatus.textContent = `开始演示 ${currentMachine.name} 第 ${currentBlockIdx + 1} 段，共 ${block.commands.length} 条命令`;
+        }
+        scheduleNext(CHAR_MS, typeSessionId);
+      }
+
+      function pauseRun(): void {
+        if (playState !== 'typing') return;
+        stopTimerAndInvalidate();
+        playState = 'paused';
+        currentCmdSpan?.classList.remove('is-typing');
+        activeSlotEl?.classList.remove('is-demoing');
+        runBtn.textContent = '继续打字';
+        runBtn.setAttribute('title', '继续逐字打字');
+        setTermStatus('idle', '已暂停');
+        if (termCaption) termCaption.textContent = '发条已停住：当前进度保留，点「继续打字」接着逐字敲入。';
+        if (liveStatus) liveStatus.textContent = '已暂停打字';
+      }
+
+      function resumeRun(): void {
+        if (playState !== 'paused') return;
+        playState = 'typing';
+        runBtn.textContent = '暂停打字';
+        runBtn.setAttribute('title', '暂停逐字打字');
+        currentCmdSpan?.classList.add('is-typing');
+        activeSlotEl?.classList.add('is-demoing');
+        setTermStatus('typing', '正在逐字敲入…');
+        if (liveStatus) liveStatus.textContent = '继续逐字打字';
+        scheduleNext(CHAR_MS, typeSessionId);
+      }
+
+      function selectBlock(idx: number, moveFocusToRun = false): void {
+        if (!currentMachine) return;
+        const block = currentMachine.blocks[idx];
+        if (!block) return;
+        stopTimerAndInvalidate();
+        currentBlockIdx = idx;
+        playState = 'idle';
+        entryIdx = 0;
+        charIdx = 0;
+        currentCmdSpan = null;
+
+        const segBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#mshelf-seg-list .mshelf-seg-btn'));
+        segBtns.forEach((btn, i) => {
+          btn.setAttribute('aria-pressed', i === idx ? 'true' : 'false');
+        });
+
+        setTermStatus('idle', '待机');
+        runBtn.textContent = '执行';
+        runBtn.setAttribute('title', '执行这段 README 命令');
+        activeSlotEl?.classList.remove('is-demoing', 'is-demo-done');
+        updateSpring(0);
+        renderStandby(block);
+        updateSourceBar(currentMachine, block);
+
+        if (termExplain) {
+          const parts = [
+            `当前为第 ${idx + 1} 段 / 共 ${currentMachine.blocks.length} 段`,
+            `语言标签 ${block.lang || '未标'}`,
+          ];
+          if (block.leadIn) parts.push(`引导语：${block.leadIn}`);
+          parts.push(`含 ${block.commands.length} 条命令`);
+          termExplain.textContent = parts.join(' · ');
+        }
+        if (moveFocusToRun) runBtn.focus();
+      }
+
+      function shortLabel(text: string, max: number): string {
+        const clean = text.trim();
+        return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+      }
+
+      function buildSegmentButtons(machine: ClientMachine): void {
+        if (!segList || !segGroup) return;
+        while (segList.firstChild) segList.removeChild(segList.firstChild);
+        if (machine.blocks.length <= 1) {
+          segGroup.hidden = true;
+          return;
+        }
+        segGroup.hidden = false;
+        const labelEl = document.getElementById('mshelf-seg-label');
+        if (labelEl) labelEl.textContent = `README 命令段（共 ${machine.blocks.length} 段）`;
+
+        const titleCounts = new Map<string, number>();
+        for (const b of machine.blocks) {
+          titleCounts.set(b.contextTitle, (titleCounts.get(b.contextTitle) ?? 0) + 1);
+        }
+
+        machine.blocks.forEach((block, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mshelf-seg-btn';
+          btn.setAttribute('aria-pressed', idx === 0 ? 'true' : 'false');
+          const titleText = block.contextTitle ? shortLabel(block.contextTitle, 20) : '';
+          let label = `段 ${idx + 1}${titleText ? ` · ${titleText}` : ''}`;
+          if (titleCounts.get(block.contextTitle) !== undefined && (titleCounts.get(block.contextTitle) ?? 0) > 1) {
+            const firstCmd = block.commands[0] || '';
+            label += `（${shortLabel(firstCmd, 16)}）`;
+          }
+          btn.textContent = label;
+          btn.title = `段 ${idx + 1}${block.contextTitle ? ` · ${block.contextTitle}` : ''} · 共 ${block.commands.length} 条命令`;
+          btn.dataset.segIndex = String(idx);
+          btn.addEventListener('click', () => selectBlock(idx, false));
+          segList.appendChild(btn);
+        });
+      }
+
+      function openModal(machineName: string, opener: HTMLElement | null): void {
+        const machine = machineMap.get(machineName);
+        if (!machine) return;
+
+        stopTimerAndInvalidate();
+        lastFocusEl = opener || (document.activeElement as HTMLElement | null);
+        currentMachine = machine;
+
+        for (const slot of slotEls) {
+          slot.classList.remove('is-demoing', 'is-demo-done');
+        }
+        activeSlotEl = slotEls.find((s) => s.dataset.machine === machine.name) || null;
+
+        if (modalSerial) modalSerial.textContent = machine.serial;
+        if (modalTitle) modalTitle.textContent = machine.name;
+        if (npNo) npNo.textContent = `NAMEPLATE / ${machine.serial}`;
+        if (npName) npName.textContent = machine.name;
+        if (npMeta) npMeta.textContent = `${machine.language} · ★ ${machine.stars} · ${machine.blocks.length} 段可演示`;
+        if (npDesc) {
+          npDesc.textContent = machine.description;
+          npDesc.title = machine.description;
+        }
+
+        buildSegmentButtons(machine);
+
+        const runnable = machine.blocks.length > 0;
+        if (segGroup && !runnable) segGroup.hidden = true;
+        if (controls) controls.hidden = !runnable;
+        if (springBox) springBox.hidden = !runnable;
+        if (noCmdEl) noCmdEl.hidden = runnable;
+
+        runBtn.disabled = !runnable;
+        runBtn.hidden = !runnable;
+
+        if (runnable) {
+          selectBlock(0, false);
+        } else {
+          currentBlockIdx = 0;
+          playState = 'idle';
+          setTermStatus('idle', '无命令可演示');
+          updateSpring(0);
+          clearTerminal();
+          const standby = document.createElement('div');
+          standby.className = 'mshelf-term-standby';
+          standby.textContent = machine.hasReadme
+            ? '[README 已收录，但其中没有可演示的命令代码块；左侧展示原文开头供核对]'
+            : '[README 未收录；左侧如实说明，陈列架不替这台机器编写命令]';
+          termOut.appendChild(standby);
+          if (termCaption) termCaption.textContent = '这台机器没有可回放命令，终端保持空白待机，不放任何虚构输出。';
+          if (termExplain) {
+            termExplain.textContent = machine.hasReadme
+              ? '未检出原因：README 里只有文字简介、目录树、提示词模板或配置片段，没有符合规则的命令行。'
+              : '未检出原因：构建缓存中该仓库 README 为空或未抓取到。';
+          }
+          if (noCmdText) {
+            noCmdText.textContent = machine.hasReadme
+              ? '这台机器的 README 里没有找到可演示的命令块（目录树、提示词与对话话术不算终端命令）。以下是 README 原文开头节选：'
+              : '这台机器的 README 未被站内收录，陈列架不替它编写任何命令。可以直接打开它的仓库档案页查看仓库信息。';
+          }
+          if (rawExcerpt) {
+            rawExcerpt.textContent = machine.excerpt;
+            rawExcerpt.hidden = !machine.excerpt;
+          }
+          if (noCmdLink) {
+            noCmdLink.href = machine.url;
+            noCmdLink.textContent = machine.hasReadme ? '去读它的 README →' : '打开仓库档案页 →';
+          }
+          updateSourceBar(machine, null);
+        }
+
+        modal.hidden = false;
+        document.body.classList.add('mshelf-modal-open');
+        if (runnable) runBtn.focus();
+        else closeBtn?.focus();
+      }
+
+      function closeModal(): void {
+        if (modal.hidden) return;
+        stopTimerAndInvalidate();
+        playState = 'idle';
+        currentMachine = null;
+        currentCmdSpan = null;
+        modal.hidden = true;
+        document.body.classList.remove('mshelf-modal-open');
+        for (const slot of slotEls) {
+          slot.classList.remove('is-demoing', 'is-demo-done');
+        }
+        activeSlotEl = null;
+
+        const target = lastFocusEl;
+        lastFocusEl = null;
+        if (target && target.isConnected && !target.closest('[hidden]')) {
+          target.focus();
+        } else {
+          searchInput?.focus();
+        }
+      }
+
+      function getModalFocusables(): HTMLElement[] {
+        const nodes = Array.from(
+          modal.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'),
+        );
+        return nodes.filter((el) => {
+          if (el.hasAttribute('disabled')) return false;
+          if (el.getAttribute('tabindex') === '-1') return false;
+          if (el.closest('[hidden]')) return false;
+          return el.getClientRects().length > 0;
+        });
+      }
+
+      cardBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.machineName || '';
+          openModal(name, btn);
+        });
+      });
+
+      runBtn.addEventListener('click', () => {
+        if (playState === 'typing') pauseRun();
+        else if (playState === 'paused') resumeRun();
+        else startRun();
+      });
+      finishBtn?.addEventListener('click', () => {
+        if (!currentMachine || currentMachine.blocks.length === 0) return;
+        finishRun();
+      });
+      replayBtn?.addEventListener('click', () => {
+        startRun();
+      });
+
+      closeBtn?.addEventListener('click', closeModal);
+      backdrop?.addEventListener('click', closeModal);
+      window.addEventListener('pagehide', stopTimerAndInvalidate);
+
+      document.addEventListener('keydown', (event) => {
+        if (modal.hidden) return;
+        const paletteOpen = Boolean(document.querySelector('.cmd-backdrop.open'));
+        if (event.key === 'Escape') {
+          // 若命令行浮层在模态之上，Esc 先关命令行
+          if (paletteOpen) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeModal();
+          return;
+        }
+        if (paletteOpen) return;
+        if (event.key === 'Tab') {
+          const focusables = getModalFocusables();
+          if (!focusables.length) {
+            event.preventDefault();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement as HTMLElement | null;
+          if (event.shiftKey && (active === first || !active || !modal.contains(active))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (active === last || !active || !modal.contains(active))) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }, true);
+
+      document.addEventListener('focusin', (event) => {
+        if (modal.hidden) return;
+        const target = event.target as Element | null;
+        if (!target || modal.contains(target)) return;
+        if (target.closest('.cmd-backdrop')) return;
+        if (currentMachine && currentMachine.blocks.length > 0) runBtn.focus();
+        else closeBtn?.focus();
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initMachineShelf, { once: true });
+    } else {
+      initMachineShelf();
+    }
+  </script>
+</BaseLayout>

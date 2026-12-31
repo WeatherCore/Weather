@@ -5,6 +5,8 @@
 // 视觉延续全站的蓝图/仪表盘语言，但换成卡片式扫读：LIVE 工具卡 + 带索引的案例卡。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { allRepos, githubStats, githubMeta } from '../../data/github';
+import { getReadme } from '../../data/readme';
+import { summarizeMachineShelf } from '../../lib/machine-shelf';
 import { sections, sectionBySlug } from '../../data/sections';
 import { projectCases } from '../../data/projects';
 
@@ -17,6 +19,7 @@ const cases = projectCases
   .filter((c) => c.repo);
 const liveCount = tools.length;
 const cached = String(githubMeta?.cachedAt ?? '').slice(0, 16).replace('T', ' ');
+const shelfSummary = summarizeMachineShelf(allRepos.map((r) => ({ readme: getReadme(r.name) })));
 
 // 用短缩写做每张工具卡的“蓝图代号”；新仓库没有映射时自动取名称缩写。
 const TOOL_GLYPHS: Record<string, string> = {
@@ -176,6 +179,26 @@ const glyphOf = (name: string): string =>
             </article>
           );
         })}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel projects-outro" id="projects-shelf-entry" aria-labelledby="projects-shelf-title" style="border-color:#854f0b">
+    <div class="panel-body projects-outro-inner">
+      <div class="projects-outro-copy">
+        <div class="kicker" style="color:#854f0b;border-color:#854f0b">SHELF / 仓库陈列架</div>
+        <h2 id="projects-shelf-title">还有 {shelfSummary.totalRepos} 台机器，也能摇着发条开机</h2>
+        <p>上面的 {cases.length} 个是旗舰案例；仓库陈列架把全部 {shelfSummary.totalRepos} 个合规仓库按语言摆成三排，有命令段的从 README 里逐字回放真实命令，没有命令块的如实标注，不编造运行输出。</p>
+      </div>
+      <div class="projects-outro-side">
+        <div class="projects-outro-stats">
+          <span><b>{shelfSummary.totalRepos}</b> 台机器</span>
+          <span><b>{shelfSummary.withReadme}</b> 份 README</span>
+          <span><b>{shelfSummary.runnableMachines}</b> 台可取命令</span>
+        </div>
+        <div class="projects-outro-actions">
+          <a class="btn" href="/github/shelf/">去仓库陈列架 →</a>
+        </div>
       </div>
     </div>
   </section>
