@@ -5,6 +5,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import MatrixBoard from '../components/MatrixBoard.astro';
 import NoteCards from '../components/NoteCards.astro';
 import PinnedCards from '../components/PinnedCards.astro';
+import DailyLetterCard from '../components/DailyLetterCard.astro';
 import { site } from '../data/site';
 import { notes } from '../data/notes';
 import { sections, sectionBySlug } from '../data/sections';
@@ -75,6 +76,36 @@ const dailySqlJson = JSON.stringify(dailySqlPool).replace(/</g, '\\u003c');
         <div class="metric"><div class="metric-label">PRICE RANGE</div><div class="metric-value">¥{Math.min(...priceList).toFixed(2)}<small> – </small>{Math.max(...priceList).toFixed(2)}</div></div>
         <div class="metric"><div class="metric-label">ARTICLES</div><div class="metric-value">{articles.length} <small>篇</small></div></div>
       </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="home-start-title">
+    <div class="panel-head">
+      <span class="idx">START /</span><span class="title" id="home-start-title">开工路线</span>
+      <span class="kicker">按目标选路线 · 跨试读 / 仓库 / 长文 / SQL</span>
+      <span class="spacer"></span>
+      <a class="stamp" href="/start/" style="color:var(--ops);border-color:var(--ops)">看全部路线 →</a>
+    </div>
+    <div class="panel-body">
+      <p style="margin:0 0 10px;font-size:13px;color:var(--ink-2);max-width:74ch">
+        不知道从哪份开始？先选「我要做成什么」：每条路线都由人工编排，按顺序写明先试读哪份笔记、读哪个仓库 README、练哪道 SQL，以及哪些可以先别买。
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <a class="btn" href="/start/#route-rag" style="margin-bottom:0">搭一个 RAG 问答</a>
+        <a class="btn secondary" href="/start/#route-sql-50" style="margin-bottom:0">SQL 50：从读到跑通</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel resume-panel" id="resume-panel" hidden>
+    <div class="panel-head">
+      <span class="idx">CONTINUE /</span><span class="title">继续读</span>
+      <span class="kicker">来自本机记录 · 不上传</span>
+      <span class="spacer"></span>
+      <span class="stamp" id="resume-stamp">localStorage</span>
+    </div>
+    <div class="panel-body tight" id="resume-body">
+      <div class="resume-empty kicker">本机还没有阅读记录：打开任意一篇详情页后，这里会出现「继续读」。</div>
     </div>
   </section>
 
@@ -211,6 +242,96 @@ const dailySqlJson = JSON.stringify(dailySqlPool).replace(/</g, '\\u003c');
       <div class="contact"><div class="label">状态</div><span>{site.tagline}</span></div>
     </div>
   </section>
+
+<script>
+  import { getLastVisit, getReadItems } from '../lib/last-visit';
+  import { SQL_DONE_KEY, countRunnableSqlDone } from '../lib/sql-progress';
+
+  const KIND_LABEL: Record<string, string> = { csdn: 'CSDN 题解', note: '笔记试读', repo: '仓库档案', article: '原创长文' };
+  const KIND_CODE: Record<string, string> = { csdn: 'OPS', note: 'JAV', repo: 'SEC', article: 'AIR' };
+  const panel = document.getElementById('resume-panel');
+  const body = document.getElementById('resume-body');
+  if (panel && body) {
+    const last = getLastVisit();
+    const read = getReadItems();
+    let sqlDone = 0;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SQL_DONE_KEY) || '[]');
+      sqlDone = countRunnableSqlDone(parsed);
+    } catch {}
+
+    if (last) {
+      panel.hidden = false;
+      body.replaceChildren();
+      const card = document.createElement('a');
+      card.className = 'resume-main';
+      card.href = last.url;
+      const head = document.createElement('div');
+      head.className = 'resume-head';
+      const badge = document.createElement('span');
+      badge.className = 'resume-kind';
+      badge.textContent = KIND_LABEL[last.kind] || last.kind;
+      const meta = document.createElement('span');
+      meta.className = 'kicker';
+      meta.textContent = (last.meta ? last.meta + ' · ' : '') + (last.visitedAt ? new Date(last.visitedAt).toLocaleString('zh-CN', { hour12: false }) : '');
+      head.append(badge, meta);
+      const title = document.createElement('div');
+      title.className = 'resume-title';
+      title.textContent = last.title;
+      const go = document.createElement('div');
+      go.className = 'resume-go';
+      go.textContent = '继续读这一篇 →';
+      card.append(head, title, go);
+      body.append(card);
+
+      const side = document.createElement('div');
+      side.className = 'resume-side';
+      const fact = document.createElement('div');
+      fact.className = 'resume-fact';
+      const factLabel = document.createElement('span');
+      factLabel.className = 'resume-fact-label';
+      factLabel.textContent = '本机已读';
+      const factValue = document.createElement('span');
+      factValue.className = 'resume-fact-value';
+      factValue.textContent = `${read.length} 条`;
+      fact.append(factLabel, factValue);
+      side.append(fact);
+      if (sqlDone > 0) {
+        const sqlFact = document.createElement('div');
+        sqlFact.className = 'resume-fact';
+        const l = document.createElement('span');
+        l.className = 'resume-fact-label';
+        l.textContent = 'SQL 已跑通';
+        const v = document.createElement('span');
+        v.className = 'resume-fact-value';
+        v.textContent = `${sqlDone} 道`;
+        sqlFact.append(l, v);
+        side.append(sqlFact);
+      }
+      const links = document.createElement('div');
+      links.className = 'resume-links';
+      const shelfLink = document.createElement('a');
+      shelfLink.href = '/shelf/';
+      shelfLink.textContent = '本地书架 →';
+      const reportLink = document.createElement('a');
+      reportLink.href = '/report/';
+      reportLink.textContent = '阅读报告 →';
+      links.append(shelfLink, reportLink);
+      side.append(links);
+      body.append(side);
+      const stamp = document.getElementById('resume-stamp');
+      if (stamp && last.visitedAt) stamp.textContent = `上次打开 ${new Date(last.visitedAt).toLocaleDateString('zh-CN')}`;
+    } else if (read.length > 0) {
+      panel.hidden = false;
+      body.replaceChildren();
+      const note = document.createElement('div');
+      note.className = 'resume-empty kicker';
+      note.textContent = `本机已读 ${read.length} 条，但没有“最近打开”记录；去书架看看。`;
+      body.append(note);
+    }
+  }
+</script>
+<DailyLetterCard />
 </BaseLayout>
 
 <script type="application/json" id="daily-pool" set:html={dailyJson}></script>
