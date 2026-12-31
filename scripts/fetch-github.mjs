@@ -176,8 +176,11 @@ try {
   console.log(`[github] README 刷新异常，沿用缓存（${e.message}）`);
 }
 
-if (meta.pinnedRefreshed || meta.reposRefreshed || readmeOk) meta.cachedAt = new Date().toISOString();
+// cachedAt 只代表置顶与仓库列表这两路（页面「GitHub 数据同步」）的真实刷新时间；
+// 仅 README 刷新成功不应把整体缓存时间往前推。
+if (meta.pinnedRefreshed || meta.reposRefreshed) meta.cachedAt = new Date().toISOString();
 meta.lastErrors = errors;
 if (errors.length) meta.note = '部分数据沿用上一次真实读取的缓存（共识 Q30=A），不是编造数据。';
+else delete meta.note;
 cache.meta = meta;
 await writeFile(cachePath, JSON.stringify(cache, null, 2) + '\n', 'utf8');
