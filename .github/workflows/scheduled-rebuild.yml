@@ -1,0 +1,44 @@
+# 定时触发部署：真正的数据刷新由构建流程的 prebuild 完成
+# （npm run build → node scripts/fetch-github.mjs && node scripts/fetch-csdn.mjs）。
+# 两种触发方式：
+#   1) 推荐：在仓库 Secrets 里配置 CF_DEPLOY_HOOK_URL（Cloudflare Deploy Hook），
+#      工作流直接 POST 触发一次全新构建；
+#   2) 没配置时：推送一个空提交，让 Git 集成的部署（Cloudflare Pages/Workers Builds）重新构建。
+# 每天北京时间约 21:17 运行，也可在 Actions 页面手动触发。
+name: Scheduled data sync
+
+on:
+  schedule:
+    - cron: '17 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scheduled-sync
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    env:
+      CF_DEPLOY_HOOK_URL: ${{ secrets.CF_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Trigger Cloudflare deploy hook
+        if: env.CF_DEPLOY_HOOK_URL != ''
+        run: |
+          curl --fail --silent --show-error -X POST "$CF_DEPLOY_HOOK_URL" > /dev/null
+
+      - name: Push empty commit to trigger Git-based deploy
+        if: env.CF_DEPLOY_HOOK_URL == ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "chore: scheduled data sync trigger"
+          git push
