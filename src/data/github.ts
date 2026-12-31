@@ -36,7 +36,7 @@ export interface DisplayRepo extends Repo {
 }
 
 // Q26：空白笔记/教程型仓库的名字特征。匹配即排除，不做人工名单。
-const NOTE_PATTERNS: RegExp[] = [
+export const NOTE_PATTERNS: RegExp[] = [
   /notes?/i,
   /tutorial/i,
   /\bguide\b|-guide|guide-/i,
@@ -92,6 +92,27 @@ function truncate(text: string | null, n = 62): string {
   return text.length > n ? `${text.slice(0, n)}…` : text;
 }
 
+export interface RepoFilterRule {
+  code: 'fork' | 'archived' | 'note-name' | null;
+  label: string;
+  rule: string;
+}
+
+/** 一个仓库被排除在 /github/ 之外的规则与原因（供 /sunken/ 湖底陈列室原样展示）。 */
+export function repoFilterRule(repo: Pick<Repo, 'name' | 'fork' | 'archived'>): RepoFilterRule {
+  if (repo.fork) {
+    return { code: 'fork', label: 'fork 镜像', rule: 'Q26：排除 fork（r.fork === true），不作为原创仓库展出' };
+  }
+  if (repo.archived) {
+    return { code: 'archived', label: '已归档', rule: 'Q26：排除 archived（r.archived === true）' };
+  }
+  const hit = NOTE_PATTERNS.find((p) => p.test(repo.name));
+  if (hit) {
+    return { code: 'note-name', label: '名字像笔记/教程', rule: `Q26：名字命中 NOTE_PATTERNS（${hit.source}）` };
+  }
+  return { code: null, label: '合规展出', rule: '通过 Q26 过滤' };
+}
+
 const raw = (cache.repos ?? []) as Repo[];
 
 export const githubMeta = cache.meta;
@@ -106,6 +127,24 @@ export const allRepos: DisplayRepo[] = raw
     type: toType(r),
     shortDescription: truncate(r.description),
   }));
+
+/** 被 Q26 规则沉到湖底的仓库（不生成站内详情页；展示时只能链到 GitHub 原地址）。 */
+export const filteredRepos = raw
+  .filter((r) => r.fork || r.archived || NOTE_PATTERNS.some((p) => p.test(r.name)))
+  .map((r) => ({
+    name: r.name,
+    full_name: r.full_name,
+    description: r.description,
+    language: r.language,
+    stargazers_count: r.stargazers_count,
+    html_url: r.html_url,
+    created_at: r.created_at,
+    pushed_at: r.pushed_at,
+    fork: r.fork,
+    archived: r.archived,
+    filter: repoFilterRule(r),
+  }))
+  .sort((a, b) => a.filter.code.localeCompare(b.filter.code) || a.name.localeCompare(b.name));
 
 const byName = new Map(raw.map((r) => [r.name, r]));
 
