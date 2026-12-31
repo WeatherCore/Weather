@@ -6,34 +6,83 @@ import CommandPalette from '../components/CommandPalette.astro';
 import { site } from '../data/site';
 import { sections } from '../data/sections';
 import { notes } from '../data/notes';
+import { csdnSyncedAt } from '../data/csdn';
+import { githubMeta } from '../data/github';
 
 interface Props {
   title?: string;
+  description?: string;
   current?: string;
+  ogImage?: string;
+  ogType?: 'website' | 'article';
+  noindex?: boolean;
+  canonicalUrl?: string;
+  accent?: string;
+  tint?: string;
+  reading?: boolean;
 }
-const { title, current } = Astro.props;
-const pageTitle = title ? `${title} · ${site.name}` : site.name;
+const {
+  title,
+  description,
+  current,
+  ogImage,
+  ogType = 'website',
+  noindex = false,
+  canonicalUrl,
+  accent,
+  tint,
+  reading = false,
+} = Astro.props;
+const origin = Astro.site ?? new URL(site.url);
+const pageTitle = title ? `${title} · ${site.name}` : `${site.name} · ${site.tagline}`;
+const pageDesc = description ?? site.description;
+const canonical = canonicalUrl ?? new URL(Astro.url.pathname, origin).href;
+const ogImageUrl = new URL(ogImage ?? '/og/default.png', origin).href;
+const feedUrl = (path: string) => new URL(path, origin).href;
 
 const nav = [
   { href: '/', label: '首页', key: 'home' },
   { href: '/timeline/', label: '时间线', key: 'timeline' },
-  { href: '/github/', label: '更多仓库', key: 'github' },
-  { href: '/notes/', label: '全部笔记', key: 'notes' },
+  { href: '/map/', label: '总图', key: 'map' },
+  { href: '/github/', label: '仓库', key: 'github' },
+  { href: '/notes/', label: '笔记', key: 'notes' },
   { href: '/search/', label: '检索', key: 'search' },
-  { href: '/articles/', label: '原创长文', key: 'articles' },
+  { href: '/articles/', label: '长文', key: 'articles' },
   { href: '/csdn/', label: '刷题', key: 'csdn' },
+  { href: '/radio/', label: '电台', key: 'radio' },
   { href: '/voice/', label: '语音', key: 'voice' },
-  { href: '/report/', label: '阅读报告', key: 'report' },
+  { href: '/report/', label: '报告', key: 'report' },
+  { href: '/year/', label: '2026', key: 'year' },
   { href: '/about/', label: '关于', key: 'about' },
 ];
 
 const total = notes.length || 1;
+
+function syncTime(value: string | null | undefined): string {
+  if (!value) return '未知';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '未知';
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
+}
+const csdnSyncLabel = syncTime(csdnSyncedAt);
+const githubSyncLabel = syncTime((githubMeta as { cachedAt?: string | null } | undefined)?.cachedAt);
 ---
 <!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
     <!-- 站点图标「蓝图切片」：矢量源 public/favicon.svg，各尺寸 PNG / ICO 同在 public/ -->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
@@ -42,14 +91,42 @@ const total = notes.length || 1;
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content={site.name} />
-    <meta name="description" content={`${site.name} · 实战笔记目录、试读与学习版图`} />
+    <meta name="description" content={pageDesc} />
+    {!noindex && <link rel="canonical" href={canonical} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    <meta name="theme-color" content="#185fa5" />
     <title>{pageTitle}</title>
+
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDesc} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDesc} />
+    <meta name="twitter:image" content={ogImageUrl} />
+
+    <link rel="alternate" type="application/rss+xml" title={`${site.name} · 原创长文`} href={feedUrl('/rss.xml')} />
+    <link rel="alternate" type="application/rss+xml" title={`${site.name} · 技术轨`} href={feedUrl('/rss/tech.xml')} />
+    <link rel="alternate" type="application/rss+xml" title={`${site.name} · 叙事轨`} href={feedUrl('/rss/essays.xml')} />
+    <link rel="alternate" type="application/rss+xml" title={`${site.name} · 湖上电台（播客）`} href={feedUrl('/podcast.xml')} />
   </head>
-  <body>
+  <body style={accent ? `--theme:${accent};--theme-l:${tint ?? 'var(--ops-l)'};` : undefined}>
+    <a class="skip-link" href="#main">跳到正文</a>
+    {reading && (
+      <div class="reading-progress" id="reading-progress" aria-hidden="true">
+        <span id="reading-progress-fill"></span>
+      </div>
+    )}
     <div class="ratio-bar" aria-hidden="true">
       {sections.map((s) => {
         const n = notes.filter((note) => note.section === s.slug).length;
-        return <span style={`width:${(n / total) * 100}%;background:${s.color}`} />;
+        return <span style={`width:${(n / total) * 100}%;background:${s.color}`}></span>;
       })}
     </div>
 
@@ -60,27 +137,101 @@ const total = notes.length || 1;
           <span class="brand-tag">{site.tagline}</span>
         </a>
         <span class="brand-idx">IDX / 001</span>
-        <nav class="nav">
+        <nav class="nav" id="site-nav" aria-label="主导航">
           {nav.map((item) => (
             <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>{item.label}</a>
           ))}
           <a href={site.links.xianyuShop} target="_blank" rel="noopener">闲鱼 ↗</a>
-          <button class="nav-icon" id="cmd-open" type="button" title="命令行 (Ctrl+K)">⌘</button>
-          <button class="nav-icon" id="cmd-roam" type="button" title="随机漫游">↝</button>
         </nav>
+        <div class="nav-quick">
+          <button class="nav-icon" id="cmd-open" type="button" title="命令行 (Ctrl+K)" aria-label="打开命令行 (Ctrl+K)">⌘</button>
+          <button class="nav-icon" id="cmd-roam" type="button" title="随机漫游" aria-label="随机漫游">↝</button>
+          <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="展开导航目录">
+            <span class="nav-toggle-label">目录</span><span class="nav-toggle-glyph" aria-hidden="true">≡</span>
+          </button>
+        </div>
       </div>
     </header>
 
-    <main class="frame">
+    <main class="frame" id="main">
       <slot />
     </main>
 
     <footer class="foot">
-      <span>技术实战笔记索引 · 开源仓库档案 · 原创长文，一个人的公开学习现场。</span>
-      <span class="foot-links"><a href="/voice/">语音实验室</a></span>
+      <span>技术实战笔记索引 · 开源仓库档案 · 原创长文 · CSDN 刷题，一个人的公开学习现场。</span>
+      <span class="foot-links">
+        <a href="/rss.xml">RSS</a> ·
+        <a href="/rss/tech.xml">技术轨</a> ·
+        <a href="/rss/essays.xml">叙事轨</a> ·
+        <a href="/podcast.xml">播客</a> ·
+        <a href="/radio/">湖上电台</a> ·
+        <a href="/map/">湖岸总图</a> ·
+        <a href="/year/">湖的 2026</a> ·
+        <a href="/voice/">语音实验室</a> ·
+        <a href="/projects/">工具与项目</a> ·
+        <a href="/shelf/">本地书架</a> ·
+        <a href="/start/">开工路线</a> ·
+        <a href="/excerpts/">摘句册</a> ·
+        <a href="/status/">体检单</a> ·
+        <a href="/articles/play/">剪报诗</a> ·
+        <a href="/articles/constellation/">湖上星座</a> ·
+        <a href="/bottle/">漂流瓶</a>
+      </span>
+      <span class="foot-links" style="flex: 1 0 100%;">
+        <a href="/daily-letter/">湖的信</a> ·
+        <a href="/inbox/">未读信</a> ·
+        <a href="/listening/">朗读会</a> ·
+        <a href="/lost-and-found/">失物招领</a> ·
+        <a href="/verify/">证书校验</a> ·
+        <a href="/github/shelf/">仓库陈列架</a>
+      </span>
+      <span class="foot-sync">数据同步 · CSDN {csdnSyncLabel} · GitHub {githubSyncLabel}</span>
     </footer>
 
     <CommandPalette />
+    <script>
+      // 湖层彩蛋总线：统一把各页面的「发现彩蛋」请求写入本机 liyenia-eggs-v1。
+      import { markEgg } from '../lib/easter-eggs';
+
+      const win = window as unknown as { __lakeMarkEgg?: (id: string) => boolean };
+      win.__lakeMarkEgg = markEgg;
+      if (document.querySelector('.lost')) markEgg('404');
+      if (window.location.pathname.replace(/\/+$/, '') === '/sunken') markEgg('sunken');
+
+      // 记录最近走过的方向岸线（供 404 在对应岸点留一个淡脚印）：本机存储，不上传。
+      const SECTION_KEY = 'liyenia-last-section';
+      const rememberSection = (slug: string) => {
+        if (!slug) return;
+        try { localStorage.setItem(SECTION_KEY, slug); } catch {}
+      };
+      const pathSectionMatch = window.location.pathname.match(/^\/sections\/([a-z-]+)\/?$/);
+      if (pathSectionMatch) rememberSection(pathSectionMatch[1]);
+      document.addEventListener('click', (event) => {
+        if (event instanceof MouseEvent && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+        const link = (event.target as Element | null)?.closest?.('a[href^="/sections/"]') as HTMLAnchorElement | null;
+        if (!link) return;
+        try {
+          const m = new URL(link.href, window.location.origin).pathname.match(/^\/sections\/([a-z-]+)\/?$/);
+          if (m) rememberSection(m[1]);
+        } catch {}
+      });
+      document.addEventListener('lake:request-egg', (event) => {
+        const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+        if (id) markEgg(id);
+      });
+
+      // 既有功能的自然触发点也记进彩蛋清单（委托监听，不改各组件内部脚本）。
+      document.addEventListener('click', (event) => {
+        const target = event.target as Element | null;
+        if (!target || !(target instanceof Element)) return;
+        if (target.closest('a[data-trial-open]')) markEgg('lightbox');
+        if (target.closest('.sql-run')) markEgg('sql');
+      }, true);
+      document.addEventListener('play', (event) => {
+        const media = event.target as HTMLElement | null;
+        if (media && media.id === 'radio-audio') markEgg('radio');
+      }, true);
+    </script>
     <script>
       // PWA：构建产物里注册 Service Worker（离线缓存由 /sw.js 负责）；开发服务器不注册，避免缓存干扰热更新。
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -88,15 +239,151 @@ const total = notes.length || 1;
           navigator.serviceWorker.register('/sw.js').catch(() => {});
         });
       }
+
+      // 窄屏导航：桌面保持单行目录，窄屏收进「目录」面板；无 JS 时导航仍原样展开。
+      const navToggle = document.getElementById('nav-toggle');
+      const siteNav = document.getElementById('site-nav');
+      if (navToggle && siteNav) {
+        const wide = window.matchMedia('(min-width: 1024px)');
+        const setNavOpen = (open: boolean) => {
+          siteNav.classList.toggle('is-open', open);
+          navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          navToggle.setAttribute('aria-label', open ? '收起导航目录' : '展开导航目录');
+        };
+        navToggle.addEventListener('click', () => setNavOpen(!siteNav.classList.contains('is-open')));
+        siteNav.addEventListener('click', (event) => {
+          if ((event.target as HTMLElement).closest('a')) setNavOpen(false);
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && siteNav.classList.contains('is-open')) {
+            setNavOpen(false);
+            navToggle.focus();
+          }
+        });
+        document.addEventListener('click', (event) => {
+          if (!siteNav.classList.contains('is-open')) return;
+          const target = event.target as Node;
+          if (!siteNav.contains(target) && !navToggle.contains(target)) setNavOpen(false);
+        });
+        wide.addEventListener('change', (event) => {
+          if (event.matches) setNavOpen(false);
+        });
+      }
+
+      // 代码块复制按钮：只增强 README 与文章正文里的 <pre>，不改变原文 DOM。
+      document.querySelectorAll<HTMLElement>('.readme-body pre, .article-body pre, .csdn-body pre').forEach((pre) => {
+        if (pre.querySelector('.code-copy')) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'code-copy';
+        btn.textContent = '复制';
+        btn.setAttribute('aria-label', '复制代码');
+        btn.addEventListener('click', async () => {
+          const clone = pre.cloneNode(true) as HTMLElement;
+          clone.querySelector('.code-copy')?.remove();
+          const code = (clone.querySelector('code')?.textContent ?? clone.textContent ?? '').trimEnd();
+          try {
+            await navigator.clipboard.writeText(code);
+            btn.textContent = '已复制';
+          } catch {
+            btn.textContent = '复制失败';
+          }
+          window.setTimeout(() => { btn.textContent = '复制'; }, 1600);
+        });
+        pre.appendChild(btn);
+      });
+
+      // 首页「继续读」卡片带一个一次性标记：只有从它进入（或本页刷新）才恢复滚动位置，
+      // 从列表/搜索等普通入口重新打开一篇文章时，从顶部读起。
+      document.addEventListener('click', (event) => {
+        // 只有普通左键点击才是「在当前页签继续读」；Ctrl/Cmd/中键新开页签不设标记。
+        if (event instanceof MouseEvent && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+        const link = (event.target as Element | null)?.closest?.('a.resume-main') as HTMLAnchorElement | null;
+        if (!link) return;
+        try {
+          const url = new URL(link.href, window.location.origin);
+          sessionStorage.setItem('liyenia-resume-path', url.pathname);
+        } catch {}
+      });
+
+      // 阅读进度条：只出现在挂了 reading 的详情页，滚动时更新顶部细条；
+      // 同时在 localStorage 里记住每篇的滚动位置。
+      const progressFill = document.getElementById('reading-progress-fill');
+      if (progressFill) {
+        const scrollKey = `liyenia-scroll:${window.location.pathname}`;
+        let saveScrollTimer = 0;
+        const updateProgress = () => {
+          const root = document.documentElement;
+          const max = root.scrollHeight - window.innerHeight;
+          const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+          progressFill.style.width = `${(ratio * 100).toFixed(2)}%`;
+          window.clearTimeout(saveScrollTimer);
+          saveScrollTimer = window.setTimeout(() => {
+            try {
+              if (window.scrollY > 80) localStorage.setItem(scrollKey, JSON.stringify({ y: window.scrollY, ratio, at: Date.now() }));
+              else localStorage.removeItem(scrollKey);
+            } catch {}
+          }, 400);
+        };
+        window.addEventListener('scroll', updateProgress, { passive: true });
+        window.addEventListener('resize', updateProgress);
+        updateProgress();
+
+        // 恢复本页上次的滚动位置：仅限刷新，或从首页「继续读」进入；并且用户一动手就停止校正。
+        try {
+          const raw = localStorage.getItem(scrollKey);
+          const saved = raw ? JSON.parse(raw) : null;
+          const navEntries = performance.getEntriesByType?.('navigation') as PerformanceNavigationTiming[] | undefined;
+          const navType = navEntries && navEntries[0] ? navEntries[0].type : '';
+          let resumeMarker = '';
+          try { resumeMarker = sessionStorage.getItem('liyenia-resume-path') || ''; } catch {}
+          const fromResume = resumeMarker === window.location.pathname;
+          if (resumeMarker) {
+            // 无论命中与否都消费掉，避免一次未完成的继续读留下过期标记、以后误触发恢复。
+            try { sessionStorage.removeItem('liyenia-resume-path'); } catch {}
+          }
+          if ((navType === 'reload' || fromResume) && saved && typeof saved.y === 'number' && saved.y > 80 && !window.location.hash) {
+            let userMoved = false;
+            const cancelRestore = () => { userMoved = true; };
+            window.addEventListener('wheel', cancelRestore, { passive: true, once: true });
+            window.addEventListener('touchstart', cancelRestore, { passive: true, once: true });
+            window.addEventListener('keydown', cancelRestore, { once: true });
+            window.addEventListener('pointerdown', cancelRestore, { once: true });
+            const restore = () => {
+              if (userMoved) return;
+              const max = document.documentElement.scrollHeight - window.innerHeight;
+              const y = typeof saved.ratio === 'number' && max > 0
+                ? Math.min(max, saved.ratio * max)
+                : Math.max(0, Math.min(saved.y, max));
+              window.scrollTo({ top: y, behavior: 'auto' });
+              updateProgress();
+            };
+            window.requestAnimationFrame(restore);
+            // 懒加载图片可能让页面高度变化：等 load 后再校正一次，但用户一旦滚动/触摸/按键就不再抢位置。
+            if (document.readyState === 'complete') {
+              window.setTimeout(restore, 120);
+            } else {
+              window.addEventListener('load', restore, { once: true });
+            }
+          }
+        } catch {}
+      }
+
     </script>
     <script is:inline>
-      // 视觉签名：蓝图刻度随鼠标做 ±2px 的轻微响应，不做发光/跟随动画（Q16 禁区）。
-      document.addEventListener('mousemove', function (e) {
-        var x = (e.clientX / window.innerWidth - 0.5) * 4;
-        var y = (e.clientY / window.innerHeight - 0.5) * 4;
-        document.body.style.setProperty('--grid-x', x.toFixed(1) + 'px');
-        document.body.style.setProperty('--grid-y', y.toFixed(1) + 'px');
-      });
+      // 视觉签名：蓝图刻度随鼠标做 ±2px 的轻微响应，不做发光/发光跟随动画（Q16 禁区）。
+      // 触屏设备与 prefers-reduced-motion 下直接关闭这段装饰。
+      (function () {
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (reduce || coarse) return;
+        document.addEventListener('mousemove', function (e) {
+          var x = (e.clientX / window.innerWidth - 0.5) * 4;
+          var y = (e.clientY / window.innerHeight - 0.5) * 4;
+          document.body.style.setProperty('--grid-x', x.toFixed(1) + 'px');
+          document.body.style.setProperty('--grid-y', y.toFixed(1) + 'px');
+        });
+      })();
     </script>
   </body>
 </html>

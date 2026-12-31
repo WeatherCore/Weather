@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://weathercore.cc.cd/sitemap.xml

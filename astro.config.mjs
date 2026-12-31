@@ -1,8 +1,8 @@
 import { defineConfig } from 'astro/config';
 
-// 站点为纯静态产物：不牵扯部署方式，构建后得到一堆可直接托管的静态文件。
+// 站点为纯静态产物，部署在 Cloudflare（站点域名见 site）。
 export default defineConfig({
-  site: 'https://example.com',
+  site: 'https://weathercore.cc.cd',
   output: 'static',
   markdown: {
     shikiConfig: {
