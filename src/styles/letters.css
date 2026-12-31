@@ -1,0 +1,895 @@
+/* src/styles/letters.css
+   湖的信（/daily-letter/ + 首页小「今日信」）与湖的未读信（/inbox/）共用样式。
+   只用站内字体栈与蓝图青 --ops 单一主强调色；方角、细边框、serif 正文、mono 编号；
+   文案无 em dash；正文与按钮对比度 ≥ 4.5:1；reduced-motion 下无动效；
+   类名一律 lake-letter- / inbox- / daily-letter- 前缀，不改 global.css。 */
+
+.lake-letter-page,
+.inbox-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.lake-letter-page [hidden],
+.inbox-page [hidden],
+.daily-letter-card [hidden] {
+  display: none !important;
+}
+
+/* ==========================================================================
+   共用按钮与链接
+   ========================================================================== */
+.lake-letter-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 22px;
+  border: 1px solid var(--ops);
+  border-radius: 0;
+  background: var(--ops);
+  color: #ffffff;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.lake-letter-btn-primary:hover {
+  background: #124c86;
+  border-color: #124c86;
+  color: #ffffff;
+}
+
+.lake-letter-btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong, #8ea0b8);
+  border-radius: 0;
+  background: #ffffff;
+  color: var(--ops);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.lake-letter-btn-quiet:hover {
+  background: var(--ops-l);
+  border-color: var(--ops);
+  color: var(--ops);
+}
+
+.lake-letter-btn-primary:focus-visible,
+.lake-letter-btn-quiet:focus-visible,
+.lake-letter-context-link:focus-visible,
+.lake-letter-open:focus-visible,
+.lake-letter-keep:focus-visible,
+.lake-letter-back a:focus-visible,
+.inbox-empty a:focus-visible,
+.inbox-noscript a:focus-visible,
+.daily-letter-card a:focus-visible,
+.daily-letter-card button:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   A. /daily-letter/ 湖的信：轻信头 + 居中信纸 + 信封口操作栏
+   ========================================================================== */
+.lake-letter-hero {
+  max-width: 680px;
+  width: 100%;
+  margin: 4px auto 0;
+  padding: 2px 0 14px 18px;
+  border-left: 3px solid var(--ops);
+  min-width: 0;
+}
+.lake-letter-eyebrow {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  line-height: 1.5;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+.lake-letter-title {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: clamp(28px, 3.6vw, 38px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: .04em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.lake-letter-tagline {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.lake-letter-paper {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 34px 30px;
+  border: 4px double rgba(24, 95, 165, 0.34);
+  border-radius: 0;
+  background-color: #fbfdff;
+  background-image:
+    linear-gradient(to right, rgba(24, 95, 165, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 95, 165, 0.045) 1px, transparent 1px);
+  background-size: 26px 26px;
+  box-shadow:
+    0 0 0 1px rgba(185, 199, 217, 0.55),
+    0 10px 26px rgba(11, 30, 54, 0.07);
+  color: var(--ink);
+  min-width: 0;
+}
+
+.lake-letter-sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.lake-letter-dateline {
+  margin: 4px 0 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+  letter-spacing: .04em;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lake-letter-postmark {
+  flex: none;
+  width: 106px;
+  height: 72px;
+  margin-top: -4px;
+  margin-left: auto;
+  color: var(--ops);
+  opacity: .86;
+  transform: rotate(5deg);
+  pointer-events: none;
+}
+
+.lake-letter-preface {
+  margin: 14px 0 0;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.lake-letter-salutation {
+  margin: 24px 0 6px;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.lake-letter-quote {
+  margin: 8px 0 22px;
+  padding: 0;
+  border: 0;
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.75;
+  letter-spacing: .02em;
+  text-wrap: pretty;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.lake-letter-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(24, 95, 165, 0.16);
+}
+.lake-letter-source {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lake-letter-context-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ops);
+  text-decoration: none;
+}
+.lake-letter-context-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lake-letter-signoff {
+  margin: 22px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.lake-letter-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(24, 95, 165, 0.65);
+  background: rgba(232, 241, 251, 0.8);
+  color: var(--ops);
+  font-family: var(--serif);
+  font-size: 12px;
+  line-height: 1;
+  user-select: none;
+}
+
+/* 信封口：把这句寄给一个人 */
+.lake-letter-envelope {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  margin: 4px auto 0;
+  padding: 22px 28px 20px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ops);
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(11, 30, 54, 0.06);
+  min-width: 0;
+}
+.lake-letter-flap {
+  display: block;
+  width: calc(100% + 56px);
+  height: 14px;
+  margin: -22px -28px 12px;
+  color: rgba(24, 95, 165, 0.22);
+}
+.lake-letter-envelope-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+.lake-letter-envelope-code {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: var(--ops);
+}
+.lake-letter-envelope-note {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.lake-letter-envelope-intro {
+  margin: 0 0 16px;
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+
+.lake-letter-bottle-result {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #d6dfeb;
+  background: #f8fbff;
+}
+.lake-letter-bottle-label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--ink-2);
+}
+.lake-letter-bottle-input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong, #8ea0b8);
+  border-radius: 0;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.lake-letter-bottle-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+.lake-letter-bottle-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  font-size: 13px;
+  color: var(--ops);
+  text-decoration: none;
+}
+.lake-letter-bottle-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lake-letter-bottle-open:focus-visible,
+.lake-letter-bottle-input:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}
+.lake-letter-status {
+  margin: 12px 0 0;
+  min-height: 1.6em;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+
+.lake-letter-noscript {
+  max-width: 680px;
+  width: 100%;
+  margin: 10px auto 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.lake-letter-noscript a {
+  color: var(--ops);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lake-letter-back {
+  width: 100%;
+  max-width: 680px;
+  margin: 2px auto 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.lake-letter-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--ops);
+  text-decoration: none;
+}
+.lake-letter-back a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
+   B. /inbox/ 湖的未读信：三栏信笺、折角、小方邮戳、无红点无进度条
+   ========================================================================== */
+.inbox-hero {
+  position: relative;
+  padding: 24px 28px 22px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ops);
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(24, 95, 165, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 95, 165, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+  min-width: 0;
+}
+.inbox-eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  line-height: 1.5;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+.inbox-title {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: clamp(26px, 3.4vw, 38px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: .03em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.inbox-tagline {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.inbox-intro {
+  margin: 0;
+  max-width: 64ch;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.inbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  min-width: 0;
+}
+.inbox-count {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.inbox-reshuffle {
+  flex: none;
+}
+.inbox-status {
+  margin: -8px 0 0;
+  min-height: 1.5em;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+
+.inbox-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.lake-letter-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px 20px 18px;
+  border: 1px solid var(--line);
+  border-top: 3px solid rgba(24, 95, 165, 0.78);
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(11, 30, 54, 0.06);
+  overflow: hidden;
+}
+/* 右上角折角：纸背浅蓝 + 细阴影折痕 */
+.lake-letter-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 24px 24px 0;
+  border-color: transparent #e6eef8 transparent transparent;
+  pointer-events: none;
+}
+.lake-letter-card-stamp {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid rgba(24, 95, 165, 0.36);
+  outline: 1px dashed rgba(24, 95, 165, 0.25);
+  outline-offset: -3px;
+  background: #f6faff;
+  color: var(--ops);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  line-height: 1.4;
+}
+.lake-letter-card-text {
+  flex: 1 0 auto;
+  margin: 16px 0 20px;
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.85;
+  text-wrap: pretty;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.lake-letter-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed #d6dfeb;
+}
+.lake-letter-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  min-height: 36px;
+  color: var(--ops);
+  text-decoration: none;
+}
+.lake-letter-open-main {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ops);
+}
+.lake-letter-open:hover .lake-letter-open-main {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lake-letter-open-hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lake-letter-keep {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #d6dfeb;
+  border-radius: 0;
+  background: #f8fafd;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.lake-letter-keep:hover {
+  border-color: var(--ops);
+  background: var(--ops-l);
+  color: var(--ops);
+}
+
+/* SSR 简洁骨架：静态信纸轮廓，无闪烁动画 */
+.inbox-skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.inbox-skeleton-card {
+  height: 210px;
+  border: 1px solid var(--line-soft, #d6dfeb);
+  border-top: 3px solid rgba(24, 95, 165, 0.28);
+  background:
+    linear-gradient(to right, #f3f6fa 40%, transparent 40%) 20px 26px / 62px 14px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 24px, #eef3f9 24px 25px) 20px 58px / calc(100% - 40px) 100px no-repeat,
+    #ffffff;
+}
+html:not(.js) .inbox-skeleton {
+  display: none;
+}
+
+.inbox-empty {
+  max-width: 600px;
+  width: 100%;
+  margin: 6px auto;
+  padding: 38px 30px 34px;
+  border: 4px double rgba(24, 95, 165, 0.3);
+  background: #fbfdff;
+  text-align: center;
+  box-shadow: 0 8px 22px rgba(11, 30, 54, 0.06);
+}
+.inbox-empty-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(24, 95, 165, 0.45);
+  border-radius: 50%;
+  font-family: var(--serif);
+  font-size: 20px;
+  color: var(--ops);
+}
+.inbox-empty-text {
+  margin: 0 0 20px;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.85;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.inbox-noscript {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+.inbox-noscript a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-left: 8px;
+  color: var(--ops);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
+   首页右下角小「今日信」DailyLetterCard.astro
+   ========================================================================== */
+.daily-letter-card {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 28;
+  width: min(296px, calc(100vw - 28px));
+  max-width: calc(100vw - 20px);
+  padding: 10px 13px 10px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ops);
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(11, 30, 54, 0.10);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+.daily-letter-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #cfdbe9;
+}
+.daily-letter-card-label {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: .03em;
+  color: var(--ops);
+  text-decoration: none;
+}
+.daily-letter-card-label:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.daily-letter-card-seal {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+}
+.daily-letter-card-sentence {
+  margin: 8px 0 5px;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.daily-letter-card-from {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daily-letter-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.daily-letter-card-read {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12.5px;
+  color: var(--ops);
+  text-decoration: none;
+}
+.daily-letter-card-read:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.daily-letter-card-fold {
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid #d6dfeb;
+  border-radius: 0;
+  background: #f8fbff;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.daily-letter-card-fold:hover {
+  border-color: var(--ops);
+  color: var(--ops);
+}
+
+/* 已读折叠态：窄纸条（收起宽度，不挡视线） */
+.daily-letter-card.is-folded {
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 0 11px;
+}
+.daily-letter-card-folded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+.daily-letter-card-folded-text {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.daily-letter-card-unfold {
+  min-height: 30px;
+  min-width: 40px;
+  padding: 2px 6px;
+  border: 0;
+  border-left: 1px solid #d6dfeb;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ops);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.daily-letter-card-unfold:hover {
+  background: var(--ops-l);
+}
+
+/* 无 JS：卡片 SSR 信句可读，链接可用，不显示死按钮 */
+html:not(.js) .daily-letter-card button,
+html:not(.js) .daily-letter-card-folded {
+  display: none !important;
+}
+
+/* ==========================================================================
+   响应式与 reduced-motion
+   ========================================================================== */
+@media (max-width: 980px) {
+  .inbox-grid,
+  .inbox-skeleton {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .inbox-grid,
+  .inbox-skeleton {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inbox-hero {
+    padding: 20px 18px 18px;
+  }
+  .lake-letter-paper {
+    padding: 22px 20px 24px;
+  }
+  .lake-letter-quote {
+    font-size: 25px;
+    line-height: 1.75;
+  }
+  .lake-letter-envelope {
+    padding: 20px 18px 18px;
+  }
+  .lake-letter-flap {
+    width: calc(100% + 36px);
+    margin: -20px -18px 12px;
+  }
+  .lake-letter-btn-primary,
+  .lake-letter-btn-quiet,
+  .lake-letter-keep,
+  .lake-letter-open,
+  .lake-letter-context-link,
+  .lake-letter-bottle-open {
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 560px) {
+  .daily-letter-card {
+    right: 12px;
+    bottom: 12px;
+    width: min(270px, calc(100vw - 24px));
+  }
+  .daily-letter-card.is-folded {
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
+  .daily-letter-card-read,
+  .daily-letter-card-fold,
+  .daily-letter-card-unfold {
+    min-height: 40px;
+  }
+  .lake-letter-postmark {
+    width: 92px;
+    height: 62px;
+  }
+  .lake-letter-quote {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lake-letter-postmark {
+    transform: none;
+  }
+  .lake-letter-btn-primary,
+  .lake-letter-btn-quiet,
+  .lake-letter-keep {
+    transition: none;
+  }
+}

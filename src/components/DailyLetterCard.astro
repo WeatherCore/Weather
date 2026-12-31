@@ -1,0 +1,133 @@
+---
+// src/components/DailyLetterCard.astro
+// 首页右下角小「今日信」：打开首页是一张很小的信卡；读过了（折起来或点进整封）就折成窄纸条。
+// localStorage['liyenia-daily-letter-read'] 存今天 dateKey；明天日期变了自动恢复未读展开并换上明天的信。
+import { getArticles } from '../data/articles';
+import { shanghaiDateKey } from '../data/daily';
+import { buildDailyLetter, buildLetterBank, formatMonthDayShort } from '../lib/lake-letters';
+import '../styles/letters.css';
+
+const articles = getArticles();
+const dateKey = shanghaiDateKey();
+const letter = buildDailyLetter(dateKey, articles);
+// 首页只需要句子与标题，不带 phrases，保持轻量
+const cardBank = buildLetterBank(articles).map(({ slug, title, sentences }) => ({ slug, title, sentences }));
+const cardBankJson = JSON.stringify(cardBank).replace(/</g, '\\u003c');
+---
+
+<aside class="daily-letter-card" id="daily-letter-card" data-date-key={dateKey} aria-label="今日信">
+  <div id="daily-letter-card-body">
+    <div class="daily-letter-card-top">
+      <a class="daily-letter-card-label" id="daily-letter-card-label" href="/daily-letter/">今日信 · {formatMonthDayShort(dateKey)}</a>
+      <span class="daily-letter-card-seal" aria-hidden="true">LAKE</span>
+    </div>
+    <p class="daily-letter-card-sentence" id="daily-letter-card-sentence">{letter.sentence}</p>
+    <p class="daily-letter-card-from" id="daily-letter-card-from">摘自《{letter.title}》</p>
+    <div class="daily-letter-card-actions">
+      <a class="daily-letter-card-read" id="daily-letter-read-link" href="/daily-letter/">读整封 →</a>
+      <button class="daily-letter-card-fold" id="daily-letter-fold" type="button">读过了 · 折起来</button>
+    </div>
+  </div>
+  <div class="daily-letter-card-folded" id="daily-letter-card-folded" hidden>
+    <span class="daily-letter-card-folded-text">今日信 · 已折好</span>
+    <button class="daily-letter-card-unfold" id="daily-letter-unfold" type="button" aria-expanded="false">展开</button>
+  </div>
+</aside>
+
+<script type="application/json" id="daily-letter-card-bank" is:inline set:html={cardBankJson}></script>
+
+<script>
+  import {
+    buildDailyLetterFromBank,
+    formatMonthDayShort,
+    getDailyLetterReadKey,
+    markDailyLetterRead,
+  } from '../lib/lake-letters';
+  import { shanghaiDateKey } from '../data/daily';
+
+  const card = document.getElementById('daily-letter-card');
+  if (card && !card.dataset.bound) {
+    card.dataset.bound = '1';
+    const bodyEl = document.getElementById('daily-letter-card-body');
+    const foldedEl = document.getElementById('daily-letter-card-folded');
+    const labelEl = document.getElementById('daily-letter-card-label') as HTMLAnchorElement | null;
+    const sentenceEl = document.getElementById('daily-letter-card-sentence');
+    const fromEl = document.getElementById('daily-letter-card-from');
+    const foldBtn = document.getElementById('daily-letter-fold') as HTMLButtonElement | null;
+    const unfoldBtn = document.getElementById('daily-letter-unfold') as HTMLButtonElement | null;
+    const readLink = document.getElementById('daily-letter-read-link') as HTMLAnchorElement | null;
+
+    let bank: Array<{ slug: string; title: string; sentences: string[] }> = [];
+    try {
+      const parsed = JSON.parse(document.getElementById('daily-letter-card-bank')?.textContent || '[]');
+      if (Array.isArray(parsed)) bank = parsed;
+    } catch {}
+
+    let renderedDateKey = card.dataset.dateKey || shanghaiDateKey();
+    let manuallyExpanded = false;
+
+    function syncState(forceRefreshSentence = false): void {
+      const todayKey = shanghaiDateKey();
+      const dateChanged = todayKey !== renderedDateKey;
+      if (dateChanged) manuallyExpanded = false;
+
+      if ((dateChanged || forceRefreshSentence) && bank.length) {
+        const next = buildDailyLetterFromBank(todayKey, bank);
+        if (next.sentence) {
+          renderedDateKey = todayKey;
+          card!.dataset.dateKey = todayKey;
+          if (labelEl) labelEl.textContent = `今日信 · ${formatMonthDayShort(todayKey)}`;
+          if (sentenceEl) sentenceEl.textContent = next.sentence;
+          if (fromEl) fromEl.textContent = `摘自《${next.title}》`;
+        }
+      } else {
+        renderedDateKey = todayKey;
+        card!.dataset.dateKey = todayKey;
+      }
+
+      const readToday = getDailyLetterReadKey() === todayKey;
+      const expanded = !readToday || manuallyExpanded;
+      if (bodyEl) bodyEl.hidden = !expanded;
+      if (foldedEl) foldedEl.hidden = expanded;
+      card!.classList.toggle('is-folded', !expanded);
+      if (unfoldBtn) unfoldBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+
+    if (foldBtn) {
+      foldBtn.addEventListener('click', () => {
+        markDailyLetterRead(shanghaiDateKey());
+        manuallyExpanded = false;
+        syncState();
+        if (unfoldBtn && !foldedEl?.hidden) {
+          try { unfoldBtn.focus({ preventScroll: true }); } catch {}
+        }
+      });
+    }
+
+    if (unfoldBtn) {
+      unfoldBtn.addEventListener('click', () => {
+        // 手动展开预览不改变已读记录：下次刷新仍是折好的窄条
+        manuallyExpanded = true;
+        syncState();
+        if (foldBtn && !bodyEl?.hidden) {
+          try { foldBtn.focus({ preventScroll: true }); } catch {}
+        }
+      });
+    }
+
+    for (const link of [readLink, labelEl]) {
+      if (!link) continue;
+      link.addEventListener('click', () => {
+        // 跳转前同步写入今天已读；不拦截默认跳转
+        markDailyLetterRead(shanghaiDateKey());
+      });
+    }
+
+    window.addEventListener('pageshow', () => syncState(true));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncState(true);
+    });
+
+    syncState(true);
+  }
+</script>

@@ -1,0 +1,299 @@
+---
+// src/pages/inbox/index.astro
+// 湖的「未读信」收件箱：把本机真实的「还没走到」说成最多三句话。
+// 不是任务清单：无红点、无进度条、无复选框；拆开去看或点收下，这封信就不再留在信夹里。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles } from '../../data/articles';
+import { notes, excludedIds } from '../../data/notes';
+import { allRepos, filteredRepos } from '../../data/github';
+import { sqlExercises } from '../../data/sql-practice';
+import { radioEpisodes } from '../../data/radio';
+import { getResolvedStartRoutes } from '../../lib/start-routes';
+import '../../styles/letters.css';
+
+const articles = getArticles();
+const notesOnSale = notes.filter((n) => n.status !== 'removed');
+const trialImageTotal = notesOnSale.reduce((sum, n) => sum + n.images.length, 0);
+const removedNoteCount = notes.filter((n) => n.status === 'removed').length + excludedIds.length;
+const routes = getResolvedStartRoutes();
+
+// 构建期注入真实内容样本与统计（客户端只负责读本机状态后调用纯函数 buildInboxCandidates）
+const inboxContent = {
+  articles: articles.map((a) => ({ slug: a.slug, title: a.title, date: a.date })),
+  sqlExercises: sqlExercises
+    .filter((ex) => ex.mode === 'run')
+    .map((ex) => ({ slug: ex.slug, title: ex.title, planOrder: ex.planOrder })),
+  notesOnSale: notesOnSale.map((n) => ({ id: n.id, title: n.title, imageCount: n.images.length })),
+  routes: routes.map((r) => ({ id: r.id, title: r.title, stepUrls: r.steps.map((s) => s.href) })),
+  repos: allRepos.map((r) => ({ name: r.name })),
+  radioTotal: radioEpisodes.length,
+  trialImageTotal,
+  sunkenRepoCount: filteredRepos.length,
+  sunkenNoteCount: removedNoteCount,
+};
+const inboxContentJson = JSON.stringify(inboxContent).replace(/</g, '\\u003c');
+---
+
+<BaseLayout
+  title="湖的未读信"
+  description="湖留给你还没拆的三句话。"
+  noindex
+  ogImage="/og/default.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="inbox-page" id="inbox-root">
+    <header class="inbox-hero">
+      <p class="inbox-eyebrow">INBOX / LETTERS LEFT FOR YOU</p>
+      <h1 class="inbox-title">湖留给你，还没拆的信</h1>
+      <p class="inbox-tagline">最多三封。读完一封，它就离开这封信夹。</p>
+      <p class="inbox-intro">
+        这些信只读这台设备上的记录，把湖里你还没走到的那一小块空白说成一句话。不催促，也不用打卡。
+      </p>
+    </header>
+
+    <div class="inbox-bar">
+      <p id="inbox-count" class="inbox-count"></p>
+      <button type="button" id="inbox-reshuffle" class="inbox-reshuffle lake-letter-btn-quiet" hidden>换三封看看</button>
+    </div>
+    <p id="inbox-status" class="inbox-status" role="status" aria-live="polite"></p>
+
+    <div id="inbox-skeleton" class="inbox-skeleton" aria-hidden="true">
+      <div class="inbox-skeleton-card"></div>
+      <div class="inbox-skeleton-card"></div>
+      <div class="inbox-skeleton-card"></div>
+    </div>
+
+    <div id="inbox-grid" class="inbox-grid" hidden></div>
+
+    <section id="inbox-empty" class="inbox-empty" aria-label="空信夹" hidden>
+      <div class="inbox-empty-mark" aria-hidden="true">湖</div>
+      <p class="inbox-empty-text">这阵子湖没有什么要托给你的话。去读几页新的，湖再写信给你。</p>
+      <a href="/articles/" class="lake-letter-btn-quiet">去长文列表看看 →</a>
+    </section>
+
+    <noscript>
+      <div class="inbox-noscript">
+        这封信夹只读这台设备上的记录，需要开启浏览器 JavaScript
+        <a href="/articles/">去长文列表看看 →</a>
+      </div>
+    </noscript>
+  </div>
+
+  <script type="application/json" id="inbox-content-data" is:inline set:html={inboxContentJson}></script>
+
+  <script>
+    import {
+      buildInboxCandidates,
+      getInboxOpenedSignatures,
+      markInboxSignatureOpened,
+      readLocalJsonArray,
+      readLocalJsonObject,
+      type InboxCandidate,
+      type InboxCandidateInput,
+      type InboxSqlWrongInput,
+    } from '../../lib/lake-letters';
+
+    const grid = document.getElementById('inbox-grid');
+    const skeleton = document.getElementById('inbox-skeleton');
+    const emptyEl = document.getElementById('inbox-empty');
+    const countEl = document.getElementById('inbox-count');
+    const reshuffleBtn = document.getElementById('inbox-reshuffle') as HTMLButtonElement | null;
+    const statusEl = document.getElementById('inbox-status');
+
+    let content: Partial<InboxCandidateInput> = {};
+    try {
+      const parsed = JSON.parse(document.getElementById('inbox-content-data')?.textContent || '{}');
+      if (parsed && typeof parsed === 'object') content = parsed;
+    } catch {}
+
+    function randFloat(): number {
+      try {
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+          const buf = new Uint32Array(1);
+          crypto.getRandomValues(buf);
+          return buf[0] / 4294967296;
+        }
+      } catch {}
+      return Math.random();
+    }
+
+    function shuffle<T>(items: ReadonlyArray<T>): T[] {
+      const arr = [...items];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(randFloat() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+      }
+      return arr;
+    }
+
+    function stringArray(key: string): string[] {
+      return readLocalJsonArray(key).filter((item): item is string => typeof item === 'string');
+    }
+
+    function readState(): InboxCandidateInput {
+      const rawRead = readLocalJsonArray('liyenia-read-v1')
+        .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+        .map((item) => ({
+          kind: typeof item.kind === 'string' ? item.kind : '',
+          id: typeof item.id === 'string' ? item.id : '',
+          title: typeof item.title === 'string' ? item.title : '',
+          url: typeof item.url === 'string' ? item.url : '',
+        }));
+
+      const rawWrong: InboxSqlWrongInput[] = [];
+      for (const item of readLocalJsonArray('liyenia-sql-wrong-v1')) {
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.slug !== 'string' || !rec.slug) continue;
+        const count = typeof rec.count === 'number' && Number.isFinite(rec.count) ? Math.floor(rec.count) : 1;
+        if (count < 1) continue;
+        const lastAt = typeof rec.lastAt === 'number' && Number.isFinite(rec.lastAt)
+          ? rec.lastAt
+          : typeof rec.firstAt === 'number' && Number.isFinite(rec.firstAt) ? rec.firstAt : 0;
+        rawWrong.push({ slug: rec.slug, count, lastAt });
+      }
+
+      const lastVisitObj = readLocalJsonObject('liyenia-last-visit-v1');
+      const lastVisit = lastVisitObj
+        ? {
+            kind: typeof lastVisitObj.kind === 'string' ? lastVisitObj.kind : undefined,
+            id: typeof lastVisitObj.id === 'string' ? lastVisitObj.id : undefined,
+            url: typeof lastVisitObj.url === 'string' ? lastVisitObj.url : undefined,
+          }
+        : null;
+
+      return {
+        readItems: rawRead,
+        eggIds: stringArray('liyenia-eggs-v1'),
+        sqlWrong: rawWrong,
+        sqlDoneSlugs: stringArray('liyenia-sql-done-v1'),
+        radioDoneSlugs: stringArray('liyenia-radio-done-v1'),
+        lastVisit,
+        favoriteSection: (() => {
+          try { return localStorage.getItem('liyenia-last-section'); } catch { return null; }
+        })(),
+        ...content,
+      };
+    }
+
+    function computePool(): InboxCandidate[] {
+      const opened = new Set(getInboxOpenedSignatures());
+      return buildInboxCandidates(readState()).filter((item) => !opened.has(item.signature));
+    }
+
+    let pool: InboxCandidate[] = [];
+    let currentVisible: InboxCandidate[] = [];
+
+    function buildCard(item: InboxCandidate): HTMLElement {
+      const card = document.createElement('article');
+      card.className = 'lake-letter-card';
+      card.dataset.signature = item.signature;
+      card.dataset.id = item.id;
+
+      const stamp = document.createElement('div');
+      stamp.className = 'lake-letter-card-stamp';
+      stamp.setAttribute('aria-hidden', 'true');
+      stamp.textContent = 'LAKE POST';
+
+      const text = document.createElement('p');
+      text.className = 'lake-letter-card-text';
+      text.textContent = item.text;
+
+      const actions = document.createElement('div');
+      actions.className = 'lake-letter-card-actions';
+
+      const openLink = document.createElement('a');
+      openLink.className = 'lake-letter-open';
+      openLink.dataset.action = 'open';
+      openLink.href = item.href;
+      const openMain = document.createElement('span');
+      openMain.className = 'lake-letter-open-main';
+      openMain.textContent = '拆开看看';
+      const openHint = document.createElement('span');
+      openHint.className = 'lake-letter-open-hint';
+      openHint.textContent = `${item.hrefLabel} →`;
+      openLink.append(openMain, openHint);
+      // 点击去目标页前同步把 signature 记入已拆：读回来这封信也不会再赖在信夹里
+      openLink.addEventListener('click', () => {
+        markInboxSignatureOpened(item.signature);
+      });
+
+      const keepBtn = document.createElement('button');
+      keepBtn.type = 'button';
+      keepBtn.className = 'lake-letter-keep';
+      keepBtn.dataset.action = 'keep';
+      keepBtn.dataset.signature = item.signature;
+      const shortLabel = Array.from(item.text).slice(0, 12).join('');
+      keepBtn.setAttribute('aria-label', `收下这封信：${shortLabel}`);
+      keepBtn.textContent = '收下了 · 不再放在这';
+      keepBtn.addEventListener('click', () => handleKeep(item.signature));
+
+      actions.append(openLink, keepBtn);
+      card.append(stamp, text, actions);
+      return card;
+    }
+
+    function renderVisible(): void {
+      if (!grid || !emptyEl || !countEl || !reshuffleBtn) return;
+      grid.replaceChildren();
+      currentVisible.forEach((item) => grid.appendChild(buildCard(item)));
+
+      const isEmpty = pool.length === 0;
+      grid.hidden = isEmpty || currentVisible.length === 0;
+      emptyEl.hidden = !isEmpty;
+      reshuffleBtn.hidden = isEmpty;
+      countEl.textContent = isEmpty ? '' : `湖里还有 ${pool.length} 句话没拆`;
+    }
+
+    function handleKeep(signature: string): void {
+      const removedIdx = currentVisible.findIndex((item) => item.signature === signature);
+      markInboxSignatureOpened(signature);
+      pool = computePool();
+
+      const remaining = currentVisible.filter((item) => item.signature !== signature);
+      const shownSigs = new Set(remaining.map((item) => item.signature));
+      const replacements = shuffle(pool.filter((item) => !shownSigs.has(item.signature)));
+      const next = [...remaining];
+      if (replacements.length) {
+        const insertAt = removedIdx >= 0 ? Math.min(removedIdx, next.length) : next.length;
+        next.splice(insertAt, 0, replacements[0]);
+      }
+      currentVisible = next.slice(0, 3);
+      renderVisible();
+      if (statusEl) statusEl.textContent = '这封信收好了';
+
+      // 焦点不丢到 body：优先落在补进来的新一封或原位按钮上
+      if (grid && !grid.hidden) {
+        const buttons = grid.querySelectorAll<HTMLButtonElement>('.lake-letter-keep');
+        const targetIdx = Math.min(Math.max(removedIdx, 0), buttons.length - 1);
+        if (buttons[targetIdx]) {
+          try { buttons[targetIdx].focus({ preventScroll: true }); } catch {}
+        }
+      } else if (emptyEl && !emptyEl.hidden) {
+        const link = emptyEl.querySelector<HTMLAnchorElement>('a');
+        if (link) {
+          try { link.focus({ preventScroll: true }); } catch {}
+        }
+      }
+    }
+
+    function drawFresh(): void {
+      pool = computePool();
+      currentVisible = shuffle(pool).slice(0, 3);
+      renderVisible();
+    }
+
+    if (skeleton) skeleton.hidden = true;
+    if (reshuffleBtn) {
+      reshuffleBtn.addEventListener('click', () => {
+        drawFresh();
+        if (statusEl) statusEl.textContent = '';
+      });
+    }
+
+    drawFresh();
+  </script>
+</BaseLayout>
