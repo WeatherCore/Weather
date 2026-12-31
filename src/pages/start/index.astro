@@ -1,0 +1,275 @@
+---
+// src/pages/start/index.astro
+// 「开工路线」：访客先选一个目标（我要做成什么），得到一条跨笔记 / 仓库 / 长文 / SQL 的开工顺序。
+// 路线是人工编排，数据全部从站内真实集合解析（src/data/start-routes.ts + src/lib/start-routes.ts）；
+// 不依赖 JS 也能看到全部路线，JS 只负责高亮选中项与同步 URL hash。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/start.css';
+import {
+  getResolvedStartRoutes,
+  getStartStats,
+  startKindCodes,
+  startKindLabels,
+} from '../../lib/start-routes';
+
+const routes = getResolvedStartRoutes();
+const stats = getStartStats(routes);
+const pad = (n: number) => String(n).padStart(2, '0');
+const description = `把站内真实笔记、GitHub 仓库、原创长文与 SQL 练习按目标人工编成 ${routes.length} 条开工路线：每条路线都按顺序给出先试读什么、为什么，以及哪些可以等。`;
+---
+<BaseLayout
+  title="开工路线"
+  description={description}
+  ogImage="/og/default.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="start-page">
+    <header class="start-hero">
+      <div class="start-hero-main">
+        <p class="start-eyebrow">
+          <span class="start-eyebrow-code">IDX / START</span>
+          <span class="start-eyebrow-rule" aria-hidden="true"></span>
+          <span>WORKSHOP ROUTES</span>
+        </p>
+        <div class="start-title-row">
+          <span class="start-title-mark" aria-hidden="true"></span>
+          <h1>开工路线</h1>
+        </div>
+        <p class="start-tagline">从想做的事开始，不从内容类型开始。</p>
+        <p class="start-intro">
+          这里不按内容类型筛选，而是先选「我要做成什么」。每条路线都由人工编排，跨闲鱼笔记试读、GitHub
+          仓库 README、原创长文与 SQL 练习，按「先看 / 可等 / 去练」排好顺序；标题、价格、阅读分钟数、题目难度等都在构建时从站内真实数据解析，所有条目都指向站内可打开的页面。
+        </p>
+        <dl class="start-metrics" aria-label="开工路线概览">
+          <div class="start-metric"><dt>条开工路线</dt><dd>{stats.routes}</dd></div>
+          <div class="start-metric"><dt>个路线步骤</dt><dd>{stats.steps}</dd></div>
+          <div class="start-metric"><dt>种内容类型</dt><dd>{stats.kinds}</dd></div>
+          <div class="start-metric"><dt>个去重条目</dt><dd>{stats.uniqueEntries}</dd></div>
+        </dl>
+        <div class="start-hero-foot">
+          <span>人工编排 · 非 AI 生成</span>
+          <span>缺失条目在构建期 warn 并跳过</span>
+          <span>不编造学习时长</span>
+        </div>
+      </div>
+
+      {routes.length > 0 && (
+        <nav class="start-picker" aria-label="按目标选择路线">
+          <p class="start-picker-head"><span>ROUTE INDEX</span><span>先选目标</span></p>
+          <ol class="start-targets">
+            {routes.map((route, index) => (
+              <li>
+                <a
+                  class="start-target"
+                  href={`#route-${route.id}`}
+                  data-start-target={route.id}
+                  aria-controls={`route-${route.id}`}
+                  aria-current={index === 0 ? 'true' : undefined}
+                >
+                  <span class="start-target-no">{pad(index + 1)}</span>
+                  <span class="start-target-main">
+                    <span class="start-target-title">{route.title}</span>
+                    <span class="start-target-kinds">
+                      {route.kinds.map((kind) => startKindLabels[kind]).join(' / ')}
+                    </span>
+                  </span>
+                  <span class="start-target-count">{route.steps.length} 步</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+          <p class="start-picker-foot">点选目标跳转到对应路线；全部路线始终可见，不依赖 JS。</p>
+        </nav>
+      )}
+    </header>
+
+    {routes.length > 0 ? (
+      <div class="start-routes">
+        {routes.map((route, index) => (
+          <section
+            class={`panel start-route${index === 0 ? ' is-active' : ''}`}
+            id={`route-${route.id}`}
+            data-start-route={route.id}
+            aria-labelledby={`route-title-${route.id}`}
+          >
+            <header class="start-route-head">
+              <div class="start-route-lead">
+                <p class="start-route-code">
+                  <span>ROUTE</span><b>{pad(index + 1)}</b><span class="start-route-code-id">/ {route.id}</span>
+                  <span class="start-route-current" aria-hidden="true">当前路线</span>
+                </p>
+                <h2 class="start-route-title" id={`route-title-${route.id}`}>{route.title}</h2>
+                <p class="start-route-goal">{route.goal}</p>
+                <p class="start-route-audience"><span class="start-label">适合</span>{route.audience}</p>
+              </div>
+              <div class="start-route-side">
+                <p class="start-route-side-label">本路线覆盖</p>
+                <div class="start-route-kinds">
+                  {route.kindCounts.map((item) => (
+                    <span class={`start-kind start-kind-${item.kind}`}>
+                      {startKindLabels[item.kind]} <b>{item.count}</b>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </header>
+
+            {route.flow.length > 0 && (
+              <p class="start-route-flow">
+                <span class="start-flow-label">走法 /</span>
+                {route.flow.map((item, flowIndex) => (
+                  <>
+                    {flowIndex > 0 && <span class="start-flow-arrow" aria-hidden="true"> → </span>}
+                    <span class="start-flow-text">{item}</span>
+                  </>
+                ))}
+              </p>
+            )}
+
+            <ol class="start-steps">
+              {route.steps.map((step) => (
+                <li class={`start-step start-step-${step.kind}`}>
+                  <div class="start-step-rail">
+                    <span class="start-step-no">{pad(step.ordinal)}</span>
+                    <span class="start-step-kind-code" aria-hidden="true">{startKindCodes[step.kind]}</span>
+                  </div>
+                  <div class="start-step-main">
+                    <div class="start-step-head">
+                      <span class="start-kind">{startKindLabels[step.kind]}</span>
+                      <a class="start-step-title" href={step.href}>{step.title}</a>
+                    </div>
+                    <p class="start-step-why">{step.why}</p>
+                    {step.meta.length > 0 && (
+                      <div class="start-step-meta">
+                        {step.meta.map((meta) => <span>{meta}</span>)}
+                      </div>
+                    )}
+                    <div class="start-step-actions">
+                      <a class="start-step-go" href={step.href}>
+                        {step.action} <span aria-hidden="true">→</span>
+                      </a>
+                      {step.companion && (
+                        <a
+                          class="start-step-companion"
+                          href={step.companion.href}
+                          title={`${step.companion.label}：${step.companion.title}`}
+                        >
+                          {step.companion.label} <span aria-hidden="true">→</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            {route.guide && (
+              <aside class="start-guide" aria-labelledby={`guide-title-${route.id}`}>
+                <div class="start-guide-head">
+                  <span class="start-guide-code" id={`guide-title-${route.id}`}>先别买 / BUYING ORDER</span>
+                  <span class="start-guide-topic">{route.guide.topic}</span>
+                </div>
+                <p class="start-guide-verdict">{route.guide.verdict}</p>
+                <p class="start-guide-reason">{route.guide.reason}</p>
+                <div class="start-guide-pair">
+                  <a class="start-guide-item start-guide-pick" href={route.guide.pick.href}>
+                    <span class="start-guide-tag">先看这份</span>
+                    <span class="start-guide-name">{route.guide.pick.title}</span>
+                    <span class="start-guide-price">{route.guide.pick.price}</span>
+                  </a>
+                  <a class="start-guide-item start-guide-wait" href={route.guide.wait.href}>
+                    <span class="start-guide-tag">这份可等</span>
+                    <span class="start-guide-name">{route.guide.wait.title}</span>
+                    <span class="start-guide-price">{route.guide.wait.price}</span>
+                  </a>
+                </div>
+                <p class="start-guide-note">结论来自站内「先别买」导购；价格为笔记目录当前显示的价格。</p>
+              </aside>
+            )}
+
+            <footer class="start-route-foot">
+              <p class="start-route-summary">
+                <span class="start-route-summary-label">小结 /</span>{route.summary}
+              </p>
+              {route.more.length > 0 && (
+                <div class="start-route-more">
+                  {route.more.map((link) => <a href={link.href}>{link.label}</a>)}
+                </div>
+              )}
+            </footer>
+          </section>
+        ))}
+      </div>
+    ) : (
+      <section class="panel">
+        <div class="empty">
+          <div class="empty-mark">+</div>
+          <div>
+            <h3>还没有可用的开工路线</h3>
+            <p>
+              在 <code>src/data/start-routes.ts</code> 里按真实笔记 id、仓库 name、长文 slug 或 SQL slug
+              编一条路线；构建时解析不到足够条目会在日志里 warn，这里只显示空态，不放占位内容。
+            </p>
+          </div>
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<script>
+  // 渐进增强：全部路线始终可见；这里只同步选中态与 URL hash（以及可选的 ?route=<id>）。
+  const targets = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-start-target]'));
+  const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-start-route]'));
+  const ids = sections
+    .map((section) => section.getAttribute('data-start-route') || '')
+    .filter(Boolean);
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function setActive(id: string, scroll: boolean): boolean {
+    if (!id || !ids.includes(id)) return false;
+    for (const target of targets) {
+      const on = target.getAttribute('data-start-target') === id;
+      if (on) target.setAttribute('aria-current', 'true');
+      else target.removeAttribute('aria-current');
+      target.classList.toggle('is-active', on);
+    }
+    for (const section of sections) {
+      section.classList.toggle('is-active', section.getAttribute('data-start-route') === id);
+    }
+    if (scroll) {
+      const section = document.getElementById(`route-${id}`);
+      section?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    }
+    return true;
+  }
+
+  function readRouteFromUrl(): { id: string; fromQuery: boolean } {
+    const hash = window.location.hash.match(/^#route-([a-z0-9-]+)$/i);
+    if (hash) return { id: hash[1], fromQuery: false };
+    const query = new URLSearchParams(window.location.search).get('route') || '';
+    return { id: query, fromQuery: Boolean(query) };
+  }
+
+  function syncFromUrl(initial: boolean) {
+    const found = readRouteFromUrl();
+    if (found.id) {
+      // 首次带 ?route= 进来时，页面还没滚动到对应 section，这里补一次滚动；hash 交给浏览器原生锚点。
+      const ok = setActive(found.id, initial && found.fromQuery);
+      if (ok) return;
+    }
+    // 无参数或参数无效时，默认选中第一条（服务端已渲染首条为选中，这里保持一致）。
+    setActive(ids[0] || '', false);
+  }
+
+  if (targets.length > 0 && ids.length > 0) {
+    for (const target of targets) {
+      // 不拦截点击：原生 <a href="#route-…"> 负责滚动与写入 URL hash，hashchange 再负责同步。
+      target.addEventListener('click', () => setActive(target.getAttribute('data-start-target') || '', false));
+    }
+    window.addEventListener('hashchange', () => syncFromUrl(false));
+    window.addEventListener('popstate', () => syncFromUrl(false));
+    syncFromUrl(true);
+  }
+</script>
