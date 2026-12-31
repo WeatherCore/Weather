@@ -1,0 +1,810 @@
+---
+// src/pages/bottle/index.astro
+// 一句话的漂流瓶：瓶子完全活在 URL 参数 ?p= 里，不经过服务器，也不写本机存储。
+// 三种起点：自己写第一句 / 让湖从真实长文结尾里塞一句（带出处链接） / 接住别人的链接续一句。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles } from '../../data/articles';
+import { pickArticleEnding, type ArticleEnding } from '../../lib/sentences';
+import { BOTTLE_MAX_LINE, validateBottleLine } from '../../lib/bottle';
+import '../../styles/bottle.css';
+
+// 对单篇数组调用 pickArticleEnding：articles[Math.floor(rng()*1)] 恒为该篇，逐篇拿到各自的真实结尾。
+// 去掉句首题记署名破折号、句中双破折号换逗号，保证注入库的每条都能通过 bottle.ts 的校验且不含 em dash。
+function normalizeSeedText(text: string): string {
+  return text
+    .replace(/^[—\s]+/, '')
+    .replace(/——/g, '，')
+    .replace(/—/g, '·')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const endings: ArticleEnding[] = getArticles()
+  .map((article) => {
+    const picked = pickArticleEnding([article], () => 0);
+    if (!picked) return null;
+    const text = normalizeSeedText(picked.text);
+    const check = validateBottleLine(text);
+    if (!check.ok || Array.from(check.line).length > BOTTLE_MAX_LINE) return null;
+    return { slug: picked.slug, title: picked.title, text: check.line };
+  })
+  .filter((item): item is ArticleEnding => item !== null);
+
+const endingsJson = JSON.stringify(endings).replace(/</g, '\\u003c');
+---
+<BaseLayout
+  title="一句话的漂流瓶"
+  description="没有服务器的一只瓶子：一句话装进链接，漂到下一个人手里。"
+  noindex
+  ogImage="/og/default.png"
+  accent="var(--ops)"
+  tint="var(--ops-l)"
+>
+  <div class="bottle-page" id="bottle-app" data-seed-count={endings.length}>
+    <header class="bottle-hero">
+      <div class="bottle-hero-main">
+        <p class="bottle-eyebrow">BOTTLE / ONE LINE ONLY</p>
+        <h1 class="bottle-title">一句话的漂流瓶</h1>
+        <p class="bottle-tagline">没有服务器，也没有名单。你发出去的那条链接，就是瓶子本身。</p>
+        <p class="bottle-intro">
+          你可以自己写下开始的一句，点「让湖先塞一句」让湖从真实长文的结尾里挑一句放进瓶底，
+          或者打开别人发来的带 ?p= 参数的链接：读完瓶子里的话，续一句封好，再把新链接传下去。
+        </p>
+
+        <ol class="bottle-ways" aria-label="三种玩法">
+          <li class="bottle-way">
+            <span class="bottle-way-no">01 / 起</span>
+            <span class="bottle-way-title">自己写第一句</span>
+            <span class="bottle-way-desc">写一句 2 到 80 字的话，封成链接发出去。</span>
+          </li>
+          <li class="bottle-way">
+            <span class="bottle-way-no">02 / 湖</span>
+            <span class="bottle-way-title">让湖先塞一句</span>
+            <span class="bottle-way-desc">从 {endings.length} 篇长文结尾挑一句，标明出处。</span>
+          </li>
+          <li class="bottle-way">
+            <span class="bottle-way-no">03 / 续</span>
+            <span class="bottle-way-title">接住再传下去</span>
+            <span class="bottle-way-desc">读到上一个人留的话，续一句生成新链接。</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="bottle-hero-plate" aria-hidden="true">
+        <svg class="bottle-blueprint" viewBox="0 0 200 236" focusable="false" role="presentation">
+          <defs>
+            <pattern id="bottle-svg-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+              <path d="M16 0H0V16" fill="none" stroke="#d6dfeb" stroke-width="0.8"></path>
+            </pattern>
+          </defs>
+          <rect x="0" y="0" width="200" height="236" fill="url(#bottle-svg-grid)"></rect>
+          <rect x="84" y="16" width="32" height="13" fill="#e8f1fb" stroke="#185fa5" stroke-width="1.5"></rect>
+          <path d="M86 29 V44 L62 66 V206 H138 V66 L114 44 V29" fill="#ffffff" stroke="#185fa5" stroke-width="1.6"></path>
+          <line x1="84" y1="36" x2="116" y2="36" stroke="#8ea0b8" stroke-width="1"></line>
+          <line x1="64" y1="176" x2="136" y2="176" stroke="#8ea0b8" stroke-width="1" stroke-dasharray="3 3"></line>
+          <line x1="64" y1="192" x2="136" y2="192" stroke="#8ea0b8" stroke-width="1" stroke-dasharray="2 4"></line>
+          <g transform="rotate(-8 100 124)">
+            <rect x="79" y="98" width="42" height="48" fill="#f6f9fc" stroke="#185fa5" stroke-width="1.2"></rect>
+            <line x1="85" y1="108" x2="115" y2="108" stroke="#185fa5" stroke-width="1.2"></line>
+            <line x1="85" y1="116" x2="110" y2="116" stroke="#8ea0b8" stroke-width="1"></line>
+            <line x1="85" y1="124" x2="115" y2="124" stroke="#8ea0b8" stroke-width="1"></line>
+            <line x1="85" y1="132" x2="104" y2="132" stroke="#8ea0b8" stroke-width="1"></line>
+          </g>
+          <path d="M64 158 Q76 153 88 158 T112 158 T136 158" fill="none" stroke="#185fa5" stroke-width="1.3"></path>
+          <line x1="40" y1="66" x2="40" y2="206" stroke="#185fa5" stroke-width="1"></line>
+          <line x1="35" y1="66" x2="45" y2="66" stroke="#185fa5" stroke-width="1"></line>
+          <line x1="35" y1="206" x2="45" y2="206" stroke="#185fa5" stroke-width="1"></line>
+          <line x1="138" y1="86" x2="178" y2="86" stroke="#185fa5" stroke-width="1" stroke-dasharray="2 2"></line>
+          <text x="146" y="80" font-size="9" fill="#185fa5" font-family="monospace">12 MAX</text>
+          <line x1="138" y1="158" x2="178" y2="158" stroke="#185fa5" stroke-width="1" stroke-dasharray="2 2"></line>
+          <text x="146" y="152" font-size="9" fill="#185fa5" font-family="monospace">80 CH</text>
+          <text x="53" y="225" font-size="9.5" fill="#185fa5" font-family="monospace">NO SERVER / V1</text>
+        </svg>
+      </div>
+    </header>
+
+    <noscript>
+      <div class="bottle-noscript">
+        拆开和封装瓶子需要开启浏览器 JavaScript。所有编码、解码与续写都只在你自己的浏览器里完成，不会发往服务器；开启后刷新本页即可起瓶或接瓶。
+      </div>
+    </noscript>
+
+    <script type="application/json" id="bottle-endings" is:inline set:html={endingsJson}></script>
+
+    <section id="bottle-broken" class="bottle-card bottle-broken" aria-labelledby="bottle-broken-title" hidden>
+      <div class="bottle-card-head">
+        <div class="bottle-card-code-row">
+          <p class="bottle-card-code">BOTTLE / CORK BROKEN</p>
+          <span class="bottle-card-stamp">未封装</span>
+        </div>
+        <h2 id="bottle-broken-title" class="bottle-card-title">瓶子捡到了，但瓶塞坏了</h2>
+      </div>
+      <div class="bottle-card-body">
+        <p class="bottle-broken-lead">瓶子捞上来了，可里面的字迹没能认出来。</p>
+        <p id="bottle-broken-error" class="bottle-broken-error"></p>
+        <p class="bottle-broken-note">
+          链接里的内容只在你的浏览器里试着拆过，没有发往任何地方。可以丢掉这只裂开的瓶子，重新起一只干净的。
+        </p>
+        <div class="bottle-actions-row">
+          <button type="button" id="bottle-reset-btn" class="bottle-btn bottle-btn-primary">重新起一只新瓶子</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="bottle-grid" id="bottle-grid">
+      <section class="bottle-card bottle-journal" aria-labelledby="bottle-journal-title">
+        <div class="bottle-card-head">
+          <div class="bottle-card-code-row">
+            <p class="bottle-card-code">JOURNAL / IN THE BOTTLE</p>
+            <span class="bottle-card-stamp" id="bottle-journal-stamp">空瓶</span>
+          </div>
+          <div class="bottle-journal-title-row">
+            <h2 id="bottle-journal-title" class="bottle-card-title">瓶子手札</h2>
+            <p id="bottle-line-summary" class="bottle-line-summary" role="status" aria-live="polite">瓶子里还没有装话</p>
+          </div>
+        </div>
+
+        <div id="bottle-empty-guide" class="bottle-empty-guide">
+          <p class="bottle-empty-kicker">EMPTY / READY TO FLOAT</p>
+          <p class="bottle-empty-title">这只瓶子还空着，在等第一句。</p>
+          <p class="bottle-empty-text">
+            在右边的瓶口亲手写下第一句，或者让湖先塞一句文章结尾。装进去之后，会按航线一站一站排在这里。
+          </p>
+          <ol class="bottle-guide-steps">
+            <li>
+              <span class="bottle-guide-no">01</span>
+              <span class="bottle-guide-body">
+                <strong>瓶底的第一句</strong>
+                <span>自己写的，或者湖从文章结尾里塞进来的。</span>
+              </span>
+            </li>
+            <li>
+              <span class="bottle-guide-no">02</span>
+              <span class="bottle-guide-body">
+                <strong>一站一句往下漂</strong>
+                <span>每个人读完前面的话，再添一句自己的。</span>
+              </span>
+            </li>
+            <li>
+              <span class="bottle-guide-no">12</span>
+              <span class="bottle-guide-body">
+                <strong>满十二句到岸</strong>
+                <span>装满后可以把整段抄走，或拾起最后一句另起新瓶。</span>
+              </span>
+            </li>
+          </ol>
+        </div>
+
+        <ol id="bottle-lines" class="bottle-lines" hidden></ol>
+
+        <p id="bottle-shore-note" class="bottle-shore-note" hidden>
+          十二句都在瓶子里了。把整段文字抄走留念，或者让最后一句去当另一只瓶子的开头。
+        </p>
+
+        <div id="bottle-capacity" class="bottle-capacity" hidden>
+          <div id="bottle-capacity-ticks" class="bottle-capacity-ticks" aria-hidden="true"></div>
+          <span id="bottle-capacity-label" class="bottle-capacity-label">容量刻度 0 / 12 句</span>
+        </div>
+      </section>
+
+      <div class="bottle-side">
+        <section class="bottle-card bottle-mouth" aria-labelledby="bottle-mouth-title">
+          <div class="bottle-card-head">
+            <div class="bottle-card-code-row">
+              <p class="bottle-card-code" id="bottle-mouth-code">MOUTH / START</p>
+              <span class="bottle-card-stamp">瓶口</span>
+            </div>
+            <h2 id="bottle-mouth-title" class="bottle-card-title">瓶口 · 写第一句</h2>
+          </div>
+
+          <div class="bottle-card-body">
+            <div id="bottle-start-section">
+              <div class="bottle-seed-box">
+                <button type="button" id="bottle-seed-btn" class="bottle-btn bottle-btn-outline">让湖先塞一句</button>
+                <p class="bottle-field-note">
+                  湖会从 {endings.length} 篇真实长文的结尾里挑一句放进瓶底，附上原文链接，你再接着写。
+                </p>
+              </div>
+
+              <div class="bottle-divider" role="separator"><span>或者自己起第一句</span></div>
+
+              <form id="bottle-start-form" class="bottle-form" novalidate>
+                <label class="bottle-label" for="bottle-input">写一句，放进瓶子</label>
+                <input
+                  id="bottle-input"
+                  class="bottle-input"
+                  type="text"
+                  placeholder="比如：今天湖边的风很软"
+                  autocomplete="off"
+                  aria-describedby="bottle-input-meta"
+                />
+                <div id="bottle-input-meta" class="bottle-field-meta">
+                  <span class="bottle-field-hint">2 到 80 个字 · 只装一句</span>
+                  <span id="bottle-input-count" class="bottle-count">0 / 80</span>
+                </div>
+                <p id="bottle-input-error" class="bottle-error" role="alert" hidden></p>
+                <div class="bottle-actions-row">
+                  <button type="submit" id="bottle-start-btn" class="bottle-btn bottle-btn-primary">装进瓶子</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="bottle-reply-section" hidden>
+              <p class="bottle-reply-lead">瓶子里的话都在左边了。读完之后，轮到你添上一句。</p>
+              <form id="bottle-reply-form" class="bottle-form" novalidate>
+                <label class="bottle-label" for="bottle-reply">接着写一句，把瓶子传下去</label>
+                <input
+                  id="bottle-reply"
+                  class="bottle-input"
+                  type="text"
+                  placeholder="接着瓶子里的话往下写"
+                  autocomplete="off"
+                  aria-describedby="bottle-reply-meta"
+                />
+                <div id="bottle-reply-meta" class="bottle-field-meta">
+                  <span class="bottle-field-hint">2 到 80 个字 · 封好生成新链接</span>
+                  <span id="bottle-reply-count" class="bottle-count">0 / 80</span>
+                </div>
+                <p id="bottle-reply-error" class="bottle-error" role="alert" hidden></p>
+                <div class="bottle-actions-row">
+                  <button type="submit" id="bottle-append-btn" class="bottle-btn bottle-btn-primary">续一句，封进瓶子</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="bottle-full-section" hidden>
+              <p class="bottle-full-kicker">SHORE / TWELVE LINES</p>
+              <h3 class="bottle-full-title">这只瓶子装满了 12 句，该到岸了</h3>
+              <p class="bottle-full-text">
+                十二句把这只瓶子装满了，不再往里塞新的。你可以把这段接力全文复制下来，也可以拾起最后一句，让它去当新瓶子的开头。
+              </p>
+              <div class="bottle-actions-stack">
+                <button type="button" id="bottle-copy-text-btn" class="bottle-btn bottle-btn-primary">复制这段接力全文</button>
+                <button type="button" id="bottle-restart-btn" class="bottle-btn bottle-btn-outline">以最后一句另起新瓶</button>
+                <button type="button" id="bottle-new-empty-btn" class="bottle-btn bottle-btn-ghost">另起一只空瓶</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="bottle-share-card" class="bottle-card bottle-share" aria-labelledby="bottle-share-title" hidden>
+          <div class="bottle-card-head">
+            <div class="bottle-card-code-row">
+              <p class="bottle-card-code">PASS / LINK IS THE BOTTLE</p>
+              <span class="bottle-card-stamp">可发出去</span>
+            </div>
+            <h2 id="bottle-share-title" class="bottle-card-title">把瓶子递出去</h2>
+          </div>
+
+          <div class="bottle-card-body">
+            <p class="bottle-share-lead">
+              瓶子只活在这条地址里。发给谁，谁就接到此刻瓶子里的全部话；地址变了，瓶子里的句子也跟着变。
+            </p>
+            <label class="bottle-label" for="bottle-link-input">瓶子的地址（链接本身就是瓶子）</label>
+            <input readonly id="bottle-link-input" class="bottle-link-input" type="text" />
+
+            <div class="bottle-share-actions">
+              <button type="button" id="bottle-copy-link-btn" class="bottle-btn bottle-btn-primary">复制瓶子链接</button>
+              <a
+                id="bottle-open-link"
+                class="bottle-btn bottle-btn-secondary"
+                href="/bottle/"
+                target="_blank"
+                rel="noopener"
+              >打开新窗口看看别人收到的样子</a>
+            </div>
+            <p id="bottle-share-status" class="bottle-share-status" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <p class="bottle-boundary-note">
+          只认链接里的 ?p= 参数 · 不写本机存储 · 不经过服务器
+        </p>
+      </div>
+    </div>
+
+    <footer class="bottle-foot">
+      <span>瓶底的话来自站内的真实长文结尾，续写的话由握住瓶子的人自己写。</span>
+      <span class="bottle-foot-links">
+        湖上还有别的句子去处：
+        <a href="/articles/play/">剪报诗</a> ·
+        <a href="/articles/constellation/">湖上星座</a> ·
+        <a href="/articles/">全部长文</a>
+      </span>
+    </footer>
+  </div>
+</BaseLayout>
+
+<script>
+  import {
+    BOTTLE_MAX_CHAIN,
+    BOTTLE_MAX_LINE,
+    BOTTLE_PARAM,
+    appendBottleLine,
+    decodeBottle,
+    encodeBottle,
+    validateBottleLine,
+    type BottlePayload,
+  } from '../../lib/bottle';
+  import type { ArticleEnding } from '../../lib/sentences';
+
+  type BottleView =
+    | { kind: 'empty' }
+    | { kind: 'broken'; error: string }
+    | { kind: 'bottle'; payload: BottlePayload };
+
+  function initBottlePage(): void {
+    const app = document.getElementById('bottle-app');
+    if (!app || app.dataset.bottleInit === '1') return;
+    app.dataset.bottleInit = '1';
+
+    const readJsonEndings = (): ArticleEnding[] => {
+      const node = document.getElementById('bottle-endings');
+      if (!node || !node.textContent) return [];
+      try {
+        const parsed = JSON.parse(node.textContent);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(
+          (item): item is ArticleEnding =>
+            item && typeof item.slug === 'string' && typeof item.title === 'string' && typeof item.text === 'string',
+        );
+      } catch {
+        return [];
+      }
+    };
+
+    const endings: ArticleEnding[] = readJsonEndings();
+    const scope = window as typeof window & { __BOTTLE_ENDINGS__?: ArticleEnding[]; __bottleEndings?: ArticleEnding[] };
+    scope.__BOTTLE_ENDINGS__ = endings;
+    scope.__bottleEndings = endings;
+
+    const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
+
+    const grid = byId('bottle-grid');
+    const brokenPanel = byId('bottle-broken');
+    const brokenError = byId('bottle-broken-error');
+    const resetBtn = byId<HTMLButtonElement>('bottle-reset-btn');
+
+    const journalStamp = byId('bottle-journal-stamp');
+    const lineSummary = byId('bottle-line-summary');
+    const emptyGuide = byId('bottle-empty-guide');
+    const linesList = byId('bottle-lines');
+    const shoreNote = byId('bottle-shore-note');
+    const capacity = byId('bottle-capacity');
+    const capacityTicks = byId('bottle-capacity-ticks');
+    const capacityLabel = byId('bottle-capacity-label');
+
+    const mouthCode = byId('bottle-mouth-code');
+    const mouthTitle = byId('bottle-mouth-title');
+    const startSection = byId('bottle-start-section');
+    const seedBtn = byId<HTMLButtonElement>('bottle-seed-btn');
+    const startForm = byId<HTMLFormElement>('bottle-start-form');
+    const startInput = byId<HTMLInputElement>('bottle-input');
+    const startCount = byId('bottle-input-count');
+    const startError = byId('bottle-input-error');
+    const startBtn = byId<HTMLButtonElement>('bottle-start-btn');
+
+    const replySection = byId('bottle-reply-section');
+    const replyForm = byId<HTMLFormElement>('bottle-reply-form');
+    const replyInput = byId<HTMLInputElement>('bottle-reply');
+    const replyCount = byId('bottle-reply-count');
+    const replyError = byId('bottle-reply-error');
+    const replyBtn = byId<HTMLButtonElement>('bottle-append-btn');
+
+    const fullSection = byId('bottle-full-section');
+    const copyTextBtn = byId<HTMLButtonElement>('bottle-copy-text-btn');
+    const restartBtn = byId<HTMLButtonElement>('bottle-restart-btn');
+    const newEmptyBtn = byId<HTMLButtonElement>('bottle-new-empty-btn');
+
+    const shareCard = byId('bottle-share-card');
+    const linkInput = byId<HTMLInputElement>('bottle-link-input');
+    const copyLinkBtn = byId<HTMLButtonElement>('bottle-copy-link-btn');
+    const openLink = byId<HTMLAnchorElement>('bottle-open-link');
+    const shareStatus = byId('bottle-share-status');
+
+    if (
+      !grid || !brokenPanel || !brokenError || !resetBtn
+      || !journalStamp || !lineSummary || !emptyGuide || !linesList || !shoreNote
+      || !capacity || !capacityTicks || !capacityLabel
+      || !mouthCode || !mouthTitle || !startSection || !seedBtn || !startForm || !startInput || !startCount || !startError || !startBtn
+      || !replySection || !replyForm || !replyInput || !replyCount || !replyError || !replyBtn
+      || !fullSection || !copyTextBtn || !restartBtn || !newEmptyBtn
+      || !shareCard || !linkInput || !copyLinkBtn || !openLink || !shareStatus
+    ) {
+      return;
+    }
+
+    let currentView: BottleView = { kind: 'empty' };
+    let lastSeedIdx = -1;
+
+    const pad2 = (n: number): string => String(n).padStart(2, '0');
+    const countChars = (text: string): number => Array.from(text).length;
+    const egg = (): void => {
+      document.dispatchEvent(new CustomEvent('lake:request-egg', { detail: { id: 'bottle' } }));
+    };
+
+    function setError(
+      input: HTMLInputElement,
+      errorNode: HTMLElement,
+      message: string,
+    ): void {
+      if (!message) {
+        errorNode.textContent = '';
+        errorNode.hidden = true;
+        input.removeAttribute('aria-invalid');
+        input.setAttribute('aria-describedby', input === startInput ? 'bottle-input-meta' : 'bottle-reply-meta');
+        return;
+      }
+      errorNode.textContent = message;
+      errorNode.hidden = false;
+      input.setAttribute('aria-invalid', 'true');
+      const metaId = input === startInput ? 'bottle-input-meta' : 'bottle-reply-meta';
+      input.setAttribute('aria-describedby', `${metaId} ${errorNode.id}`);
+    }
+
+    function updateCounter(
+      input: HTMLInputElement,
+      counter: HTMLElement,
+      button?: HTMLButtonElement,
+      errorNode?: HTMLElement,
+      liveOverError?: boolean,
+    ): void {
+      const rawLen = countChars(input.value);
+      const cleanLen = countChars(input.value.replace(/\s+/g, ' ').trim());
+      const shown = Math.max(rawLen, cleanLen);
+      const over = shown > BOTTLE_MAX_LINE;
+      counter.textContent = `${shown} / ${BOTTLE_MAX_LINE}`;
+      counter.classList.toggle('is-over', over);
+      input.classList.toggle('is-over', over);
+      // 不加 disabled / aria-disabled（否则浏览器隐式提交与自动化点击会被静默吞掉，用户看不到具体错误）；
+      // 改用纯视觉 class 降强调，点击或 Enter 时由校验逻辑给出就近中文错误。
+      if (button) button.classList.toggle('is-over-limit', over);
+      if (liveOverError && errorNode) {
+        if (over) {
+          setError(input, errorNode, `一句就好，最多 ${BOTTLE_MAX_LINE} 个字（现在 ${shown} 字）。`);
+        } else if (errorNode.dataset.kind === 'over' || !errorNode.hidden) {
+          // 用户继续修改时清掉旧报错，下次提交时再给最新判断；超长态保持常显。
+          setError(input, errorNode, '');
+        }
+        if (over) errorNode.dataset.kind = 'over';
+        else delete errorNode.dataset.kind;
+      }
+    }
+
+    function resetReplyField(): void {
+      replyInput.value = '';
+      replyCount.textContent = `0 / ${BOTTLE_MAX_LINE}`;
+      replyCount.classList.remove('is-over');
+      replyInput.classList.remove('is-over');
+      replyBtn.classList.remove('is-over-limit');
+      setError(replyInput, replyError, '');
+    }
+
+    function resetStartField(): void {
+      startInput.value = '';
+      startCount.textContent = `0 / ${BOTTLE_MAX_LINE}`;
+      startCount.classList.remove('is-over');
+      startInput.classList.remove('is-over');
+      startBtn.classList.remove('is-over-limit');
+      setError(startInput, startError, '');
+    }
+
+    function renderCapacity(count: number): void {
+      capacityTicks.replaceChildren();
+      for (let i = 0; i < BOTTLE_MAX_CHAIN; i++) {
+        const tick = document.createElement('span');
+        tick.className = 'bottle-capacity-tick' + (i < count ? ' is-filled' : '');
+        capacityTicks.appendChild(tick);
+      }
+      capacityLabel.textContent = `容量刻度 ${count} / ${BOTTLE_MAX_CHAIN} 句`;
+    }
+
+    function buildLineNode(line: string, index: number, payload: BottlePayload): HTMLLIElement {
+      const total = payload.lines.length;
+      const isLast = index === total - 1;
+      const li = document.createElement('li');
+      li.className = 'bottle-line' + (isLast ? ' bottle-line-last is-latest' : '');
+      li.dataset.lineIndex = String(index);
+      if (isLast) li.dataset.latest = 'true';
+
+      const meta = document.createElement('div');
+      meta.className = 'bottle-line-meta';
+
+      const no = document.createElement('span');
+      no.className = 'bottle-line-no';
+      no.textContent = pad2(index + 1);
+      meta.appendChild(no);
+
+      if (index === 0) {
+        const tag = document.createElement('span');
+        tag.className = 'bottle-line-tag';
+        tag.textContent = '瓶底的第一句';
+        meta.appendChild(tag);
+      }
+      if (isLast) {
+        const tag = document.createElement('span');
+        tag.className = 'bottle-line-tag bottle-line-tag-latest';
+        tag.textContent = total > 1 ? '上一个人留给你的一句' : '等你续下一句';
+        meta.appendChild(tag);
+      }
+      li.appendChild(meta);
+
+      const textEl = document.createElement('p');
+      textEl.className = 'bottle-line-text';
+      textEl.textContent = line;
+      li.appendChild(textEl);
+
+      if (index === 0 && payload.seedSlug) {
+        const sourceWrap = document.createElement('div');
+        sourceWrap.className = 'bottle-line-source';
+
+        const matched = endings.find((item) => item.slug === payload.seedSlug);
+        if (matched && matched.text === line) {
+          const badge = document.createElement('span');
+          badge.className = 'bottle-origin-badge';
+          badge.textContent = '湖塞进来的文章结尾';
+          sourceWrap.appendChild(badge);
+        }
+
+        const link = document.createElement('a');
+        link.className = 'bottle-source-link';
+        link.href = `/articles/${payload.seedSlug}/`;
+        link.textContent = matched ? `摘自《${matched.title}》· 文章结尾` : '去出处看看这篇长文';
+        sourceWrap.appendChild(link);
+        li.appendChild(sourceWrap);
+      }
+
+      return li;
+    }
+
+    function absoluteBottleUrl(): string {
+      const url = new URL(window.location.href);
+      return `${url.origin}${url.pathname}${url.search}`;
+    }
+
+    function renderBottle(payload: BottlePayload): void {
+      grid!.hidden = false;
+      brokenPanel!.hidden = true;
+
+      linesList!.replaceChildren();
+      payload.lines.forEach((line, index) => {
+        linesList!.appendChild(buildLineNode(line, index, payload));
+      });
+
+      const count = payload.lines.length;
+      const isFull = count >= BOTTLE_MAX_CHAIN;
+      emptyGuide!.hidden = true;
+      linesList!.hidden = false;
+      capacity!.hidden = false;
+      renderCapacity(count);
+
+      journalStamp!.textContent = isFull ? '已到岸' : '漂流中';
+      lineSummary!.textContent = `瓶子里现在有 ${count} 句话`;
+      shoreNote!.hidden = !isFull;
+
+      startSection!.hidden = true;
+      replySection!.hidden = isFull;
+      fullSection!.hidden = !isFull;
+      mouthCode!.textContent = isFull ? 'MOUTH / ASHORE' : 'MOUTH / REPLY';
+      mouthTitle!.textContent = isFull ? '瓶口 · 已经到岸' : '瓶口 · 接着写一句';
+      resetReplyField();
+
+      shareCard!.hidden = false;
+      const href = absoluteBottleUrl();
+      linkInput!.value = href;
+      openLink!.href = href;
+    }
+
+    function renderEmpty(clearInput: boolean): void {
+      grid!.hidden = false;
+      brokenPanel!.hidden = true;
+      emptyGuide!.hidden = false;
+      linesList!.hidden = true;
+      linesList!.replaceChildren();
+      capacity!.hidden = true;
+      shoreNote!.hidden = true;
+
+      journalStamp!.textContent = '空瓶';
+      lineSummary!.textContent = '瓶子里还没有装话';
+
+      startSection!.hidden = false;
+      replySection!.hidden = true;
+      fullSection!.hidden = true;
+      mouthCode!.textContent = 'MOUTH / START';
+      mouthTitle!.textContent = '瓶口 · 写第一句';
+
+      shareCard!.hidden = true;
+      shareStatus!.textContent = '';
+      if (clearInput) resetStartField();
+    }
+
+    function renderBroken(message: string): void {
+      grid!.hidden = true;
+      brokenPanel!.hidden = false;
+      brokenError!.textContent = message;
+      shareStatus!.textContent = '';
+    }
+
+    function renderFromUrl(): void {
+      const url = new URL(window.location.href);
+      const raw = url.searchParams.get(BOTTLE_PARAM);
+      shareStatus!.textContent = '';
+
+      if (raw === null) {
+        currentView = { kind: 'empty' };
+        renderEmpty(false);
+        return;
+      }
+      const result = decodeBottle(raw);
+      if (result.ok) {
+        currentView = { kind: 'bottle', payload: result.payload };
+        renderBottle(result.payload);
+      } else {
+        const message = result.error || '瓶口的封绳松了，没能认出里面的句子。可以换一只新瓶子重新起头。';
+        currentView = { kind: 'broken', error: message };
+        renderBroken(message);
+      }
+    }
+
+    function commitPayload(payload: BottlePayload, replace = false): void {
+      const encoded = encodeBottle(payload);
+      const url = new URL(window.location.href);
+      url.searchParams.set(BOTTLE_PARAM, encoded);
+      url.hash = '';
+      if (replace) history.replaceState({ bottle: encoded }, '', url.href);
+      else history.pushState({ bottle: encoded }, '', url.href);
+      renderFromUrl();
+    }
+
+    async function copyText(text: string): Promise<boolean> {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {
+        // 剪贴板权限被拒时走下面的选区兜底。
+      }
+      let scratch: HTMLTextAreaElement | null = null;
+      try {
+        scratch = document.createElement('textarea');
+        scratch.value = text;
+        scratch.setAttribute('readonly', '');
+        scratch.style.position = 'fixed';
+        scratch.style.top = '0';
+        scratch.style.left = '0';
+        scratch.style.width = '1px';
+        scratch.style.height = '1px';
+        scratch.style.opacity = '0';
+        document.body.appendChild(scratch);
+        scratch.focus();
+        scratch.select();
+        scratch.setSelectionRange(0, text.length);
+        return Boolean(document.execCommand('copy'));
+      } catch {
+        return false;
+      } finally {
+        if (scratch && scratch.parentElement) scratch.parentElement.removeChild(scratch);
+      }
+    }
+
+    // 湖塞一句：随机挑一条（避免与上一次相同），作为第 1 句放进瓶底并记住出处 slug。
+    seedBtn!.addEventListener('click', () => {
+      if (!endings.length) return;
+      let idx = Math.floor(Math.random() * endings.length);
+      if (endings.length > 1 && idx === lastSeedIdx) idx = (idx + 1) % endings.length;
+      lastSeedIdx = idx;
+      const item = endings[idx];
+      const check = validateBottleLine(item.text);
+      if (!check.ok) return;
+      commitPayload({ v: 1, lines: [check.line], seedSlug: item.slug });
+      egg();
+      shareStatus!.textContent = '湖已经把一句文章结尾放进瓶底，下面这条地址就是瓶子。';
+      if (!replySection!.hidden) replyInput!.focus({ preventScroll: true });
+    });
+
+    startForm!.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const check = validateBottleLine(startInput!.value);
+      if (!check.ok) {
+        const isOver = countChars(startInput!.value.trim()) > BOTTLE_MAX_LINE;
+        setError(startInput!, startError!, check.error);
+        if (isOver) startError!.dataset.kind = 'over';
+        else delete startError!.dataset.kind;
+        startInput!.focus({ preventScroll: true });
+        return;
+      }
+      resetStartField();
+      commitPayload({ v: 1, lines: [check.line] });
+      egg();
+      shareStatus!.textContent = '第一句已经装进瓶子。复制下面的链接，就可以发给下一个人了。';
+      if (!replySection!.hidden) replyInput!.focus({ preventScroll: true });
+    });
+
+    replyForm!.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (currentView.kind !== 'bottle') return;
+      const appended = appendBottleLine(currentView.payload, replyInput!.value);
+      if (!appended.ok) {
+        const isOver = countChars(replyInput!.value.trim()) > BOTTLE_MAX_LINE;
+        setError(replyInput!, replyError!, appended.error);
+        if (isOver) replyError!.dataset.kind = 'over';
+        else delete replyError!.dataset.kind;
+        replyInput!.focus({ preventScroll: true });
+        return;
+      }
+      resetReplyField();
+      commitPayload(appended.payload);
+      egg();
+      shareStatus!.textContent = '这一句已经封进瓶子。链接里的地址已经更新，复制给下一个人吧。';
+      if (!replySection!.hidden) replyInput!.focus({ preventScroll: true });
+    });
+
+    startInput!.addEventListener('input', () => {
+      updateCounter(startInput!, startCount!, startBtn!, startError!, true);
+    });
+    replyInput!.addEventListener('input', () => {
+      updateCounter(replyInput!, replyCount!, replyBtn!, replyError!, true);
+    });
+
+    copyLinkBtn!.addEventListener('click', async () => {
+      const text = linkInput!.value || absoluteBottleUrl();
+      const ok = await copyText(text);
+      if (ok) {
+        shareStatus!.textContent = '瓶子链接已复制，发给下一个人吧';
+      } else {
+        linkInput!.focus({ preventScroll: true });
+        linkInput!.select();
+        shareStatus!.textContent = '浏览器拦下了自动复制，链接已经替你选中，按 Ctrl+C 就能复制。';
+      }
+    });
+
+    linkInput!.addEventListener('focus', () => linkInput!.select());
+
+    copyTextBtn!.addEventListener('click', async () => {
+      if (currentView.kind !== 'bottle') return;
+      const text = currentView.payload.lines.join('\n');
+      const ok = await copyText(text);
+      shareStatus!.textContent = ok
+        ? `${currentView.payload.lines.length} 句接力全文已复制，可以贴走保存。`
+        : '自动复制没成功，可以选中左边手札里的句子手动复制。';
+    });
+
+    restartBtn!.addEventListener('click', () => {
+      if (currentView.kind !== 'bottle') return;
+      const lines = currentView.payload.lines;
+      const lastLine = lines[lines.length - 1];
+      if (!lastLine) return;
+      const check = validateBottleLine(lastLine);
+      if (!check.ok) return;
+      const nextPayload: BottlePayload = { v: 1, lines: [check.line] };
+      commitPayload(nextPayload);
+      egg();
+      shareStatus!.textContent = '新瓶子已经起好，上一只瓶子的最后一句成了它的瓶底第一句。';
+      if (!replySection!.hidden) replyInput!.focus({ preventScroll: true });
+    });
+
+    const goToEmpty = (replace: boolean): void => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete(BOTTLE_PARAM);
+      url.hash = '';
+      if (replace) history.replaceState(null, '', url.href);
+      else history.pushState(null, '', url.href);
+      resetStartField();
+      renderFromUrl();
+      startInput!.focus({ preventScroll: true });
+    };
+
+    newEmptyBtn!.addEventListener('click', () => goToEmpty(false));
+    resetBtn!.addEventListener('click', () => goToEmpty(true));
+
+    // 浏览器后退 / 前进：按当前 URL 的 ?p= 重新拆瓶子，回到上一站的句数与内容。
+    window.addEventListener('popstate', () => {
+      renderFromUrl();
+    });
+
+    renderFromUrl();
+  }
+
+  initBottlePage();
+</script>

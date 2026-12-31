@@ -1,0 +1,964 @@
+/* src/styles/bottle.css
+   一句话的漂流瓶 /bottle/：延续工程蓝图骨架 + 海边手札留白。
+   单一强调色 --ops（蓝图青），方角（航线圆点除外）、1px 边框与角标、mono 小标签、serif 诗句；
+   所有类名 bottle- 前缀；文案无 em dash。 */
+
+.bottle-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.bottle-page [hidden] {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Hero：左对齐标题 + 右侧瓶身蓝图铭牌
+   ========================================================================== */
+.bottle-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 228px;
+  gap: 24px;
+  padding: 28px 28px 26px 30px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ops);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(to right, rgba(24, 95, 165, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 95, 165, 0.065) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bottle-hero::before,
+.bottle-hero::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-color: var(--ops);
+  border-style: solid;
+  opacity: .7;
+  pointer-events: none;
+}
+.bottle-hero::before { top: 5px; left: -1px; border-width: 2px 0 0 2px; }
+.bottle-hero::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+.bottle-hero-main { min-width: 0; }
+
+.bottle-eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: .12em;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+
+.bottle-title {
+  margin: 10px 0 10px;
+  font-family: var(--serif);
+  font-size: clamp(32px, 4.4vw, 50px);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: .03em;
+  color: var(--ink);
+}
+
+.bottle-tagline {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-size: clamp(15px, 1.6vw, 18px);
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.bottle-intro {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.bottle-ways {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line-soft);
+  border-left: 1px solid var(--line-soft);
+}
+
+.bottle-way {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-right: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(251, 253, 255, 0.92);
+}
+
+.bottle-way-no {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ops);
+  letter-spacing: .04em;
+}
+
+.bottle-way-title {
+  font-family: var(--serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bottle-way-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.bottle-hero-plate {
+  align-self: center;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #fbfdff;
+}
+
+.bottle-blueprint {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+
+.bottle-noscript {
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--ops);
+  background: #f8fbff;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* ==========================================================================
+   卡片骨架（蓝图白卡 + 角标）
+   ========================================================================== */
+.bottle-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+}
+
+.bottle-card::before,
+.bottle-card::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-color: var(--line-strong);
+  border-style: solid;
+  pointer-events: none;
+}
+.bottle-card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.bottle-card::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+.bottle-card-head {
+  padding: 13px 18px 12px;
+  border-bottom: 1px solid var(--line);
+  background: #f8fbff;
+}
+
+.bottle-card-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 5px;
+}
+
+.bottle-card-code {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: .08em;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+
+.bottle-card-stamp {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.bottle-card-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.bottle-card-body {
+  padding: 16px 18px 18px;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   主区非对称左右栏
+   ========================================================================== */
+.bottle-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.bottle-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.bottle-side .bottle-card { margin: 0; }
+
+/* ---------- 左栏：瓶子手札与航线 ---------- */
+.bottle-journal-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.bottle-line-summary {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.bottle-empty-guide {
+  padding: 20px 20px 22px;
+  min-width: 0;
+}
+
+.bottle-empty-kicker {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  color: var(--ops);
+}
+
+.bottle-empty-title {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.bottle-empty-text {
+  margin: 0 0 18px;
+  max-width: 52ch;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+.bottle-guide-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px dashed var(--line);
+}
+
+.bottle-guide-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px dashed var(--line-soft);
+}
+
+.bottle-guide-no {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ops);
+}
+
+.bottle-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bottle-guide-body strong {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bottle-guide-body span {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.bottle-lines {
+  margin: 0;
+  padding: 8px 18px 14px;
+  list-style: none;
+  min-width: 0;
+}
+
+.bottle-line {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 0 14px 36px;
+  border-bottom: 1px dashed var(--line-soft);
+}
+
+.bottle-line:last-child { border-bottom: 0; }
+
+/* 贯穿各站的虚线航线 */
+.bottle-line:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 36px;
+  bottom: -15px;
+  border-left: 1px dashed var(--line-strong);
+}
+
+/* 站点刻度圆点（几何圆，设计规范允许） */
+.bottle-line::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 21px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ops);
+  background: var(--paper);
+}
+
+.bottle-line-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.bottle-line-no {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .05em;
+  color: var(--ops);
+}
+
+.bottle-line-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--line-soft);
+  background: #f8fbff;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.bottle-line-tag-latest {
+  border-color: var(--ops);
+  background: var(--ops-l);
+  color: var(--ops);
+  font-weight: 600;
+}
+
+.bottle-line-text {
+  margin: 7px 0 0;
+  font-family: var(--serif);
+  font-size: 16.5px;
+  line-height: 1.85;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.bottle-line-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+}
+
+.bottle-origin-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid #b8d2ef;
+  background: var(--ops-l);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--ops);
+}
+
+.bottle-source-link {
+  color: var(--ops);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.bottle-source-link:hover { color: var(--ink); }
+
+/* 最后一句：稍大的 serif + 左侧湖蓝竖线 + 淡纸底背板，与其它句明显区分 */
+.bottle-line-last {
+  margin: 6px 0 2px;
+  padding: 14px 14px 15px 30px;
+  border: 1px solid #cfe0f2;
+  border-left: 3px solid var(--ops);
+  background: #f3f8fe;
+}
+
+.bottle-line-last::before { content: none; }
+
+.bottle-line-last::after {
+  left: -1px;
+  top: 22px;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--paper);
+  outline: 1.5px solid var(--ops);
+  background: var(--ops);
+}
+
+.bottle-line-last .bottle-line-text {
+  font-size: 19.5px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+.bottle-shore-note {
+  margin: 0;
+  padding: 12px 18px;
+  border-top: 1px dashed var(--line-strong);
+  background: #f8fbff;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.bottle-capacity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: #fbfdff;
+}
+
+.bottle-capacity-ticks {
+  display: grid;
+  grid-template-columns: repeat(12, 10px);
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.bottle-capacity-tick {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+
+.bottle-capacity-tick.is-filled {
+  border-color: var(--ops);
+  background: var(--ops);
+}
+
+.bottle-capacity-label {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   右栏：瓶口表单与递出去
+   ========================================================================== */
+.bottle-seed-box {
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  background: #f8fbff;
+}
+
+.bottle-seed-box .bottle-btn {
+  width: 100%;
+}
+
+.bottle-field-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.bottle-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.bottle-divider::before,
+.bottle-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line-soft);
+}
+
+.bottle-reply-lead {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.bottle-form { min-width: 0; }
+
+.bottle-label {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.bottle-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+.bottle-input:focus {
+  border-color: var(--ops);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ops-l);
+  background: #fbfdff;
+}
+
+.bottle-input:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 1px;
+}
+
+.bottle-input.is-over {
+  border-color: var(--sec);
+}
+
+.bottle-input::placeholder { color: var(--ink-3); opacity: 1; }
+
+.bottle-field-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.bottle-field-hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.bottle-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.bottle-count.is-over {
+  color: var(--sec);
+  font-weight: 700;
+}
+
+.bottle-error {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--sec);
+  background: var(--sec-l);
+  color: var(--sec);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.bottle-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.bottle-actions-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.bottle-actions-stack .bottle-btn { width: 100%; }
+
+.bottle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1px solid var(--ops);
+  border-radius: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.bottle-btn:focus-visible,
+.bottle-link-input:focus-visible {
+  outline: 2px solid var(--ops);
+  outline-offset: 2px;
+}
+
+.bottle-btn-primary {
+  background: var(--ops);
+  border-color: var(--ops);
+  color: #ffffff;
+}
+.bottle-btn-primary:hover {
+  background: #124c86;
+  border-color: #124c86;
+  color: #ffffff;
+}
+
+.bottle-btn-outline {
+  background: var(--paper);
+  border-color: var(--ops);
+  color: var(--ops);
+}
+.bottle-btn-outline:hover {
+  background: var(--ops-l);
+  color: var(--ops);
+}
+
+.bottle-btn-secondary {
+  background: #f8fbff;
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.bottle-btn-secondary:hover {
+  background: var(--ops-l);
+  border-color: var(--ops);
+  color: var(--ops);
+}
+
+.bottle-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bottle-btn-ghost:hover {
+  background: #f4f7fb;
+  color: var(--ops);
+}
+
+/* 超 80 字时的视觉降强调（非 aria-disabled / disabled，保证点击或回车仍能看到就近错误原因） */
+.bottle-btn.is-over-limit {
+  background: #dceaf8;
+  border-color: var(--ops);
+  border-style: dashed;
+  color: #124c86;
+}
+
+.bottle-full-kicker {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  color: var(--ops);
+}
+
+.bottle-full-title {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ops);
+}
+
+.bottle-full-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+
+/* ---------- 分享链接区 ---------- */
+.bottle-share-lead {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+
+.bottle-link-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: #f6f9fc;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bottle-link-input:focus {
+  border-color: var(--ops);
+  color: var(--ink);
+  background: var(--paper);
+  text-overflow: clip;
+  overflow-x: auto;
+}
+
+.bottle-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.bottle-share-actions .bottle-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bottle-share-status {
+  margin: 10px 0 0;
+  min-height: 1.6em;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ops);
+  overflow-wrap: anywhere;
+}
+
+.bottle-boundary-note {
+  margin: -4px 0 0;
+  padding: 0 2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 瓶塞坏了 ---------- */
+.bottle-broken {
+  border-top: 3px solid var(--sec);
+}
+
+.bottle-broken-lead {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.bottle-broken-error {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #e4b7b7;
+  border-left: 3px solid var(--sec);
+  background: var(--sec-l);
+  color: var(--sec);
+  font-size: 13.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.bottle-broken-note {
+  margin: 0;
+  max-width: 64ch;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+/* ---------- 页尾 ---------- */
+.bottle-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 20px;
+  padding: 12px 2px 0;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.bottle-foot a {
+  color: var(--ops);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.bottle-foot a:hover { color: var(--ink); }
+
+/* ==========================================================================
+   响应式：390 / 320 无横向溢出，按钮文字桌面与窄屏都不换行、不撑破
+   ========================================================================== */
+@media (max-width: 960px) {
+  .bottle-hero {
+    grid-template-columns: minmax(0, 1fr) 196px;
+    gap: 18px;
+    padding: 22px 20px 22px 22px;
+  }
+  .bottle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .bottle-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px 16px 18px;
+  }
+  .bottle-hero-plate { display: none; }
+  .bottle-ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bottle-card-head { padding: 12px 14px 11px; }
+  .bottle-card-body { padding: 14px 14px 16px; }
+  .bottle-empty-guide { padding: 16px 14px 18px; }
+  .bottle-lines { padding: 6px 14px 12px; }
+  .bottle-line { padding-left: 32px; }
+  .bottle-line-last { padding: 13px 11px 14px 25px; }
+  .bottle-capacity { padding: 11px 14px; }
+}
+
+@media (max-width: 420px) {
+  .bottle-page { gap: 12px; }
+  .bottle-title { font-size: 29px; }
+  .bottle-card-title { font-size: 19px; }
+  .bottle-btn {
+    min-height: 44px;
+    padding: 9px 11px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .bottle-actions-row,
+  .bottle-share-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bottle-actions-row .bottle-btn,
+  .bottle-share-actions .bottle-btn {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+  .bottle-line-text { font-size: 16px; }
+  .bottle-line-last .bottle-line-text { font-size: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottle-btn,
+  .bottle-input {
+    transition: none !important;
+  }
+}
