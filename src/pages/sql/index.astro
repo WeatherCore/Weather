@@ -3,6 +3,7 @@
 // SQL 练习室：站内 SQL 50 题库（来自 CSDN 镜像）。浏览器内用 sql.js（SQLite WASM）运行查询，
 // 结果只在本地与参考查询比对；15 道可练、2 道只读，另外保留全部 17 篇 CSDN 题解入口。
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/sql-wrong.css';
 import {
   sqlExercises,
   buildSetupSql,
@@ -125,13 +126,31 @@ const clientData = JSON.stringify(
         </div>
         <span class="sql-board-kicker">sql.js WASM · 本地判题</span>
         <span class="sql-board-spacer" aria-hidden="true"></span>
-        <a class="sql-board-link" href="/csdn/">← 回到刷题</a>
+        <a class="sql-board-link" id="sql-source-link" href="/csdn/">← 回到刷题</a>
       </header>
 
       <div class="sql-board-body">
         <noscript>
           <div class="notice">运行 SQL 需要启用 JavaScript 来加载 SQLite 引擎；题目与样例数据仍可直接阅读。</div>
         </noscript>
+
+        <section class="sql-wrong-bar" aria-labelledby="sql-wrong-bar-title">
+          <div class="sql-wrong-bar-lead">
+            <span class="sql-wrong-bar-code">WRONG BOOK /</span>
+            <h3 class="sql-wrong-bar-title" id="sql-wrong-bar-title">错题簿</h3>
+            <span class="sql-wrong-bar-count" id="sql-wrong-count">错题 0 道</span>
+            <span class="sql-wrong-bar-local">只存本机</span>
+          </div>
+          <div class="sql-wrong-bar-tools">
+            <label class="sql-wrong-toggle" for="sql-wrong-only">
+              <input type="checkbox" id="sql-wrong-only" />
+              <span id="sql-wrong-only-label">只练错题 (0)</span>
+            </label>
+            <button class="sql-wrong-clear" id="sql-wrong-clear" type="button" disabled>清空错题</button>
+          </div>
+          <p class="sql-wrong-empty" id="sql-wrong-empty">本机还没有错题记录。运行时出错的题会记在这里，答对后自动移除。</p>
+          <p class="sql-wrong-status" id="sql-wrong-status" role="status" aria-live="polite"></p>
+        </section>
 
         <div class="sql-layout">
           <aside class="sql-nav" aria-label="SQL 50 题库列表">
@@ -142,9 +161,10 @@ const clientData = JSON.stringify(
               </div>
               <div class="sql-progressbar" aria-hidden="true"><span id="sql-progress-fill"></span></div>
             </div>
+            <p class="sql-nav-wrong-empty" id="sql-wrong-nav-empty" hidden>还没有错题可练；关闭「只练错题」可查看全部题目。</p>
             {groups.map((group) => (
-              <div class="sql-nav-group">
-                <div class="sql-nav-group-head"><span>{group.label}</span><span>{group.items.length}</span></div>
+              <div class="sql-nav-group" data-group={group.key}>
+                <div class="sql-nav-group-head"><span>{group.label}</span><span data-group-count>{group.items.length}</span></div>
                 {group.items.map((exercise) => (
                   <button
                     class="sql-nav-item"
@@ -158,6 +178,7 @@ const clientData = JSON.stringify(
                     <span class="sql-nav-text">
                       <span class="sql-nav-title">{shortTitle(exercise.title)}</span>
                       <span class="sql-nav-meta">{sqlDifficultyLabels[exercise.difficulty]} · {exercise.mode === 'run' ? '可练' : '只读'}</span>
+                      <span class="sql-nav-wrong" data-wrong-badge hidden></span>
                     </span>
                     <span class="sql-nav-done" aria-hidden="true">✓</span>
                   </button>
@@ -327,12 +348,19 @@ const clientData = JSON.stringify(
 </BaseLayout>
 
 <script>
+  import { SQL_DONE_KEY as DONE_KEY } from '../../lib/sql-progress';
+  import {
+    getSqlWrong,
+    recordSqlWrong,
+    removeSqlWrong,
+    clearSqlWrong,
+    type SqlWrongRecord,
+  } from '../../lib/sql-wrong';
   const dataNode = document.getElementById('sql-data');
   const sqlData = dataNode ? JSON.parse(dataNode.textContent || '[]') : [];
   const dataBySlug = new Map(sqlData.map((item) => [item.slug, item]));
   const expectedCache = new Map();
   let enginePromise = null;
-  const DONE_KEY = 'liyenia-sql-done-v1';
 
   function loadEngine() {
     if (!enginePromise) {
@@ -459,6 +487,7 @@ const clientData = JSON.stringify(
   function updateProgress() {
     const done = new Set(readDone());
     const runnableSlugs = sqlData.filter((item) => item.mode === 'run').map((item) => item.slug);
+    const runnableSet = new Set(runnableSlugs);
     const total = runnableSlugs.length;
     const doneCount = runnableSlugs.filter((slug) => done.has(slug)).length;
     const progressText = document.getElementById('sql-progress-text');
@@ -469,7 +498,8 @@ const clientData = JSON.stringify(
     if (fill) fill.style.width = total ? `${Math.round((doneCount / total) * 100)}%` : '0%';
     document.querySelectorAll('.sql-nav-item').forEach((button) => {
       const slug = button.dataset.slug || '';
-      button.classList.toggle('is-done', done.has(slug));
+      // 只读题解没有「完成」这回事：即便旧数据里混进了它的 slug，也不标完成、不计入分母。
+      button.classList.toggle('is-done', runnableSet.has(slug) && done.has(slug));
     });
   }
 
@@ -482,6 +512,152 @@ const clientData = JSON.stringify(
     updateProgress();
   }
 
+  // —— 错题簿：只记本机 localStorage，成功后自动移除（视为已订正）——
+  const wrongToggle = document.getElementById('sql-wrong-only') as HTMLInputElement | null;
+  const wrongCountEl = document.getElementById('sql-wrong-count');
+  const wrongOnlyLabel = document.getElementById('sql-wrong-only-label');
+  const wrongClear = document.getElementById('sql-wrong-clear') as HTMLButtonElement | null;
+  const wrongEmptyEl = document.getElementById('sql-wrong-empty');
+  const wrongStatusEl = document.getElementById('sql-wrong-status');
+  const wrongNavEmpty = document.getElementById('sql-wrong-nav-empty');
+  const sqlNav = document.querySelector('.sql-nav');
+  // 只影响侧栏/选题器的显隐；绝不改动各题 panel 的 hidden，避免题目被永久藏起来。
+  let wrongOnly = false;
+
+  function readWrong(): SqlWrongRecord[] {
+    try {
+      return getSqlWrong();
+    } catch {
+      return [];
+    }
+  }
+
+  function wrongMap(records: SqlWrongRecord[] = readWrong()): Map<string, SqlWrongRecord> {
+    return new Map(records.map((record) => [record.slug, record]));
+  }
+
+  function currentSlug(): string {
+    return panels.find((panel) => !panel.hidden)?.dataset.slug ?? '';
+  }
+
+  // 按侧栏里的题目顺序取「第一道 / 下一道」，与用户看到的列表顺序一致。
+  function orderedWrongSlugs(map: Map<string, SqlWrongRecord>): string[] {
+    return navItems.map((item) => item.dataset.slug || '').filter((slug) => map.has(slug));
+  }
+
+  function renderWrongPicker(map: Map<string, SqlWrongRecord>, filtered: boolean): void {
+    if (!picker || !pickerBaseGroups.length) return;
+    picker.replaceChildren();
+    let firstAvailable = '';
+    for (const group of pickerBaseGroups) {
+      const items = group.items.filter((item) => !filtered || map.has(item.slug));
+      if (!items.length) continue;
+      const groupEl = document.createElement('optgroup');
+      groupEl.label = group.label;
+      for (const item of items) {
+        const record = map.get(item.slug);
+        const option = document.createElement('option');
+        option.value = item.slug;
+        option.textContent = record ? `${item.label}（错 ${record.count} 次）` : item.label;
+        groupEl.appendChild(option);
+        if (!firstAvailable) firstAvailable = item.slug;
+      }
+      picker.appendChild(groupEl);
+    }
+    if (!firstAvailable) {
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.disabled = true;
+      placeholder.textContent = filtered ? '还没有错题可练' : '暂无题目';
+      picker.appendChild(placeholder);
+    }
+    const wanted = currentSlug();
+    const hasWanted = Array.from(picker.options).some((option) => option.value === wanted && !option.disabled);
+    picker.value = hasWanted ? wanted : (firstAvailable || '');
+  }
+
+  function syncWrongUi(announce?: string): void {
+    const records = readWrong();
+    const map = wrongMap(records);
+    const hasWrong = records.length > 0;
+
+    for (const item of navItems) {
+      const record = map.get(item.dataset.slug || '');
+      item.classList.toggle('is-wrong', Boolean(record));
+      const badge = item.querySelector('.sql-nav-wrong');
+      if (badge) {
+        badge.hidden = !record;
+        badge.textContent = record ? `错 ${record.count} 次` : '';
+      }
+    }
+
+    if (wrongCountEl) wrongCountEl.textContent = `错题 ${records.length} 道`;
+    if (wrongOnlyLabel) wrongOnlyLabel.textContent = `只练错题 (${records.length})`;
+    if (wrongToggle) wrongToggle.checked = wrongOnly;
+    if (wrongClear) wrongClear.disabled = !hasWrong;
+
+    if (wrongEmptyEl) {
+      wrongEmptyEl.textContent = wrongOnly && !hasWrong
+        ? '还没有错题可练；当前页面保持显示，关闭「只练错题」即可查看全部题目。'
+        : '本机还没有错题记录。运行时出错的题会记在这里，答对后自动移除。';
+      wrongEmptyEl.hidden = hasWrong;
+    }
+
+    sqlNav?.classList.toggle('is-wrong-filter', wrongOnly);
+    document.querySelectorAll<HTMLElement>('.sql-nav-group').forEach((group) => {
+      const items = Array.from(group.querySelectorAll<HTMLElement>('.sql-nav-item'));
+      const visibleCount = wrongOnly
+        ? items.filter((item) => map.has(item.dataset.slug || '')).length
+        : items.length;
+      group.hidden = wrongOnly && visibleCount === 0;
+      const countEl = group.querySelector<HTMLElement>('[data-group-count]');
+      if (countEl) countEl.textContent = String(visibleCount);
+    });
+    if (wrongNavEmpty) wrongNavEmpty.hidden = !(wrongOnly && !hasWrong);
+
+    renderWrongPicker(map, wrongOnly);
+    if (announce !== undefined && wrongStatusEl) wrongStatusEl.textContent = announce;
+  }
+
+  // 未通过：记一次（每次运行只调用一次），并刷新徽标/计数/筛选。
+  function noteWrong(exercise: { slug: string }, sql: string, message: string): void {
+    try {
+      const record = recordSqlWrong(exercise.slug, sql, message);
+      // 错题簿 UI 出错不再向外抛：避免把一次失败又带进 runExercise 的 catch 重记一次。
+      try {
+        syncWrongUi(record ? `已记入错题簿：这道题错 ${record.count} 次。` : undefined);
+      } catch {}
+    } catch {}
+  }
+
+  // 通过：保持原有 markDone/完成进度逻辑，然后把这题从错题簿移除。
+  function noteCorrect(exercise: { slug: string }): void {
+    let removed = false;
+    try {
+      removed = removeSqlWrong(exercise.slug);
+    } catch {}
+    try {
+      if (!removed) {
+        syncWrongUi();
+        return;
+      }
+      const remaining = readWrong().length;
+      syncWrongUi(remaining > 0
+        ? `✓ 已订正并从错题簿移除，还剩 ${remaining} 道错题。`
+        : '✓ 已订正并从错题簿移除，错题簿已清空。');
+      // 开着「只练错题」时，当前题已经不在错题里：按约定自动切到第一道剩余错题。
+      if (wrongOnly && remaining > 0) {
+        const map = wrongMap();
+        if (!map.has(currentSlug())) {
+          const first = orderedWrongSlugs(map)[0];
+          if (first) selectExercise(first, true, true);
+        }
+      }
+    } catch {
+      // 错题簿只是辅助记录：UI 刷新失败不能把已经通过的运行抛回 runExercise 的失败分支。
+    }
+  }
+
   async function runExercise(exercise, panel) {
     if (exercise.mode !== 'run') return;
     const editor = panel.querySelector('.sql-editor');
@@ -489,6 +665,8 @@ const clientData = JSON.stringify(
     const statusEl = panel.querySelector('.sql-status');
     const resultEl = panel.querySelector('.sql-result');
     if (!editor || !runButton || !statusEl || !resultEl) return;
+    // 按钮禁用期间（引擎加载中）忽略 Ctrl/Cmd+Enter 的重复触发：一次运行只记一次。
+    if (runButton.disabled) return;
     const sql = editor.value.trim();
     if (!sql) {
       setStatus(statusEl, '先写一条 SQL 再运行。', 'sql-status-bad');
@@ -511,6 +689,7 @@ const clientData = JSON.stringify(
         if (!userResult) {
           setStatus(statusEl, '没有返回结果表；这道题需要写 SELECT 查询。', 'sql-status-bad');
           renderResult(resultEl, null);
+          noteWrong(exercise, sql, '没有返回结果表：这道题需要写 SELECT 查询');
           return;
         }
         const expected = expectedResult(SQL, exercise);
@@ -519,15 +698,19 @@ const clientData = JSON.stringify(
         if (ok) {
           markDone(exercise.slug);
           setStatus(statusEl, `✓ 结果正确（${userResult.values.length} 行）。`, 'sql-status-ok');
+          noteCorrect(exercise);
         } else {
           setStatus(statusEl, '✗ 结果还没对上；列名可以不同，行顺序不限，重点核对数值与舍入。', 'sql-status-bad');
+          noteWrong(exercise, sql, `结果不一致：返回 ${userResult.values.length} 行，期望 ${expected.values.length} 行`);
         }
       } finally {
         db.close();
       }
     } catch (error) {
-      setStatus(statusEl, 'SQL 错误：' + (error && error.message ? error.message : '请检查语法'), 'sql-status-bad');
+      const detail = error && error.message ? String(error.message) : '请检查语法';
+      setStatus(statusEl, 'SQL 错误：' + detail, 'sql-status-bad');
       renderResult(resultEl, null);
+      noteWrong(exercise, sql, `SQL 错误：${detail}`);
     } finally {
       runButton.disabled = false;
     }
@@ -580,12 +763,55 @@ const clientData = JSON.stringify(
     }
   }
 
-  const panels = [...document.querySelectorAll('.sql-exercise')];
-  const navItems = [...document.querySelectorAll('.sql-nav-item')];
-  const picker = document.getElementById('sql-picker');
+  const panels = [...document.querySelectorAll<HTMLElement>('.sql-exercise')];
+  const navItems = [...document.querySelectorAll<HTMLElement>('.sql-nav-item')];
+  const picker = document.getElementById('sql-picker') as HTMLSelectElement | null;
+  const sourceLink = document.getElementById('sql-source-link');
+  // 选题器的原始选项在服务端已渲染好；错题簿只重建选项列表，不改动题库内容。
+  const pickerBaseGroups: Array<{ label: string; items: Array<{ slug: string; label: string }> }> = [];
+  if (picker) {
+    for (const group of Array.from(picker.querySelectorAll('optgroup'))) {
+      pickerBaseGroups.push({
+        label: group.getAttribute('label') || '',
+        items: Array.from(group.querySelectorAll('option')).map((option) => ({
+          slug: option.value,
+          label: option.textContent || option.value,
+        })),
+      });
+    }
+  }
+
+  // 顶栏返回链接跟随「当前正在看的那道题」，而不是跟随首次进页面时的 ?ex=。
+  // 没有 ?ex= 参数（从 /sql/ 或 /csdn/ 首页进来）时保持通用的「回到刷题」。
+  function updateSourceLink(slug: string, hasExParam: boolean): void {
+    if (!sourceLink) return;
+    if (!hasExParam) {
+      sourceLink.setAttribute('href', '/csdn/');
+      sourceLink.textContent = '← 回到刷题';
+      return;
+    }
+    const href = document.querySelector<HTMLElement>(`#sql-pan-${CSS.escape(slug)} .sql-links a[href^="/csdn/"]`)?.getAttribute('href');
+    if (href) {
+      sourceLink.setAttribute('href', href);
+      sourceLink.textContent = '← 回到这篇题解';
+    } else {
+      sourceLink.setAttribute('href', '/csdn/');
+      sourceLink.textContent = '← 回到刷题';
+    }
+  }
 
   function selectExercise(slug, updateUrl = true, scroll = false) {
     if (!slug || !panels.some((panel) => panel.dataset.slug === slug)) return;
+    // 「只练错题」开启时只允许停在错题上：任何入口选到非错题都改选第一道错题；
+    // 一道错题都没有时保持当前题不动（空状态由工具栏/侧栏给出提示）。
+    if (wrongOnly) {
+      const map = wrongMap();
+      if (!map.has(slug)) {
+        const first = orderedWrongSlugs(map)[0];
+        if (!first) return;
+        slug = first;
+      }
+    }
     for (const panel of panels) panel.hidden = panel.dataset.slug !== slug;
     for (const item of navItems) {
       const active = item.dataset.slug === slug;
@@ -600,6 +826,7 @@ const clientData = JSON.stringify(
         window.history.replaceState({}, '', url);
       } catch {}
     }
+    updateSourceLink(slug, new URLSearchParams(window.location.search).has('ex'));
     if (scroll) {
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       document.getElementById(`sql-pan-${slug}`)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
@@ -613,13 +840,65 @@ const clientData = JSON.stringify(
   picker?.addEventListener('change', () => {
     selectExercise(picker.value, true, true);
   });
-  document.querySelectorAll('.sql-next').forEach((button) => {
-    button.addEventListener('click', () => selectExercise(button.dataset.next || '', true, true));
+  document.querySelectorAll<HTMLElement>('.sql-next').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!wrongOnly) {
+        selectExercise(button.dataset.next || '', true, true);
+        return;
+      }
+      // 筛选开启时「下一题」只在错题之间循环，不会跳出错题集合。
+      const wrongSlugs = orderedWrongSlugs(wrongMap());
+      if (!wrongSlugs.length) {
+        if (wrongStatusEl) wrongStatusEl.textContent = '错题簿里还没有题目；关闭「只练错题」后可继续按顺序练习。';
+        return;
+      }
+      const index = wrongSlugs.indexOf(currentSlug());
+      const target = wrongSlugs[(index + 1) % wrongSlugs.length] || wrongSlugs[0];
+      selectExercise(target, true, true);
+    });
+  });
+  wrongToggle?.addEventListener('change', () => {
+    wrongOnly = Boolean(wrongToggle.checked);
+    const records = readWrong();
+    const map = wrongMap(records);
+    let announce = '';
+    if (wrongOnly) {
+      if (records.length && !map.has(currentSlug())) announce = '已切到第一道错题。';
+    } else {
+      announce = '已恢复显示全部题目。';
+    }
+    syncWrongUi(announce);
+    if (wrongOnly && records.length && !wrongMap().has(currentSlug())) {
+      const first = orderedWrongSlugs(wrongMap())[0];
+      if (first) selectExercise(first, true, true);
+    }
+  });
+  wrongClear?.addEventListener('click', () => {
+    if (!window.confirm('清空本机错题簿？SQL 完成进度与草稿不会被删除。')) return;
+    try {
+      clearSqlWrong();
+      syncWrongUi(wrongOnly
+        ? '错题簿已清空；当前页面保持显示，关闭「只练错题」可查看全部题目。'
+        : '错题簿已清空，所有题目照常可选。');
+    } catch {
+      if (wrongStatusEl) wrongStatusEl.textContent = '清空错题失败；请检查浏览器存储权限。';
+    }
   });
 
   const initialSlug = new URLSearchParams(window.location.search).get('ex');
   const fallbackSlug = panels[0]?.dataset.slug ?? '';
-  const startSlug = initialSlug && panels.some((panel) => panel.dataset.slug === initialSlug) ? initialSlug : fallbackSlug;
+  const validInitial = Boolean(initialSlug && panels.some((panel) => panel.dataset.slug === initialSlug));
+  const startSlug = validInitial ? initialSlug : fallbackSlug;
   if (startSlug) selectExercise(startSlug, false, false);
+  // 旧书签/拼错的 ?ex= 静默回退时，把地址栏也改成真正显示的题目，避免刷新又回到旧参数。
+  if (initialSlug && !validInitial && startSlug) {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('ex', startSlug);
+      window.history.replaceState({}, '', url);
+      updateSourceLink(startSlug, true);
+    } catch {}
+  }
   updateProgress();
+  syncWrongUi();
 </script>

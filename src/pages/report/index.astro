@@ -5,10 +5,13 @@
 // 视觉与全站「工程蓝图」体系对齐：hero 页头 + 蓝图面板 + 等宽字刻度 + 方向色标。
 // 图表的可访问性：每个图表都配了文字/表格口径的等价信息，颜色不是唯一的信息载体。
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/reading-cert.css';
 import { notes } from '../../data/notes';
+import { sections } from '../../data/sections';
 import { allRepos } from '../../data/github';
 import { csdnPosts } from '../../data/csdn';
 import { getArticles } from '../../data/articles';
+import { sqlExercises } from '../../data/sql-practice';
 
 const totals = {
   csdn: csdnPosts.length,
@@ -16,6 +19,23 @@ const totals = {
   repo: allRepos.length,
   article: getArticles().length,
 };
+// SQL 练习室的完成进度独立于书架：题池只计可运行题（与 /sql/ 页面的进度分母一致）。
+const sql = {
+  runnable: sqlExercises.filter((exercise) => exercise.mode === 'run').length,
+  total: sqlExercises.length,
+};
+// 错题列表要显示真实题目名；只给可运行题（错题簿 helper 也只保留这些 slug）。
+const exerciseTitles = Object.fromEntries(
+  sqlExercises
+    .filter((exercise) => exercise.mode === 'run')
+    .map((exercise) => [exercise.slug, exercise.title]),
+);
+// 阅读证顶部的六色比例条：与全站顶栏同源（按栏目的真实笔记数占比），不是装饰性假数据。
+const totalNotes = notes.length || 1;
+const certRatio = sections.map((section) => ({
+  color: /^#[0-9a-fA-F]{3,8}$/.test(section.color) ? section.color : '#185fa5',
+  share: notes.filter((note) => note.section === section.slug).length / totalNotes,
+}));
 // 每类内容的平均阅读时长（分钟），用于估算「读过的分钟数」；与详情页展示的约数一致。
 const minutesByKind = {
   csdn: Math.round(csdnPosts.reduce((s, p) => s + p.minutes, 0) / Math.max(1, csdnPosts.length)),
@@ -23,13 +43,14 @@ const minutesByKind = {
   repo: 8,
   article: Math.round(getArticles().reduce((s, a) => s + a.minutes, 0) / Math.max(1, getArticles().length)),
 };
-const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003c');
+const metaJson = JSON.stringify({ totals, minutesByKind, sql, exerciseTitles, certRatio }).replace(/</g, '\\u003c');
 ---
 <BaseLayout
   title="本地阅读报告"
   description="基于本机书架与已读记录生成的个人阅读画像：读了多少、偏好哪个方向、收藏了什么。数据只在本机浏览器。"
   ogImage="/og/default.png"
   noindex
+  current="report"
   accent="var(--air)"
   tint="var(--air-l)"
 >
@@ -106,6 +127,33 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
       </aside>
     </header>
 
+    <section class="panel cert-panel" id="reading-cert" aria-labelledby="cert-title">
+      <div class="panel-head">
+        <span class="idx">PASS /</span><span class="title" id="cert-title">本机阅读证</span>
+        <span class="spacer"></span>
+        <span class="stamp">只在本机生成 · 未上传</span>
+      </div>
+      <div class="panel-body cert-body">
+        <div class="cert-stage" id="cert-stage">
+          <p class="cert-placeholder" id="cert-placeholder">证书预览读取本机记录中…</p>
+        </div>
+        <div class="cert-bar">
+          <div class="cert-bar-main">
+            <p class="cert-eyebrow">LIYENIA · LOCAL READING PASS</p>
+            <p class="cert-desc">把本机真实的已读、收藏与 SQL 记录拼成一张 1200 × 760 的阅读证；下载后保存在你手里，不会上传到任何服务器。</p>
+            <p class="cert-summary" id="cert-summary">正在统计本机记录…</p>
+          </div>
+          <div class="cert-actions">
+            <button class="btn cert-btn" type="button" id="cert-download-svg" disabled>下载 SVG</button>
+            <button class="btn secondary cert-btn" type="button" id="cert-download-png" disabled>下载 PNG</button>
+          </div>
+        </div>
+        <p class="cert-status" id="cert-status" role="status" aria-live="polite"></p>
+        <p class="cert-hint" id="cert-hint">还没有已读记录：先打开任意一篇详情页，再回来领取阅读证；两个下载按钮会在有记录后启用。</p>
+        <p class="cert-privacy">提示：证书会写最近打开的一篇标题；分享或保存前请确认是否愿意公开。</p>
+      </div>
+    </section>
+
     <div class="report-duo">
       <section class="panel report-panel" aria-labelledby="report-kind-title">
         <div class="panel-head">
@@ -160,6 +208,52 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
       </section>
     </div>
 
+    <section class="panel report-panel report-sql" aria-labelledby="report-sql-title">
+      <div class="panel-head">
+        <span class="idx">SQL /</span><span class="title" id="report-sql-title">SQL 练习进度</span>
+        <span class="spacer"></span>
+        <span class="stamp">来自 /sql/ 的本机记录 · 不占书架</span>
+      </div>
+      <div class="panel-body">
+        <div class="report-sql-wrap">
+          <div class="report-sql-main">
+            <div class="report-sql-meta">
+              <span class="report-sql-num" id="report-sql-done">—</span>
+              <span class="report-sql-of"> / <span id="report-sql-total">—</span> 道可运行题</span>
+            </div>
+            <div class="report-sql-bar" role="progressbar" aria-labelledby="report-sql-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="report-sql-progressbar">
+              <span id="report-sql-fill"></span>
+            </div>
+            <p class="report-sql-note" id="report-sql-note">读取本机 SQL 完成记录中…</p>
+          </div>
+          <div class="report-sql-side">
+            <div class="report-sql-facts">
+              <div><dt>题库收录</dt><dd id="report-sql-bank">—</dd></div>
+              <div><dt>可运行</dt><dd id="report-sql-runnable">—</dd></div>
+              <div><dt>只读题解</dt><dd id="report-sql-readonly">—</dd></div>
+            </div>
+            <a class="btn secondary" href="/sql/">去 SQL 练习室 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel report-panel report-wrong" aria-labelledby="report-wrong-title">
+      <div class="panel-head">
+        <span class="idx">WRONG /</span><span class="title" id="report-wrong-title">SQL 错题簿</span>
+        <span class="spacer"></span>
+        <span class="stamp">只存本机 · 按最近出错排序</span>
+      </div>
+      <div class="panel-body">
+        <div class="report-wrong-top">
+          <p class="report-wrong-count" id="report-wrong-count">读取本机错题记录中…</p>
+          <span class="report-wrong-hint">未解决的题会留在这里；在练习室答对后自动移除。</span>
+        </div>
+        <div class="report-wrong-list" id="report-wrong-list"></div>
+        <p class="report-wrong-foot" id="report-wrong-foot"></p>
+      </div>
+    </section>
+
     <div class="report-duo">
       <section class="panel report-panel" aria-labelledby="report-recent-title">
         <div class="panel-head">
@@ -203,6 +297,9 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
 <script type="application/json" id="report-meta" set:html={metaJson}></script>
 <script>
   import { getReadItems, getSavedItems, type ShelfItem } from '../../scripts/shelf';
+  import { countRunnableSqlDone, getSqlDone } from '../../lib/sql-progress';
+  import { getSqlWrong, type SqlWrongRecord } from '../../lib/sql-wrong';
+  import { getLastVisit } from '../../lib/last-visit';
 
   const LABELS: Record<string, string> = {
     csdn: 'CSDN 题解',
@@ -402,20 +499,24 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
   const heatSummary = el('report-heat-summary');
   if (heat) {
     heat.replaceChildren();
+    // 日期一律按北京时间切分，避免 UTC 日期把凌晨的记录算到前一天或漏出 30 天窗口。
+    const dateKeyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
     const dayCounts = new Map<string, number>();
     for (const item of read) {
       if (!item.seenAt) continue;
-      const key = new Date(item.seenAt).toISOString().slice(0, 10);
+      const key = dateKeyFmt.format(new Date(item.seenAt));
       dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
     }
-    const max = Math.max(1, ...dayCounts.values());
-    const today = new Date();
-    const cells: HTMLElement[] = [];
+    const windowDays: Array<{ key: string; count: number }> = [];
     for (let i = 29; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      const count = dayCounts.get(key) ?? 0;
+      const key = dateKeyFmt.format(new Date(Date.now() - i * 86400000));
+      windowDays.push({ key, count: dayCounts.get(key) ?? 0 });
+    }
+    const max = Math.max(1, ...windowDays.map((day) => day.count));
+    const cells: HTMLElement[] = [];
+    for (const day of windowDays) {
+      const key = day.key;
+      const count = day.count;
       const level = count === 0 ? 0 : count >= max ? 3 : count >= max * 0.66 ? 2 : 1;
       const cell = elNode('span', 'report-heat-cell');
       cell.dataset.level = String(level);
@@ -447,8 +548,9 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
         }
       });
     }
-    const activeDays = dayCounts.size;
-    const inRange = cells.reduce((sum, c) => sum + Number(c.dataset.count || 0), 0);
+    // 活跃天数只数这 30 天窗口里的格子（与热力图同源），不再用全部历史 dayCounts.size。
+    const activeDays = windowDays.filter((day) => day.count > 0).length;
+    const inRange = windowDays.reduce((sum, day) => sum + day.count, 0);
     if (heatSummary) {
       heatSummary.textContent = activeDays
         ? `近 30 天里有 ${activeDays} 天打开过，共 ${inRange} 次；单日最多 ${max} 次。`
@@ -490,6 +592,94 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
     }
   }
 
+  // —— SQL 练习进度：读取 /sql/ 写入的 liyenia-sql-done-v1（只读，不改写）——
+  {
+    const sqlMeta = (meta as { sql?: { runnable?: number; total?: number } }).sql ?? {};
+    const runnable = Number(sqlMeta.runnable) || 0;
+    const bankTotal = Number(sqlMeta.total) || runnable;
+    let parsedDone: unknown = [];
+    try {
+      parsedDone = JSON.parse(localStorage.getItem('liyenia-sql-done-v1') || '[]');
+    } catch {}
+    const done = countRunnableSqlDone(parsedDone);
+    const pct = runnable > 0 ? Math.round((done / runnable) * 100) : 0;
+    num('report-sql-done', String(done));
+    num('report-sql-total', String(runnable));
+    num('report-sql-bank', `${bankTotal} 篇`);
+    num('report-sql-runnable', `${runnable} 道`);
+    num('report-sql-readonly', `${Math.max(0, bankTotal - runnable)} 道`);
+    const sqlFill = el('report-sql-fill');
+    if (sqlFill) sqlFill.style.width = `${pct}%`;
+    const sqlBar = el('report-sql-progressbar');
+    if (sqlBar) sqlBar.setAttribute('aria-valuenow', String(pct));
+    const sqlNote = el('report-sql-note');
+    if (sqlNote) {
+      sqlNote.textContent = done === 0
+        ? '还没有本机完成记录；去练习室跑通第一道题后，这里会跟着变化。'
+        : done >= runnable
+          ? `已跑通全部 ${runnable} 道可运行题（${pct}%）。`
+          : `已跑通 ${done} / ${runnable} 道可运行题（${pct}%），接着上次的继续。`;
+    }
+  }
+
+  // —— SQL 错题簿：只读 liyenia-sql-wrong-v1（由 /sql/ 写入）；单独 try/catch，读不出来也不拖垮报告页其余部分 ——
+  try {
+    const wrongCountEl = el('report-wrong-count');
+    const wrongListEl = el('report-wrong-list');
+    const wrongFootEl = el('report-wrong-foot');
+    const wrongTitles = (meta as { exerciseTitles?: Record<string, string> }).exerciseTitles ?? {};
+    let wrongRecords: SqlWrongRecord[] = [];
+    try {
+      wrongRecords = getSqlWrong();
+    } catch {
+      wrongRecords = [];
+    }
+    const wrongTotal = wrongRecords.length;
+    if (wrongCountEl) wrongCountEl.textContent = `未解决 ${wrongTotal} 道`;
+    if (wrongListEl) {
+      wrongListEl.replaceChildren();
+      if (!wrongTotal) {
+        wrongListEl.appendChild(emptyBox('本机还没有错题记录', '在练习室运行时出错或结果没对上的题会记在这里；答对后自动移除。', [
+          ['去 SQL 练习室', '/sql/'],
+        ]));
+      } else {
+        for (const [index, record] of wrongRecords.slice(0, 5).entries()) {
+          const row = elNode('a', 'report-wrong-row');
+          row.href = `/sql/?ex=${encodeURIComponent(record.slug)}`;
+          const no = elNode('span', 'report-wrong-no', String(index + 1).padStart(2, '0'));
+          no.setAttribute('aria-hidden', 'true');
+          const main = elNode('span', 'report-wrong-main');
+          const title = elNode('span', 'report-wrong-title', wrongTitles[record.slug] || `SQL 练习 ${record.slug}`);
+          const metaRow = elNode('span', 'report-wrong-meta');
+          const times = elNode('span', 'report-wrong-times', `错 ${record.count} 次`);
+          const when = elNode('span', 'report-wrong-when', record.lastAt
+            ? `最近 ${new Date(record.lastAt).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })}`
+            : '最近时间未知');
+          metaRow.append(times, when);
+          main.append(title, metaRow);
+          const go = elNode('span', 'report-wrong-go', '去订正 →');
+          row.append(no, main, go);
+          wrongListEl.appendChild(row);
+        }
+      }
+    }
+    if (wrongFootEl) {
+      wrongFootEl.textContent = wrongTotal > 5
+        ? `共 ${wrongTotal} 道，仅列最近 5 道；清空请在练习室。`
+        : wrongTotal > 0
+          ? `共 ${wrongTotal} 道，清空请在练习室。`
+          : '本机还没有错题记录；在练习室运行出错时会自动记下。';
+    }
+  } catch {
+    const wrongListEl = el('report-wrong-list');
+    if (wrongListEl) {
+      wrongListEl.replaceChildren();
+      wrongListEl.appendChild(elNode('p', 'report-wrong-error', '错题簿暂时读不出来；请到 SQL 练习室查看本机错题。'));
+    }
+    const wrongCountEl = el('report-wrong-count');
+    if (wrongCountEl) wrongCountEl.textContent = '错题簿暂时不可用';
+  }
+
   // —— 方向偏好：从收藏条目的 meta 里解析方向词（详情页 meta 形如「安全攻防 · ¥9.99」）——
   const taste = el('report-taste');
   if (taste) {
@@ -523,4 +713,477 @@ const metaJson = JSON.stringify({ totals, minutesByKind }).replace(/</g, '\\u003
       });
     }
   }
+
+  // ================= 本机阅读证 =================
+  // 数据只来自本机 localStorage：已读/收藏（书架）、SQL 完成数（sql-progress 的统一口径）、
+  // 最近打开（last-visit）。证书 SVG 由本脚本现场拼出，不上传、不请求网络、不加载外部字体。
+  type CertKind = 'csdn' | 'note' | 'repo' | 'article';
+  interface CertData {
+    readCount: number;
+    savedCount: number;
+    kindCounts: Record<CertKind, number>;
+    favorite: string;
+    sqlDone: number;
+    sqlRunnable: number;
+    lastTitle: string;
+    date: string;
+  }
+  interface CertSegment { color: string; share: number; }
+
+  const CERT_KIND_LABELS: Record<CertKind, string> = {
+    csdn: 'CSDN 题解', note: '笔记试读', repo: '仓库档案', article: '原创长文',
+  };
+  const CERT_KIND_COLORS: Record<CertKind, string> = {
+    csdn: '#185fa5', note: '#854f0b', repo: '#0f6e56', article: '#534ab7',
+  };
+  const CERT_KINDS: CertKind[] = ['csdn', 'note', 'repo', 'article'];
+  // 顶部六色比例条用全站真实占比；校验颜色/比例，坏数据直接忽略（构建时由 report 页面注入）。
+  const CERT_RATIO: CertSegment[] = (() => {
+    const raw = (meta as { certRatio?: unknown }).certRatio;
+    if (!Array.isArray(raw)) return [];
+    const safe: CertSegment[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const color = (item as { color?: unknown }).color;
+      const share = (item as { share?: unknown }).share;
+      if (typeof color !== 'string' || !/^#[0-9a-fA-F]{3,8}$/.test(color)) continue;
+      if (typeof share !== 'number' || !Number.isFinite(share) || share < 0) continue;
+      // 0 占比的栏目保留（六色带里给最小可见宽度），负数/NaN 才丢弃。
+      safe.push({ color, share });
+    }
+    return safe;
+  })();
+
+  function certEscape(value: unknown): string {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function certDateKey(): string {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(new Date());
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  function collectCertData(): CertData {
+    let readItems: ShelfItem[] = [];
+    let savedItems: ShelfItem[] = [];
+    let sqlDone = 0;
+    let lastTitle = '';
+    try { readItems = getReadItems(); } catch {}
+    try { savedItems = getSavedItems(); } catch {}
+    try { sqlDone = countRunnableSqlDone(getSqlDone()); } catch { sqlDone = 0; }
+    try {
+      const last = getLastVisit();
+      lastTitle = last && typeof last.title === 'string' ? last.title : '';
+    } catch {}
+    const kindCounts: Record<CertKind, number> = { csdn: 0, note: 0, repo: 0, article: 0 };
+    for (const item of readItems) {
+      const kind = item && (item as { kind?: unknown }).kind;
+      if (typeof kind === 'string' && (CERT_KINDS as string[]).includes(kind)) {
+        kindCounts[kind as CertKind] += 1;
+      }
+    }
+    // 最常去的类型：真实最大项；并列时按固定顺序取第一个；全 0 时「还没有」。
+    let favorite = '还没有';
+    let best = 0;
+    for (const kind of CERT_KINDS) {
+      if (kindCounts[kind] > best) {
+        best = kindCounts[kind];
+        favorite = CERT_KIND_LABELS[kind];
+      }
+    }
+    return {
+      readCount: readItems.length,
+      savedCount: savedItems.length,
+      kindCounts,
+      favorite,
+      sqlDone,
+      sqlRunnable: Number((meta as { sql?: { runnable?: number } }).sql?.runnable) || 0,
+      lastTitle,
+      date: certDateKey(),
+    };
+  }
+
+  // SVG 文本不换行：按估算字宽（中文/全角 1em，拉丁字母约 0.56em）手动折成最多两行，超出用省略号。
+  function certCharUnits(ch: string): number {
+    const code = ch.codePointAt(0) || 0;
+    if (code >= 0x2e80) return 1;
+    if (ch === ' ') return 0.34;
+    if (/[A-Z]/.test(ch)) return 0.68;
+    if (/[mwMW@#%&]/.test(ch)) return 0.82;
+    return 0.56;
+  }
+
+  function certWrapTitle(text: string, maxWidth: number, fontSize: number, maxLines = 2): string[] {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const limit = maxWidth / fontSize;
+    const chars = Array.from(clean);
+    const lines: string[] = [];
+    let line = '';
+    let units = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const width = certCharUnits(ch);
+      if (line && units + width > limit) {
+        if (lines.length === maxLines - 1) {
+          // 已经到第二行：给这一行留出省略号的位置后收尾。
+          let trimmed = line;
+          let trimmedUnits = units;
+          while (trimmed && trimmedUnits + certCharUnits('…') > limit) {
+            const charsInLine = Array.from(trimmed);
+            const last = charsInLine.pop() || '';
+            trimmed = charsInLine.join('');
+            trimmedUnits -= certCharUnits(last);
+          }
+          lines.push(trimmed.replace(/\s+$/, '') + '…');
+          return lines;
+        }
+        lines.push(line);
+        line = '';
+        units = 0;
+        if (ch === ' ') continue;
+      }
+      line += ch;
+      units += width;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function certFitFont(text: string, maxWidth: number, base: number, min = 28): number {
+    const estimated = Math.max(1, text.length * 0.62);
+    return Math.max(min, Math.min(base, Math.floor(maxWidth / estimated)));
+  }
+
+  function buildCertSvg(data: CertData): string {
+    const W = 1200;
+    const H = 760;
+    const ink = '#0b1e36';
+    const blue = '#185fa5';
+    const muted = '#56657b';
+    const line = '#b9c7d9';
+    const soft = '#d6dfeb';
+    const paper = '#ffffff';
+    const page = '#eef2f7';
+    const serif = "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif";
+    const sans = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Hiragino Sans GB', sans-serif";
+    const mono = "Consolas, 'Liberation Mono', 'Courier New', monospace";
+    const esc = certEscape;
+
+    // 顶部六色比例条：与全站顶栏同源（真实笔记数占比）。有的栏目暂无笔记时也至少留 10px 的
+    // 可见宽度（六个色块不消失），再按真实占比归一化到整宽；数据缺失时才退化为纯蓝色条，不编造比例。
+    const MIN_SEGMENT = 10;
+    const rawWidths = CERT_RATIO.map((segment) => Math.max(0, segment.share) * W);
+    const flooredWidths = rawWidths.map((width) => Math.max(MIN_SEGMENT, width));
+    const floorSum = flooredWidths.reduce((sum, width) => sum + width, 0);
+    const widths = floorSum > W ? flooredWidths.map((width) => (width / floorSum) * W) : flooredWidths;
+    let cursor = 0;
+    const bars: string[] = [];
+    CERT_RATIO.forEach((segment, index) => {
+      const width = widths[index] || 0;
+      if (width <= 0.2) return;
+      bars.push(`<rect x="${cursor.toFixed(2)}" y="0" width="${width.toFixed(2)}" height="12" fill="${esc(segment.color)}"/>`);
+      cursor += width;
+    });
+    if (cursor < W - 0.5) {
+      bars.push(`<rect x="${cursor.toFixed(2)}" y="0" width="${(W - cursor).toFixed(2)}" height="12" fill="${CERT_RATIO.length ? '#c9d6e5' : blue}"/>`);
+    }
+
+    const readText = String(data.readCount);
+    const savedText = String(data.savedCount);
+    const sqlText = `${data.sqlDone} / ${data.sqlRunnable}`;
+    const readSize = certFitFont(readText, 280, 54, 26);
+    const savedSize = certFitFont(savedText, 280, 54, 26);
+    const sqlSize = certFitFont(sqlText, 316, 54, 26);
+
+    const statBox = (x: number, width: number, accent: string, label: string, value: string, valueSize: number): string => [
+      `<rect x="${x}" y="262" width="${width}" height="108" fill="#f4f8fd" stroke="${line}" stroke-width="1"/>`,
+      `<rect x="${x}" y="262" width="4" height="108" fill="${accent}"/>`,
+      `<text x="${x + 20}" y="293" font-family="${mono}" font-size="13" letter-spacing="1.4" fill="${muted}">${esc(label)}</text>`,
+      `<text x="${x + 20}" y="347" font-family="${mono}" font-size="${valueSize}" font-weight="700" fill="${ink}">${esc(value)}</text>`,
+    ].join('');
+
+    const kindCells = CERT_KINDS.map((kind, index) => {
+      const x = 92 + index * 258;
+      return [
+        `<rect x="${x}" y="414" width="242" height="72" fill="${paper}" stroke="#c9d5e3" stroke-width="1"/>`,
+        `<rect x="${x + 16}" y="432" width="9" height="9" fill="${CERT_KIND_COLORS[kind]}"/>`,
+        `<text x="${x + 33}" y="443" font-family="${sans}" font-size="15" fill="${ink}">${esc(CERT_KIND_LABELS[kind])}</text>`,
+        `<text x="${x + 32}" y="476" font-family="${mono}" font-size="26" font-weight="700" fill="${ink}">${esc(kindCountsFor(data, kind))}<tspan font-family="${sans}" font-size="13" font-weight="400" fill="${muted}"> 条</tspan></text>`,
+      ].join('');
+    }).join('');
+
+    const rawLast = data.lastTitle.replace(/\s+/g, ' ').trim();
+    const lastEmpty = !rawLast;
+    const titleLines = certWrapTitle(rawLast || '还没有打开记录', 1010, 28, 2);
+    const titleMarkup = titleLines.map((lineValue, index) =>
+      `<text x="92" y="${604 + index * 34}" font-family="${serif}" font-size="28" font-weight="600" fill="${lastEmpty ? muted : ink}">${esc(lineValue)}</text>`,
+    ).join('');
+
+    const descText = `已读 ${data.readCount} 条，收藏 ${data.savedCount} 条，SQL 已跑通 ${data.sqlDone}/${data.sqlRunnable} 道，最常去的类型：${data.favorite}，生成日期 ${data.date}。`;
+
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="lp-title lp-desc">`,
+      `<title id="lp-title">湖之利耶尼亚 · 本机阅读证（只在本机生成，未上传）</title>`,
+      `<desc id="lp-desc">${esc(descText)}</desc>`,
+      `<defs>`,
+      `<pattern id="lp-grid-bg" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cfdae7" stroke-width="1"/></pattern>`,
+      `<pattern id="lp-grid-card" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e1e8f0" stroke-width="1"/></pattern>`,
+      `</defs>`,
+      `<rect x="0" y="0" width="${W}" height="${H}" fill="${page}"/>`,
+      `<rect x="0" y="12" width="${W}" height="${H - 12}" fill="url(#lp-grid-bg)"/>`,
+      ...bars,
+      `<rect x="0.75" y="0.75" width="${W - 1.5}" height="${H - 1.5}" fill="none" stroke="#8ea0b8" stroke-width="1.5"/>`,
+      `<rect x="40" y="40" width="1120" height="680" fill="${paper}" stroke="#8ea0b8" stroke-width="1.5"/>`,
+      `<rect x="53" y="53" width="1094" height="654" fill="url(#lp-grid-card)"/>`,
+      `<rect x="53" y="53" width="1094" height="654" fill="none" stroke="${soft}" stroke-width="1"/>`,
+      `<path d="M40 66 V40 H66" fill="none" stroke="${blue}" stroke-width="3"/>`,
+      `<path d="M1160 694 V720 H1134" fill="none" stroke="${blue}" stroke-width="3"/>`,
+      `<rect x="40" y="40" width="10" height="10" fill="${blue}"/>`,
+      `<rect x="1150" y="710" width="10" height="10" fill="${ink}"/>`,
+      `<text x="92" y="92" font-family="${mono}" font-size="13" font-weight="700" letter-spacing="2.4" fill="${blue}">IDX / READING PASS</text>`,
+      `<text x="1108" y="92" text-anchor="end" font-family="${mono}" font-size="13" letter-spacing="1.6" fill="${muted}">SITE / 湖之利耶尼亚 · LIYENIA</text>`,
+      `<rect x="92" y="128" width="9" height="66" fill="${blue}"/>`,
+      `<text x="120" y="181" font-family="${serif}" font-size="62" font-weight="700" letter-spacing="3" fill="${ink}">湖的阅读证</text>`,
+      `<text x="123" y="215" font-family="${mono}" font-size="15" letter-spacing="3" fill="${blue}">LIYENIA · LOCAL READING PASS</text>`,
+      `<g>`,
+      `<rect x="912" y="102" width="196" height="112" fill="#f7fbff" stroke="${blue}" stroke-width="2"/>`,
+      `<rect x="920" y="110" width="180" height="96" fill="none" stroke="#9fb6cf" stroke-width="1"/>`,
+      `<text x="1010" y="136" text-anchor="middle" font-family="${mono}" font-size="12" letter-spacing="2" fill="${blue}">LOCAL · ONLY</text>`,
+      `<text x="1010" y="168" text-anchor="middle" font-family="${serif}" font-size="25" font-weight="700" fill="${ink}">只在本机生成</text>`,
+      `<text x="1010" y="195" text-anchor="middle" font-family="${serif}" font-size="21" font-weight="600" fill="${ink}">· 未上传 ·</text>`,
+      `</g>`,
+      `<rect x="92" y="236" width="8" height="8" fill="${blue}"/>`,
+      `<line x1="100" y1="240" x2="1108" y2="240" stroke="${ink}" stroke-width="1.4"/>`,
+      `<line x1="1108" y1="232" x2="1108" y2="248" stroke="${ink}" stroke-width="1.4"/>`,
+      statBox(92, 316, blue, '已读 / READ', readText, readSize),
+      statBox(424, 316, '#854f0b', '收藏 / SAVED', savedText, savedSize),
+      statBox(756, 352, '#0f6e56', 'SQL 已跑通 / SQL PASSED', sqlText, sqlSize),
+      `<text x="92" y="400" font-family="${mono}" font-size="13" letter-spacing="1.4" fill="${muted}">按内容类型 / BY KIND</text>`,
+      `<text x="1108" y="400" text-anchor="end" font-family="${mono}" font-size="11.5" fill="${muted}">只写本机真实计数</text>`,
+      kindCells,
+      `<text x="92" y="516" font-family="${mono}" font-size="13" letter-spacing="1.4" fill="${muted}">最常去的类型 / TOP KIND</text>`,
+      `<text x="360" y="518" font-family="${sans}" font-size="23" font-weight="700" fill="${ink}">${esc(data.favorite)}</text>`,
+      `<line x1="92" y1="538" x2="1108" y2="538" stroke="${soft}" stroke-width="1"/>`,
+      `<text x="92" y="566" font-family="${mono}" font-size="13" letter-spacing="1.4" fill="${muted}">最近打开 / LAST OPENED</text>`,
+      titleMarkup,
+      `<line x1="92" y1="668" x2="1108" y2="668" stroke="${soft}" stroke-width="1"/>`,
+      `<rect x="92" y="684" width="8" height="8" fill="${blue}"/>`,
+      `<text x="108" y="698" font-family="${mono}" font-size="13" font-weight="700" fill="${ink}">只在本机生成 · 未上传</text>`,
+      `<text x="520" y="698" font-family="${mono}" font-size="12" fill="${muted}">生成日期 / ISSUED <tspan fill="${ink}" font-weight="700">${esc(data.date)}</tspan></text>`,
+      `<text x="1108" y="698" text-anchor="end" font-family="${mono}" font-size="10.5" letter-spacing="1.2" fill="${muted}">LOCALSTORAGE ONLY · NO SERVER</text>`,
+      `</svg>`,
+    ].join('\n');
+  }
+
+  function kindCountsFor(data: CertData, kind: CertKind): number {
+    const value = Number(data.kindCounts[kind]);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }
+
+  const certSvgButton = el<HTMLButtonElement>('cert-download-svg');
+  const certPngButton = el<HTMLButtonElement>('cert-download-png');
+  const certStage = el('cert-stage');
+  const certStatusEl = el('cert-status');
+  const certHint = el('cert-hint');
+  const certSummary = el('cert-summary');
+  let certCurrent: CertData | null = null;
+  let certSvg = '';
+  let certSignature = '';
+  let certBusy = false;
+
+  function setCertStatus(message: string, kind: '' | 'is-ok' | 'is-bad' = ''): void {
+    if (!certStatusEl) return;
+    certStatusEl.textContent = message;
+    certStatusEl.classList.toggle('is-ok', kind === 'is-ok');
+    certStatusEl.classList.toggle('is-bad', kind === 'is-bad');
+  }
+
+  function syncCertButtons(): void {
+    const hasCert = Boolean(certCurrent && certCurrent.readCount > 0 && certSvg);
+    if (certSvgButton) certSvgButton.disabled = !hasCert;
+    if (certPngButton) {
+      certPngButton.disabled = !hasCert || certBusy;
+      certPngButton.setAttribute('aria-busy', certBusy ? 'true' : 'false');
+    }
+  }
+
+  function renderCertStage(data: CertData): void {
+    if (!certStage) return;
+    certStage.replaceChildren();
+    if (data.readCount <= 0) {
+      const box = elNode('div', 'cert-empty');
+      const mark = elNode('span', 'cert-empty-mark', '+');
+      mark.setAttribute('aria-hidden', 'true');
+      const body = elNode('div', 'cert-empty-body');
+      body.append(elNode('p', 'cert-empty-title', '本机已读还是 0 条，暂时没有可生成的阅读证'));
+      body.append(elNode('p', 'cert-empty-detail', '先去任意一篇详情页读一段；打开后本机就会记入一条已读，再回来这里就能预览并下载。'));
+      const links = elNode('div', 'cert-empty-links');
+      for (const [label, href] of [['去刷题', '/csdn/'], ['去笔记', '/notes/'], ['去看长文', '/articles/']] as Array<[string, string]>) {
+        const link = elNode('a', 'cert-empty-link', label);
+        link.href = href;
+        links.append(link);
+      }
+      body.append(links);
+      box.append(mark, body);
+      certStage.append(box);
+      return;
+    }
+    const img = elNode('img', 'cert-image');
+    img.src = certSvgDataUrl(certSvg);
+    img.width = 1200;
+    img.height = 760;
+    img.alt = `本机阅读证预览：已读 ${data.readCount} 条，收藏 ${data.savedCount} 条，SQL 已跑通 ${data.sqlDone}/${data.sqlRunnable} 道，最常去的类型：${data.favorite}，生成日期 ${data.date}。`;
+    img.decoding = 'async';
+    img.draggable = false;
+    certStage.append(img);
+  }
+
+  function refreshCertificate(): void {
+    if (certBusy) return;
+    const data = collectCertData();
+    const signature = JSON.stringify(data);
+    if (signature === certSignature) return;
+    certSignature = signature;
+    certCurrent = data;
+    const hasRead = data.readCount > 0;
+    certSvg = hasRead ? buildCertSvg(data) : '';
+    renderCertStage(data);
+    if (certHint) certHint.hidden = hasRead;
+    if (certSummary) {
+      certSummary.textContent = hasRead
+        ? `已读 ${data.readCount} 条 · 收藏 ${data.savedCount} 条 · SQL 已跑通 ${data.sqlDone}/${data.sqlRunnable} 道 · 最常去的类型：${data.favorite}`
+        : '已读 0 条：还没有可写入证书的真实记录。';
+    }
+    syncCertButtons();
+    setCertStatus('');
+  }
+
+  function certSvgDataUrl(svg: string): string {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
+
+  function triggerCertDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // 下载已经开始后再回收对象 URL（过晚回收给浏览器留出读取时间）。
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // SVG → 2400×1520 PNG：用 Image 载入生成的 SVG data URL，再画到 canvas 上。
+  function rasterizeCert(svg: string): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const canvas = document.createElement('canvas');
+      let context: CanvasRenderingContext2D | null = null;
+      try { context = canvas.getContext('2d'); } catch { context = null; }
+      if (!context || typeof canvas.toBlob !== 'function') {
+        reject(new Error('当前浏览器不支持 canvas 导出'));
+        return;
+      }
+      const ctx = context;
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => {
+        try {
+          const scale = 2;
+          canvas.width = 1200 * scale;
+          canvas.height = 760 * scale;
+          ctx.fillStyle = '#eef2f7';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('浏览器返回了空 PNG'));
+          }, 'image/png');
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error('PNG 绘制失败'));
+        }
+      };
+      image.onerror = () => reject(new Error('SVG 载入失败'));
+      image.src = certSvgDataUrl(svg);
+    });
+  }
+
+  certSvgButton?.addEventListener('click', () => {
+    if (!certCurrent || !certSvg) {
+      setCertStatus('还没有可导出的阅读证：先读一篇详情页。', 'is-bad');
+      return;
+    }
+    try {
+      triggerCertDownload(new Blob([certSvg], { type: 'image/svg+xml;charset=utf-8' }), 'liyenia-reading-pass.svg');
+      setCertStatus('已生成下载：liyenia-reading-pass.svg。', 'is-ok');
+    } catch {
+      setCertStatus('导出 SVG 失败；请稍后再试。', 'is-bad');
+    }
+  });
+
+  certPngButton?.addEventListener('click', async () => {
+    if (certBusy) return;
+    if (!certCurrent || !certSvg) {
+      setCertStatus('还没有可导出的阅读证：先读一篇详情页。', 'is-bad');
+      return;
+    }
+    certBusy = true;
+    syncCertButtons();
+    setCertStatus('正在生成 PNG…（2400 × 1520）');
+    const snapshot = certSvg;
+    try {
+      const blob = await rasterizeCert(snapshot);
+      triggerCertDownload(blob, 'liyenia-reading-pass.png');
+      setCertStatus('已生成下载：liyenia-reading-pass.png（2400 × 1520）。', 'is-ok');
+    } catch (error) {
+      const reason = error instanceof Error && error.message ? error.message : '未知错误';
+      setCertStatus(`导出 PNG 失败（${reason}）；可以改用「下载 SVG」。`, 'is-bad');
+    } finally {
+      certBusy = false;
+      syncCertButtons();
+      try { refreshCertificate(); } catch {}
+    }
+  });
+
+  try {
+    refreshCertificate();
+  } catch {
+    certCurrent = null;
+    certSvg = '';
+    if (certStage) {
+      certStage.replaceChildren();
+      certStage.append(elNode('p', 'cert-placeholder', '阅读证暂时生成不了：本机记录读取或绘制失败，刷新页面后可再试。'));
+    }
+    syncCertButtons();
+    setCertStatus('阅读证生成失败；报告其余部分不受影响。', 'is-bad');
+  }
+  // 其它标签页改了本机记录，或页面从 bfcache 恢复、重新可见时，再读一遍并同步预览/按钮 disabled 状态。
+  window.addEventListener('storage', () => {
+    try { refreshCertificate(); } catch {}
+  });
+  window.addEventListener('pageshow', (event) => {
+    if ((event as PageTransitionEvent).persisted) {
+      try { refreshCertificate(); } catch {}
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      try { refreshCertificate(); } catch {}
+    }
+  });
 </script>

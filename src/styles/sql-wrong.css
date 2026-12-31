@@ -1,0 +1,199 @@
+/* src/styles/sql-wrong.css
+   SQL 错题簿（/sql/）：错题工具栏、「只练错题」筛选与侧栏徽标。
+   只服务 sql/index.astro；不改动全站其它页面。颜色沿用全站蓝图 token，
+   「错」状态除了颜色外始终带有文字（错 N 次 / 错题 N 道），不只靠颜色传达。 */
+
+.sql-wrong-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--sec);
+  background-color: #fbfdff;
+  background-image:
+    linear-gradient(rgba(142, 160, 184, .10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(142, 160, 184, .10) 1px, transparent 1px);
+  background-size: 20px 20px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.sql-wrong-bar-lead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.sql-wrong-bar-code {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--sec);
+  white-space: nowrap;
+}
+.sql-wrong-bar-title {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.sql-wrong-bar-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--sec);
+  background: var(--sec-l);
+  color: var(--sec);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sql-wrong-bar-local {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.sql-wrong-bar-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+/* 可访问的「只练错题」筛选：原生 checkbox + label，键盘 Space 可切换，焦点清晰可见。 */
+.sql-wrong-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.sql-wrong-toggle:hover { border-color: var(--ops); background: var(--ops-l); }
+.sql-wrong-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ops);
+  cursor: pointer;
+}
+.sql-wrong-toggle input:focus-visible { outline: 2px solid var(--ops); outline-offset: 2px; }
+.sql-wrong-toggle:has(input:checked) {
+  border-color: var(--ops);
+  background: var(--ops-l);
+  color: var(--ops);
+  font-weight: 600;
+}
+
+.sql-wrong-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 4px 11px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--sec);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.sql-wrong-clear:hover { border-color: var(--sec); background: var(--sec-l); }
+.sql-wrong-clear:focus-visible { outline: 2px solid var(--ops); outline-offset: 2px; }
+.sql-wrong-clear:disabled {
+  opacity: .55;
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.sql-wrong-empty,
+.sql-wrong-status {
+  flex: 1 1 100%;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.sql-wrong-empty { padding-top: 7px; border-top: 1px dashed var(--line-soft); color: var(--ink-3); }
+.sql-wrong-status { color: var(--ink); }
+.sql-wrong-empty[hidden],
+.sql-wrong-status:empty { display: none; }
+
+/* 侧栏题目：错题徽标（文字可读，不依赖颜色）。 */
+.sql-nav-wrong {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--sec);
+  background: var(--sec-l);
+  color: var(--sec);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sql-nav-wrong[hidden] { display: none; }
+.sql-nav-item.is-wrong:not(.is-active) { box-shadow: inset 3px 0 0 rgba(163, 45, 45, .55); }
+.sql-nav-item.is-wrong:not(.is-active):hover { background: var(--sec-l); }
+.sql-nav-item.is-wrong .sql-nav-order { color: var(--sec); }
+
+/* 只练错题：只在侧栏根节点挂 class，非错题项用 CSS 隐藏、不写 hidden；
+   关闭筛选后 class 一移除就全部回来，selectExercise 的 panel 显隐逻辑不受影响。 */
+.sql-nav.is-wrong-filter .sql-nav-item:not(.is-wrong) { display: none; }
+.sql-nav-group[hidden] { display: none; }
+
+.sql-nav-wrong-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.sql-nav-wrong-empty[hidden] { display: none; }
+
+@media (max-width: 720px) {
+  .sql-wrong-bar { padding: 9px 10px; gap: 8px 10px; }
+  .sql-wrong-bar-tools { width: 100%; margin-left: 0; }
+  .sql-wrong-toggle,
+  .sql-wrong-clear { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+}
+@media (max-width: 560px) {
+  .sql-wrong-bar-local { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sql-wrong-toggle,
+  .sql-wrong-clear { transition: none; }
+}
